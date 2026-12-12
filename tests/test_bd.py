@@ -212,3 +212,31 @@ def test_minuits_bd_sends_no_metrics_unless_asked(monkeypatch):
     assert env["BD_DISABLE_METRICS"] == "1" and env["GIT_TERMINAL_PROMPT"] == "0"
     monkeypatch.setenv("MINUIT_BD_METRICS", "1")
     assert "BD_DISABLE_METRICS" not in bd_environment()
+
+
+# -- statuses bd counts as done (minuit-gu1) -------------------------------------------
+
+
+def test_done_statuses_include_custom_done_ones(tmp_path):
+    out = ('{"built_in_statuses": [{"name": "open", "category": "active"}, {"name": "closed", "category": "done"}],'
+           ' "custom_statuses": [{"name": "wontfix", "category": "done"}, {"name": "review", "category": "wip"}]}')
+    runner = py_runner(tmp_path, f"print({out!r})")
+    assert runner.done_statuses() == ("closed", "wontfix")
+
+
+@pytest.mark.parametrize("code", ["import sys; sys.exit(1)", "print('not json')", "print('[]')"])
+def test_done_statuses_fall_back_to_closed(tmp_path, code):
+    assert py_runner(tmp_path, code).done_statuses() == ("closed",)
+
+
+@pytest.mark.integration
+def test_custom_done_status_from_real_bd(tmp_path):
+    bd = real_bd()
+    if bd is None:
+        pytest.skip("bd is not installed")
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    run = lambda *a: subprocess.run([str(bd), *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
+    run("init", "--non-interactive", "--prefix", "t")
+    run("config", "set", "status.custom", "wontfix:done")
+    snap = BdRunner(tmp_path).snapshot()
+    assert snap.done_statuses == ("closed", "wontfix")

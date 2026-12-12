@@ -91,8 +91,8 @@ class Store:
     # -- snapshots -------------------------------------------------------------
 
     def save_snapshot(self, project: str, snap: RawSnapshot, manifest_hash: str | None) -> None:
-        payload = json.dumps({"issues": snap.issues, "ready": snap.ready, "blocked": snap.blocked},
-                             ensure_ascii=False)
+        payload = json.dumps({"issues": snap.issues, "ready": snap.ready, "blocked": snap.blocked,
+                              "done_statuses": list(snap.done_statuses)}, ensure_ascii=False)
         with self._lock, self._db:
             self._db.execute(
                 """INSERT INTO project_state (project, snapshot, manifest_hash, bd_version, taken_at)
@@ -113,7 +113,8 @@ class Store:
             return None
         data = json.loads(row["snapshot"])
         snap = RawSnapshot(issues=data["issues"], ready=data["ready"], blocked=data["blocked"],
-                           bd_version=row["bd_version"], taken_at=datetime.fromisoformat(row["taken_at"]))
+                           bd_version=row["bd_version"], taken_at=datetime.fromisoformat(row["taken_at"]),
+                           done_statuses=tuple(data.get("done_statuses") or ("closed",)))
         return StoredSnapshot(snap, row["manifest_hash"])
 
     # -- events -----------------------------------------------------------------

@@ -211,3 +211,18 @@ def test_missing_blocker_counts_as_open():
     g = Graph([Issue.from_bd({"id": "a", "status": "open",
                               "dependencies": [{"issue_id": "a", "depends_on_id": "gone", "type": "blocks"}]})])
     assert g.derived_blocked_by("a") == ["gone"]
+
+
+# -- custom done statuses (minuit-gu1) ------------------------------------------------
+
+
+def test_a_custom_done_status_counts_as_closed_and_stops_blocking():
+    issues = [
+        {"id": "a", "status": "wontfix"},
+        {"id": "b", "status": "open", "dependencies": [{"issue_id": "b", "depends_on_id": "a", "type": "blocks"}]},
+    ]
+    plain = Graph.from_bd(issues, [], [])
+    assert not plain.issues["a"].is_closed and plain.is_open("a")
+    graph = Graph.from_bd(issues, [], [], done_statuses=("closed", "wontfix"))
+    assert graph.issues["a"].is_closed and not graph.is_open("a")
+    assert graph.root_blockers("b") == []

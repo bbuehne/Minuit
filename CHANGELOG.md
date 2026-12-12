@@ -20,6 +20,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Spot trouble in the attention strip: work in progress that is blocked, work in progress with no update for a while (30 minutes by default), and issues reopened in the last day.
 - Track gates (optional): give a label, and each gate shows how many of its blockers are closed.
 - Use the board's columns (Ready, In progress, Blocked, Deferred, recently Closed), with optional lanes by label prefix such as `model:`.
+- A project's own done statuses (for example `wontfix`, added with `bd config set status.custom "wontfix:done"`) count as closed everywhere, as bd counts them: they no longer show as open work or block other issues.
 
 ### Issue page
 

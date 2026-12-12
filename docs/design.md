@@ -114,6 +114,8 @@ For teams whose members sync beads through git (`bd dolt push` / `pull`, stored 
 - `bd` has a global `--readonly` flag that blocks writes. Minuit passes it on every call, so read-only is enforced by bd, not only by Minuit's code.
 - `bd ready` stops at 100 results unless given `--limit 0`. `bd ready` output has no blocker fields; only `bd blocked` has `blocked_by`.
 - Dependency `created_at` values appear to be local time labelled as UTC (`Z`): an issue created at `01:46:55Z` has its dependencies at `19:46:55Z`, six hours earlier, which matches the PC's UTC-6 offset. Do not use dependency timestamps for ordering.
+- **Custom statuses** (verified 2026-12-12, bd 1.2.2, minuit-gu1): `bd config set status.custom "wontfix:done"` adds a status in the `done` category. An issue set to it has `status: "wontfix"` and **no** `closed_at`; bd treats it as done (not ready, not blocking). `bd statuses --json --readonly` lists `built_in_statuses` and `custom_statuses`, each with a `category`. Minuit reads it with every snapshot and counts every done-category status as closed. `interactions.jsonl` records the change as a `field_change` of `status`.
+- **`bd supersede old --with new`** (verified 2026-12-12, bd 1.2.2): closes `old` (`status: "closed"`, `closed_at` set, no `close_reason`) and adds a dependency from `old` to `new` of type `supersedes`. It writes no line to `interactions.jsonl`. bd has no "duplicate" or "won't fix" command; `bd close --reason duplicate` is an ordinary close.
 
 ## Architecture
 

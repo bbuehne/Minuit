@@ -26,6 +26,9 @@ from typing import Any
 BLOCKS = "blocks"
 PARENT_CHILD = "parent-child"
 CLOSED = "closed"
+# Statuses bd counts as done. bd 1.2.2 lets a project add its own (`bd config set
+# status.custom "wontfix:done"`); those come from `bd statuses` with each snapshot.
+DONE_DEFAULT: frozenset[str] = frozenset({CLOSED})
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,7 @@ class Issue:
     dependencies: tuple[Dependency, ...] = ()
     comment_count: int | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    done_statuses: frozenset[str] = field(default=DONE_DEFAULT, repr=False, compare=False)
 
     _SCALARS = (
         "title", "status", "priority", "issue_type", "description", "notes", "close_reason",
@@ -67,7 +71,7 @@ class Issue:
     )
 
     @classmethod
-    def from_bd(cls, data: Mapping[str, Any]) -> Issue:
+    def from_bd(cls, data: Mapping[str, Any], done_statuses: Iterable[str] = DONE_DEFAULT) -> Issue:
         known = {"id", "labels", "dependencies", *cls._SCALARS}
         deps = []
         for d in data.get("dependencies") or ():
@@ -80,12 +84,14 @@ class Issue:
             labels=tuple(data.get("labels") or ()),
             dependencies=tuple(deps),
             extra={k: v for k, v in data.items() if k not in known},
+            done_statuses=frozenset(done_statuses),
             **{k: data.get(k) for k in cls._SCALARS},
         )
 
     @property
     def is_closed(self) -> bool:
-        return self.status == CLOSED
+        """Done in bd's terms: `closed`, or a custom status in the done category."""
+        return self.status in self.done_statuses
 
 
 @dataclass(frozen=True)
@@ -154,9 +160,11 @@ class Graph:
         issues: Iterable[Mapping[str, Any]],
         ready: Iterable[Mapping[str, Any]],
         blocked: Iterable[Mapping[str, Any]],
+        done_statuses: Iterable[str] = DONE_DEFAULT,
     ) -> Graph:
+        done = frozenset(done_statuses)
         return cls(
-            (Issue.from_bd(i) for i in issues),
+            (Issue.from_bd(i, done) for i in issues),
             bd_ready=(i["id"] for i in ready),
             bd_blocked_by={b["id"]: b.get("blocked_by") or () for b in blocked},
         )

@@ -196,3 +196,10 @@ def test_missing_file_and_bad_lines(tmp_path):
     f.write_text("not json\n" + line(1) + "[1, 2]\n")
     entries, _, _ = read_new_interactions(f, 0, None)
     assert [e["id"] for e in entries] == ["int-1"]
+
+
+def test_snapshot_keeps_done_statuses(tmp_path):
+    store = Store(tmp_path / "s.db")
+    snap = RawSnapshot(issues=[], ready=[], blocked=[], bd_version="1.2.2", done_statuses=("closed", "wontfix"))
+    store.save_snapshot("p", snap, None)
+    assert store.load_snapshot("p").snapshot.done_statuses == ("closed", "wontfix")

@@ -116,6 +116,8 @@ class RawSnapshot:
     blocked: list[dict[str, Any]]
     bd_version: str
     taken_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # Statuses bd counts as done: `closed` plus any custom done-category ones.
+    done_statuses: tuple[str, ...] = ("closed",)
 
     @property
     def ready_ids(self) -> set[str]:
@@ -244,13 +246,30 @@ class BdRunner:
         landing between the reads is caught by the monitor's settle check, the
         same as when they ran in order.
         """
-        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="bd-snapshot") as pool:
+        with ThreadPoolExecutor(max_workers=5, thread_name_prefix="bd-snapshot") as pool:
             version = pool.submit(self.version)
             issues = pool.submit(self.run_json_list, "list", "--all", "--limit", "0", "--flat")
             ready = pool.submit(self.run_json_list, "ready", "--limit", "0")
             blocked = pool.submit(self.run_json_list, "blocked")
+            statuses = pool.submit(self.done_statuses)
             return RawSnapshot(issues=issues.result(), ready=ready.result(), blocked=blocked.result(),
-                               bd_version=version.result())
+                               bd_version=version.result(), done_statuses=statuses.result())
+
+    def done_statuses(self) -> tuple[str, ...]:
+        """The statuses bd counts as done, from `bd statuses --json` (bd 1.2.2: built-in and
+        custom ones, each with a category). A bd without the command, or output Minuit can't
+        read, gives just `closed`, as before custom statuses existed."""
+        try:
+            data = self.run_json("statuses")
+        except BdError:
+            return ("closed",)
+        names = {"closed"}
+        if isinstance(data, dict):
+            for key in ("built_in_statuses", "custom_statuses"):
+                for s in data.get(key) or ():
+                    if isinstance(s, dict) and s.get("category") == "done" and isinstance(s.get("name"), str):
+                        names.add(s["name"])
+        return tuple(sorted(names))
 
     # -- shared Dolt server mode (docs/design.md, Shared Dolt server mode) ---------
 
