@@ -36,6 +36,7 @@ import json
 import logging
 import os
 import time
+import weakref
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -54,6 +55,10 @@ from minuit.store import Store, event_dict, read_new_interactions
 log = logging.getLogger("minuit.monitor")
 
 HEARTBEAT_ROTATE_BYTES = 256 * 1024
+# Every running monitor, so one that rotates a heartbeat file can find the others that
+# read the same file: one project registered twice, as a checkout and a mirror
+# (minuit-82q). Weak, so a stopped and dropped monitor leaves on its own.
+_LIVE: weakref.WeakSet[ProjectMonitor] = weakref.WeakSet()
 HEARTBEAT_KEEP_AFTER_CLOSE = timedelta(days=1)
 HEARTBEAT_TRIM_EVERY_S = 3600.0
 SERVER_EVENTS_BATCH = 500
@@ -112,6 +117,7 @@ class ProjectMonitor:
         self._hb_lock = asyncio.Lock()
         self._last_trim: float | None = None
         self.project_id = project.project_id  # a new mirror learns it once it is set up
+        _LIVE.add(self)
 
     @property
     def slug(self) -> str:
@@ -194,6 +200,7 @@ class ProjectMonitor:
             await self.read_heartbeats()
 
     async def stop(self) -> None:
+        _LIVE.discard(self)
         self._stop.set()
         for task in self._tasks:
             task.cancel()
@@ -414,16 +421,25 @@ class ProjectMonitor:
             return 0
         async with self._hb_lock:
             try:
-                added = await asyncio.to_thread(self._ingest_heartbeats)
+                added, twins = await asyncio.to_thread(self._ingest_heartbeats)
             except OSError as exc:
                 log.warning("%s: cannot read heartbeats: %s", self.slug, exc)
                 return 0
-        if added:
-            self.publish({"type": "events", "project": self.slug, "events": [event_dict(i, e) for i, e in added]})
-            self.publish({"type": "status", "project": self.slug, "status": self.summary()})
+        for m, theirs in [(self, added), *twins]:
+            if theirs:
+                m.publish({"type": "events", "project": m.slug, "events": [event_dict(i, e) for i, e in theirs]})
+                m.publish({"type": "status", "project": m.slug, "status": m.summary()})
         return len(added)
 
-    def _ingest_heartbeats(self) -> list[tuple[int, Event]]:
+    def _twins(self) -> list[ProjectMonitor]:
+        """Other running monitors reading the same heartbeat file into the same store."""
+        mine = self.heartbeat_file
+        return [m for m in list(_LIVE) if m is not self and m.store is self.store
+                and not m._stop.is_set() and m.heartbeat_file == mine]
+
+    def _ingest_heartbeats(self) -> tuple[list[tuple[int, Event]], list[tuple[ProjectMonitor, list]]]:
+        """This project's new heartbeats; and, when it rotates the file, what each twin
+        (the same project registered again) had not read yet, stored for the twin."""
         path = self.heartbeat_file
         assert path is not None
         rotating = path.with_name(path.name + ".rotating")
@@ -439,16 +455,23 @@ class ProjectMonitor:
             big = path.stat().st_size > HEARTBEAT_ROTATE_BYTES
         except FileNotFoundError:
             big = False
+        twins: list[tuple[ProjectMonitor, list]] = []
         if big:
             try:
                 os.replace(path, rotating)  # the mod's next append starts a new file
             except OSError:
-                return added  # open in the mod right now (Windows); rotate next time
+                return added, twins  # open in the mod right now (Windows); rotate next time
             rest, _, _ = read_new_interactions(rotating, offset, None)
             added += self._store_heartbeats(rest)
             self.store.set_file_position(self.slug, "heartbeats", 0, None)
+            for twin in self._twins():
+                # A twin reading at this moment may store a line twice; source_id drops it.
+                t_offset, t_head = self.store.file_position(twin.slug, "heartbeats")
+                theirs, _, _ = read_new_interactions(rotating, t_offset, t_head)
+                twins.append((twin, twin._store_heartbeats(theirs)))
+                self.store.set_file_position(twin.slug, "heartbeats", 0, None)
             rotating.unlink(missing_ok=True)
-        return added
+        return added, twins
 
     def _store_heartbeats(self, entries: list[dict]) -> list[tuple[int, Event]]:
         events = [e for e in (from_heartbeat(x) for x in entries) if e is not None]
@@ -491,6 +514,10 @@ class ProjectMonitor:
         cycles = self.graph.cycles()
         if cycles:
             warnings.append(f"Dependency cycles found: {cycles}")
+        twins = [m.project.name for m in self._twins()] if self.project_id else []
+        if twins:
+            warnings.append(f"This beads project is also registered as {', '.join(sorted(twins))}: "
+                            "its changes and agent updates show under each.")
         self.status.warnings = warnings + self.server_warnings()
 
     def _fail(self, message: str) -> None:

@@ -155,3 +155,24 @@ async def test_watcher_picks_up_a_new_line_quickly(mon):
         mon._stop.set()
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_a_project_registered_twice_both_get_every_line_across_a_rotation(mon, tmp_path, monkeypatch):
+    """Two registrations of one project (a checkout and a mirror) read one heartbeat file
+    (minuit-82q). The one that rotates it must not take lines the other has not read."""
+    monkeypatch.setattr(monitor_module, "HEARTBEAT_ROTATE_BYTES", 400)
+    twin = ProjectMonitor(Project(name="P mirror", path=tmp_path, project_id="pid-123"), mon.store, NoBd(),
+                          lambda _: None, heartbeat_dir=tmp_path / "heartbeats")
+    twin._adopt(snapshot())
+    assert any("also registered as P:" in w for w in twin.status.warnings)
+    write(mon, beat(step="before"))
+    assert await twin.read_heartbeats() == 1 and await mon.read_heartbeats() == 1
+    write(mon, *(beat(step=f"step {i}") for i in range(5)))
+    published = []
+    twin.publish = published.append
+    assert await mon.read_heartbeats() == 5  # and rotates, before the twin has read: it hands them over
+    assert len(feed(twin)) == 6 and len(published[0]["events"]) == 5  # stored and sent live for the twin
+    write(mon, beat(step="after rotation"))
+    assert await twin.read_heartbeats() == 1
+    assert {e["new"] for e in feed(twin)} == {"before", "after rotation", *(f"step {i}" for i in range(5))}
+    assert len(feed(twin)) == 7 and len(feed(mon)) == 6
