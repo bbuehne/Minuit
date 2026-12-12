@@ -116,6 +116,7 @@ For teams whose members sync beads through git (`bd dolt push` / `pull`, stored 
 - Dependency `created_at` values appear to be local time labelled as UTC (`Z`): an issue created at `01:46:55Z` has its dependencies at `19:46:55Z`, six hours earlier, which matches the PC's UTC-6 offset. Do not use dependency timestamps for ordering.
 - **Custom statuses** (verified 2026-12-12, bd 1.2.2, minuit-gu1): `bd config set status.custom "wontfix:done"` adds a status in the `done` category. An issue set to it has `status: "wontfix"` and **no** `closed_at`; bd treats it as done (not ready, not blocking). `bd statuses --json --readonly` lists `built_in_statuses` and `custom_statuses`, each with a `category`. Minuit reads it with every snapshot and counts every done-category status as closed. `interactions.jsonl` records the change as a `field_change` of `status`.
 - **`bd supersede old --with new`** (verified 2026-12-12, bd 1.2.2): closes `old` (`status: "closed"`, `closed_at` set, no `close_reason`) and adds a dependency from `old` to `new` of type `supersedes`. It writes no line to `interactions.jsonl`. bd has no "duplicate" or "won't fix" command; `bd close --reason duplicate` is an ordinary close.
+- **The MCP connector** (verified 2026-12-12, `mcp` 2.3.0, minuit-gq1): in the 2.x SDK, FastMCP is `mcp.server.mcpserver.MCPServer`. Its app is added with `app.add_route("/mcp", ...)`, not mounted: a mount answers only `/mcp/` and redirects `/mcp`. A mounted or routed app's own lifespan never runs, so Minuit's lifespan enters `session_manager.run()`. The app is a Starlette of its own, so code serving it reads Minuit's `app.state`, not `request.app.state`; AccessGuard's `remote` and `user` reach it through the ASGI scope. The SDK's DNS-rebinding Host check is off: it would refuse the tunnel's hostname, and AccessGuard already makes any non-local Host sign in. Stateless with JSON answers. Tested with Claude Code (`claude -p --mcp-config`).
 
 ## Architecture
 
@@ -190,7 +191,7 @@ Clicking any issue centres it in a graph.
 - Free text over title, description and notes; filters on status, type, priority, label, assignee or actor, epic and ready/blocked.
 - Filter state lives in the URL so a view can be bookmarked.
 
-### Project insights (approved 2026-12-12, epic minuit-2g1, not built)
+### Project insights (approved and built 2026-12-12, epic minuit-2g1)
 
 A page per project, `/p/{slug}/insights` ("Insights", beside Board), for how the project grows and how work gets done. Read-only like every page; agent text stays escaped.
 

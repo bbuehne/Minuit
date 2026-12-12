@@ -22,7 +22,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from minuit import charts, feedview, insights, settingsview, views
+from minuit import charts, connector, feedview, insights, settingsview, views
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
 from minuit.bd import TESTED_BD_VERSION, BdError, resolve_bd
 from minuit.hub import Hub
@@ -179,7 +179,8 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                                        name="watch:config")
                    if watch_config is not None else None)
         try:
-            yield
+            async with mcp_server.session_manager.run():  # the connector's, built below
+                yield
         finally:
             stop.set()
             if watcher is not None:
@@ -207,8 +208,11 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     # route that shows a project, its events or its name goes through these, and
     # a project the reader may not see answers 404, as if it did not exist.
 
+    # These read the app's own state, not request.app: the connector at /mcp is an app of
+    # its own, mounted as a route, and its requests carry that app.
+
     def visible(request: Request) -> dict[str, ProjectMonitor]:
-        monitors = getattr(request.app.state, "monitors", {})
+        monitors = getattr(app.state, "monitors", {})
         if not getattr(request.state, "remote", True):  # set by AccessGuard; fail closed without it
             return monitors
         user = getattr(request.state, "user", None)
@@ -216,7 +220,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
 
     def only(request: Request) -> set[str] | None:
         """The projects a reader may see, for the event store; None when that is all of them."""
-        shown, monitors = visible(request), getattr(request.app.state, "monitors", {})
+        shown, monitors = visible(request), getattr(app.state, "monitors", {})
         return None if len(shown) == len(monitors) else set(shown)
 
     def config_problem(request: Request) -> str | None:
@@ -455,8 +459,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         for slug, m in list(visible(request).items()):
             if m.graph is None:
                 continue
-            events = await asyncio.to_thread(request.app.state.store.events, slug, 0, PEOPLE_SCAN, None, None,
-                                             cutoff)
+            events = await asyncio.to_thread(app.state.store.events, slug, 0, PEOPLE_SCAN, None, None, cutoff)
             sources.append(views.PeopleSource(slug=slug, name=m.project.name, graph=m.graph, events=events,
                                               stale_minutes=m.project.stale_minutes,
                                               truncated=len(events) >= PEOPLE_SCAN))
@@ -577,5 +580,13 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             return await asyncio.to_thread(m.runner.show, issue_id)
         except BdError as exc:
             raise HTTPException(502, str(exc)) from exc
+
+    # -- the MCP connector ------------------------------------------------------------
+    # Read-only tools over the same data and readers rule (minuit.connector). Its app is a
+    # route, not a mount, so it answers at /mcp itself rather than redirecting to /mcp/.
+
+    mcp_server, mcp_app = connector.build(connector.Reader(
+        visible=visible, only=only, people=people_data, store=lambda: app.state.store))
+    app.add_route(connector.PATH, mcp_app, include_in_schema=False)
 
     return app

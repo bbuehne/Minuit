@@ -79,6 +79,10 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - See who is on what across all projects on the People page: each person's work in progress by project, stalled issues marked, what they closed in the last 7 days and when they were last seen, with a page per person. Subagents named by the companion mod are grouped by agent type.
 - Watch a team that syncs beads through git by giving Minuit the team's Dolt remote. Minuit keeps its own copy and pulls it on a timer (every 60 seconds by default).
 
+### Connector for Claude
+
+- Ask any Claude Code session about your projects ("how is M4 going, anything stuck?") through Minuit's read-only connector at `/mcp`: projects, one project's state, search, one issue, recent changes, people and insights. Same data and readers rules as the pages; no tool can change anything.
+
 ### Companion Claude Code mod
 
 - Manage Minuit's project list from inside a repo in Claude Code: `/minuit register`, `/minuit unregister` and `/minuit list`. Both local and shared-server repos can be registered, and a git worktree registers its main checkout.

@@ -50,6 +50,7 @@ Windows is the tested platform. The automated tests also pass on macOS and Linux
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Install, start, register a repo and check it updates |
 | [Configuration reference](docs/configuration.md) | Every setting in `config.toml` and every environment variable |
+| [Ask Claude about your projects](docs/connector.md) | The read-only connector at `/mcp`: adding it to Claude Code, what it answers, who sees what |
 | [Project insights](docs/insights.md) | The Insights page: how a project grows, how fast work gets done, and what each number means |
 | [Teams](docs/teams.md) | Watching a team's beads on a shared Dolt server or synced through git |
 | [Remote access](docs/remote-access.md) | Reaching Minuit from a phone through Cloudflare Tunnel and Access |

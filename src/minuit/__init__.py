@@ -23,6 +23,8 @@ def main() -> None:
     # watchfiles logs every notification at INFO; bd reads touch the manifest's
     # timestamp constantly, and the monitor already ignores those by content hash.
     logging.getLogger("watchfiles").setLevel(logging.WARNING)
+    # The MCP SDK logs every connector request at INFO (session start and end, even stateless).
+    logging.getLogger("mcp").setLevel(logging.WARNING)
     try:
         config = load_config()
         port, host = config.port, config.host

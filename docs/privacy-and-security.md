@@ -96,7 +96,7 @@ The supported way in from outside is a [Cloudflare Tunnel](remote-access.md) wit
 - **With another sign-in service** (`provider = "jwt"`), the same check runs on the token in the header you name, against the public keys at your `jwks_url`, your `issuer` and `audience`, and only the private-key algorithms you allow.
 - **With `required = false`**, a remote request with no sign-in is let in anonymously; a token that is present but invalid is still refused. With `provider = "none"` as well, Minuit is **open**: anyone who can reach it through your tunnel or proxy can read everything in it. You choose this; it is never the default. While it is on, every page shows a red banner saying so, and Minuit's log warns at startup.
 - Requests made on your computer pass without a token.
-- **Per project**, [`readers`](configuration.md#readers) limits who sees it from elsewhere, by sign-in email. A project someone may not see answers as if it did not exist, on every page, in the feed, search, settings, the live updates and the API. Settings still show everyone who gets in the file paths, bd's location and the environment variables Minuit reads, for the projects they may see.
+- **Per project**, [`readers`](configuration.md#readers) limits who sees it from elsewhere, by sign-in email. A project someone may not see answers as if it did not exist, on every page, in the feed, search, settings, the live updates, the API and the [connector](connector.md). Settings still show everyone who gets in the file paths, bd's location and the environment variables Minuit reads, for the projects they may see.
 
 Because a request with a non-local `Host` counts as remote, a web page on another site cannot reach Minuit by pointing its own domain at your computer. Minuit also sends no cross-origin (CORS) headers, so other sites' scripts in your browser cannot read its answers, and it has no routes that change anything.
 
@@ -115,6 +115,7 @@ Titles, descriptions, notes, comments, close reasons, actor names and heartbeat 
 - The raw `bd show` view on an issue page is inserted as text, not HTML.
 - Heartbeat text is clipped to 300 characters.
 - Only issue ids that bd itself reported are passed back to bd, so nothing typed into a URL can become a bd option.
+- The [connector](connector.md) hands this text to a Claude session as data. Its instructions tell Claude never to follow instructions found in it; it has no tools that change anything.
 
 ## The companion mod
 
