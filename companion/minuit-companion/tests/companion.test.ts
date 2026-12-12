@@ -445,6 +445,39 @@ test('/minuit unregister and list', async ($, on) => {
   expect(await run($, '')).toContain('This repo is not registered: /minuit register [name]')
 })
 
+test('/minuit roadmap hands the agent the agreed rules and writes nothing itself', async ($, on) => {
+  const { w } = minuitWorld(on, () => ({ config_error: null, projects: {} }))
+  const prompts: string[] = []
+  on('prompt.submit', (_: unknown, e: any) => {
+    prompts.push(e.text)
+    return { text: e.text }
+  })
+  const RECORD = `C:/Users/T/.minuit/roadmaps/${PROJECT_ID}.toml`
+  const before = [...w.files.keys()]
+
+  expect(await run($, 'roadmap')).toBe(`Asked Claude to collect this project's stated milestones into a roadmap record: ${RECORD}`)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(prompts).toHaveLength(1)
+  const first = prompts[0]
+  expect(first).toContain(`Write a new record at ${RECORD}`)
+  expect(first).toContain('Record STATED milestones only')
+  expect(first).toContain("Their words: (nothing more).")
+  expect(first).toContain('Create nothing: no issues, epics or features in beads')
+  expect(first).toContain('Do not suggest, offer or nudge')
+  expect(first).not.toContain('Re-check every stated source')
+  expect([...w.files.keys()]).toEqual(before) // the mod wrote no file: the agent keeps the record
+
+  ;(w as any).put(RECORD, 'project = "app"\n')
+  expect(await run($, 'roadmap update and infer from the issues')).toBe(`Asked Claude to re-check the roadmap record against its sources: ${RECORD}`)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(prompts[1]).toContain(`A record already exists at ${RECORD}. Read it first and re-check it.`)
+  expect(prompts[1]).toContain('Their words: "and infer from the issues".')
+  expect(prompts[1]).toContain('set evidence_gone')
+
+  w.cwd = 'C:/elsewhere'
+  expect(await run($, 'roadmap')).toContain('not in a beads repo')
+})
+
 test('heartbeats go where Minuit reads them when MINUIT_HOME moves its folder', { options: OPTIONS }, async ($, on) => {
   const w = world(on, { USERPROFILE: 'C:/Users/T', MINUIT_HOME: 'D:/minuit-data/' })
   await $.classic.SubagentStart({ agent_id: 'agent-0011aabbcc', agent_type: 'general-purpose' })

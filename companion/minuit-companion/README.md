@@ -1,6 +1,6 @@
 # minuit-companion
 
-A Claude Code mod that improves what [Minuit](../../README.md) can show about work in progress. It is optional: Minuit works without it, but then the feed has no heartbeats and you register repos by editing `config.toml`. It has three jobs:
+A Claude Code mod that improves what [Minuit](../../README.md) can show about work in progress. It is optional: Minuit works without it, but then the feed has no heartbeats and you register repos by editing `config.toml`. It has four jobs:
 
 1. **Heartbeats.** An agent (the main conversation or a subagent) that has claimed a bd issue writes one JSON line to `%USERPROFILE%\.minuit\heartbeats\<beads project_id>.jsonl` at each of these points:
    - when it claims the issue
@@ -20,7 +20,15 @@ A Claude Code mod that improves what [Minuit](../../README.md) can show about wo
 
    It edits only the `[[project]]` tables and leaves the rest of the file, comments included, as it was. After writing, it asks the running Minuit (on `127.0.0.1`) whether it picked the change up, and says so. Minuit reloads the file by itself within a few seconds. The file is the one Minuit reads: `MINUIT_CONFIG`, else `MINUIT_HOME\config.toml`, else `%USERPROFILE%\.minuit\config.toml`. Beads repos in embedded mode (a local database) and server mode (a shared Dolt server) can be registered; for a team on a shared server, register any folder that uses it (see [Teams](../../docs/teams.md)). Team mirrors, given by a Dolt remote instead of a folder, can't be registered this way: add them to `config.toml` yourself.
 
-The mod never runs bd and never writes into beads. Heartbeats go only to the local file, which Minuit owns and trims. `/minuit` writes only Minuit's `config.toml`.
+4. **`/minuit roadmap`: a roadmap record, only when you ask.** Milestones and features often exist before their beads do. `/minuit roadmap` asks Claude (your agent, in this session) to collect the project's **stated** milestones into a record Minuit shows on the project's card, next to the epics:
+   - Stated means written down as a plan somewhere (a roadmap or plan document, milestone lists, beads epics) or said by you. Each milestone keeps where it came from.
+   - Claude infers milestones only if your words ask for it, for example `/minuit roadmap and infer from the issues`. It then shows you each inferred one with its reason and keeps it only if you say yes. The card marks it **inferred**.
+   - `/minuit roadmap update [words]` re-checks the stated sources, adds no new inferred milestones unless asked, and flags an inferred one whose evidence has gone (it stays until you say to drop it). An inferred milestone that later gets written into a plan or gets its epic becomes stated.
+   - Claude creates nothing in beads or in your repo, and nobody suggests a roadmap to you unasked.
+
+   The record is a TOML file in Minuit's folder, never the repo: `MINUIT_HOME\roadmaps\<beads project_id>.toml`, else `%USERPROFILE%\.minuit\roadmaps\<beads project_id>.toml`. The mod itself writes nothing: after showing its reply, it hands Claude the agreed rules as a prompt, and Claude writes the file. Minuit picks the file up by itself.
+
+The mod never runs bd and never writes into beads. Heartbeats go only to the local file, which Minuit owns and trims. `/minuit` writes only Minuit's `config.toml`; for `/minuit roadmap` it is Claude that writes the record.
 
 ## Install
 

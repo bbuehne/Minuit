@@ -1,4 +1,4 @@
-{% from "_macros.html" import stale_banner with context %}
+{% from "_macros.html" import stale_banner, roadmap_section with context %}
 {# One project on the dashboard. Chart rules: docs/design.md, Overview; colors in app.css (.viz). #}
 {% macro project_card(p) -%}
 {% set d = p.dash %}
@@ -43,7 +43,9 @@
   {% endif %}
 
   {% set ms = d.milestones %}
-  {% if ms.total %}
+  {% if p.roadmap %}
+  {{ roadmap_section(p.slug, p.roadmap, limit=5) }}
+  {% elif ms.total %}
   <div>
     <h3 class="mt-0">Milestones · {{ ms.done }} of {{ ms.total }} done</h3>
     {% if ms.open %}

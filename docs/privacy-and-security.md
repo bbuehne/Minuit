@@ -25,6 +25,7 @@ Minuit also reads:
 
 - **Its own `config.toml`**, every 2 seconds, to follow your changes.
 - **Heartbeat files** in its `heartbeats` folder, written by the [companion mod](#the-companion-mod) if you use it.
+- **Roadmap records** in its `roadmaps` folder, if you asked for one with the companion mod's `/minuit roadmap`. Minuit only reads them.
 
 A note on bd: Minuit relies on bd's `--readonly` flag. Even on read-only commands, bd touches the timestamp of the Dolt manifest file, but not its contents (recorded in [the design doc](design.md), "Change signals").
 
@@ -122,6 +123,7 @@ Titles, descriptions, notes, comments, close reasons, actor names and heartbeat 
 The companion mod is optional. Minuit works without it. It runs inside Claude Code, not inside Minuit. Its details are in its [README](../companion/minuit-companion/README.md). What it changes on your computer:
 
 - **Heartbeat files.** It writes one JSON line per heartbeat to `%USERPROFILE%\.minuit\heartbeats\<project id>.jsonl` (or the folder in its `heartbeatDir` option). A line holds the time, the actor name, the issue id, a short step, and the last test summary if known. For a periodic heartbeat it names the last tool, and for file tools only the file name. It never writes commands or full paths, because Minuit can be viewed remotely.
+- **A roadmap record, only when you run `/minuit roadmap`.** The mod hands Claude a prompt with the record's rules, and Claude, as your agent in that session, writes `roadmaps\<project id>.toml` in Minuit's folder. It holds milestone titles, statuses, linked epic ids, short notes, where each came from, and for inferred ones the reason. Minuit shows it on the project's card to anyone who can open that project. Claude's text there is treated like other agent-written text: escaped, never run.
 - **Minuit's `config.toml`.** Only when you run `/minuit register` or `/minuit unregister`. It edits only the `[[project]]` tables and leaves the rest of the file as it was. It then asks Minuit, at `http://127.0.0.1:<port>/healthz`, whether the change was picked up.
 - **Your agents' bd commands, only if you turn it on.** With the `setActor` option (off by default), it adds `--actor <agent type>-<short id>` to bd commands that subagents run. With `orchestratorActor` set (empty by default), it adds that actor to the main conversation's bd commands. beads then records that name as the assignee on a claim, the author of a comment, and the actor in `interactions.jsonl`. With both options off, it leaves your commands alone.
 
@@ -134,6 +136,7 @@ The mod never runs bd and never writes into beads.
 - **History:** stop Minuit, then delete `minuit.db` in Minuit's folder. Minuit starts with an empty history the next time.
 - **A team mirror:** remove the project from `config.toml`, then delete its folder under `mirrors`.
 - **Heartbeats:** delete the files in `heartbeats`.
+- **A roadmap record:** delete its file in `roadmaps`. The card then shows epics only.
 - **On a phone or other device:** uninstall the app or clear the site's data.
 
 ## Limits and what is untested

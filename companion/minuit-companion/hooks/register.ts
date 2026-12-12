@@ -107,8 +107,8 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'minuit',
-      description: 'Add this beads repo to Minuit, remove it, or list what Minuit watches',
-      argumentHint: 'register [name] | unregister | list',
+      description: 'Add this beads repo to Minuit, remove it, list what Minuit watches, or keep its roadmap record',
+      argumentHint: 'register [name] | unregister | list | roadmap [update]',
     }).catch(error => $.ui.log(`minuit-companion: ${String(error)}`))
     return next(e)
   })
@@ -116,7 +116,8 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'minuit' }, async ($, e) => {
     const cwd = await $.session.cwd()
     const here = await lookUp($, cwd.replace(/\\/g, '/').replace(/\/+$/, '')).catch(() => undefined)
-    return { text: await minuitCommand($, e.args, here) }
+    const answer = await minuitCommand($, e.args, here)
+    return typeof answer === 'string' ? { text: answer } : answer
   })
 
   on('classic.SubagentStart', async ($, e, next) => {

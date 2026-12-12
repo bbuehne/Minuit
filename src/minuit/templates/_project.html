@@ -1,4 +1,4 @@
-{% from "_macros.html" import issue_link, event_feed, stale_banner with context %}
+{% from "_macros.html" import issue_link, event_feed, stale_banner, roadmap_section with context %}
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
 <div class="lg:col-span-2">
   <section class="panel" data-project="{{ p.slug }}" data-stale="{{ 'true' if p.stale else 'false' }}">
@@ -55,6 +55,10 @@
         <span class="muted whitespace-nowrap">{{ g.blockers_closed }} of {{ g.blockers_total }} prerequisites closed</span>
         <progress value="{{ g.blockers_closed }}" max="{{ g.blockers_total or 1 }}"></progress></li>
     {% endfor %}</ul>
+    {% endif %}
+
+    {% if p.roadmap %}
+    <div class="mt-4">{{ roadmap_section(p.slug, p.roadmap, others=false, full=true) }}</div>
     {% endif %}
 
     {% if p.epics %}

@@ -22,7 +22,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from minuit import charts, connector, feedview, insights, settingsview, views
+from minuit import charts, connector, feedview, insights, roadmap, settingsview, views
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
 from minuit.bd import TESTED_BD_VERSION, BdError, resolve_bd
 from minuit.hub import Hub
@@ -359,6 +359,9 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             events = await project_events(request, m.slug)
             item["attention"] = views.attention(m.graph, events, m.project.stale_minutes)
             item["dash"] = views.dashboard(m.graph)
+            record = m.roadmap()
+            if record is not None:
+                item["roadmap"] = roadmap.view(record, m.graph, views.epics(m.graph, include_closed=True))
             if full:
                 item["epics"] = views.epics(m.graph)
                 item["gates"] = views.gates(m.graph, m.project.gate_label)

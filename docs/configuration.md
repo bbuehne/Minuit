@@ -341,7 +341,7 @@ Whether Minuit can be installed as an app (a PWA) and shows the last state it sa
 
 | Variable | What it does | Default |
 |---|---|---|
-| `MINUIT_HOME` | The folder for Minuit's own files: `config.toml`, its history database `minuit.db`, `heartbeats`, and `mirrors`. | `%USERPROFILE%\.minuit` (`~/.minuit`) |
+| `MINUIT_HOME` | The folder for Minuit's own files: `config.toml`, its history database `minuit.db`, `heartbeats`, `roadmaps`, and `mirrors`. | `%USERPROFILE%\.minuit` (`~/.minuit`) |
 | `MINUIT_CONFIG` | The config file, if it isn't `config.toml` in `MINUIT_HOME`. | `MINUIT_HOME\config.toml` |
 | `MINUIT_PORT` | The port, overriding `port`. | the `port` setting |
 | `MINUIT_BD` | The bd executable, used when the `bd` setting isn't set. | `bd` on `PATH` |

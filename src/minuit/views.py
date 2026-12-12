@@ -64,11 +64,12 @@ def last_activity(issue: Issue, events_by_issue: Mapping[str, list[Mapping[str, 
     return max(known) if known else None
 
 
-def epics(graph: Graph) -> list[dict[str, Any]]:
-    """Open epics with progress over their direct children, and what blocks them."""
+def epics(graph: Graph, include_closed: bool = False) -> list[dict[str, Any]]:
+    """Open epics (closed ones too, if asked) with progress over their direct children,
+    and what blocks them."""
     result = []
     for issue in graph.issues.values():
-        if issue.issue_type != "epic" or issue.is_closed:
+        if issue.issue_type != "epic" or (issue.is_closed and not include_closed):
             continue
         children = graph.children.get(issue.id, [])
         closed = sum(1 for c in children if c in graph.issues and graph.issues[c].is_closed)
@@ -76,6 +77,7 @@ def epics(graph: Graph) -> list[dict[str, Any]]:
             **card(graph, issue.id),
             "children_total": len(children),
             "children_closed": closed,
+            "closed": issue.is_closed,
             "blocked_by": list(graph.bd_blocked_by.get(issue.id, ())),
             "root_blockers": [card(graph, r) for r in graph.root_blockers(issue.id)]
             if issue.id in graph.bd_blocked_by else [],

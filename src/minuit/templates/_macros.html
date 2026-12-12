@@ -67,3 +67,52 @@
 Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}. Retrying automatically.</p>
 {% endif %}
 {%- endmacro %}
+
+{# The roadmap record next to the epics (docs/design.md, Roadmap record). All its text is agent-written: autoescaped. #}
+{% macro roadmap_section(slug, r, limit=none, others=true, full=false) -%}
+{% set done = r.rows | selectattr("m.status", "equalto", "done") | list | length %}
+<div class="roadmap">
+  <h3 class="mt-0">Roadmap{% if r.rows %} · {{ done }} of {{ r.rows | length }} done{% endif %}
+    {% if r.updated %}<span class="muted text-xs font-normal">· updated {{ r.updated }}</span>{% endif %}</h3>
+  {% if r.error %}<p class="alert" role="alert">The roadmap record can't be read: {{ r.error }}</p>{% endif %}
+  {% if r.rows %}
+  <ul class="space-y-2">
+    {% for row in (r.rows if limit is none else r.rows[:limit]) %}
+    {% set m = row.m %}{% set e = row.epic %}
+    <li class="text-sm">
+      <div class="flex items-baseline gap-2">
+        <span class="pill {{ {'planned': 'st-other', 'active': 'st-in_progress', 'done': 'st-closed'}[m.status] }}">{{ m.status }}</span>
+        {% set fit = "min-w-0 flex-1" ~ ("" if full else " truncate") %}
+        {% if e %}<a class="{{ fit }}" href="{{ url_for('issue_page', slug=slug, issue_id=e.id) }}" title="{{ m.title }}">{{ m.title }}</a>
+        {% else %}<span class="{{ fit }}" title="{{ m.title }}">{{ m.title }}</span>{% endif %}
+        {% if m.known == "inferred" %}<span class="pill st-deferred" title="Pieced together by an agent, not written down as a plan">inferred</span>{% endif %}
+        <span class="muted tabular-nums whitespace-nowrap">{% if e and e.children_total %}{{ e.children_closed }} of {{ e.children_total }}{% elif e %}not broken down yet{% elif not m.epic %}not in beads yet{% endif %}</span>
+      </div>
+      {% if e and e.children_total %}
+      <div class="meter mt-1" role="img" aria-label="{{ e.children_closed }} of {{ e.children_total }} closed"><span style="width: {{ (100 * e.children_closed / e.children_total) | round(1) }}%"></span></div>
+      {% endif %}
+      {% if m.known == "inferred" %}<p class="muted text-xs">Inferred: {{ m.reason or "no reason given" }}</p>
+      {% elif full and m.source %}<p class="muted text-xs">Source: {{ m.source }}</p>{% endif %}
+      {% if full and m.note %}<p class="text-xs">{{ m.note }}</p>{% endif %}
+      {% if m.target %}<p class="muted text-xs">Target {{ m.target }}</p>{% endif %}
+      {% for w in row.warnings %}<p class="alert text-xs" role="alert">{{ w }}</p>{% endfor %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if limit is not none and r.rows | length > limit %}<p class="mt-1 text-sm"><a href="{{ url_for('project_page', slug=slug) }}">{{ r.rows | length - limit }} more in the roadmap</a></p>{% endif %}
+  {% elif not r.error %}<p class="muted">The roadmap record lists no milestones.</p>{% endif %}
+  {% if full and r.problems %}<ul class="muted mt-1 text-xs">{% for pr in r.problems %}<li>Left out: {{ pr }}</li>{% endfor %}</ul>{% endif %}
+  {% if others and r.others %}
+  <h4 class="mt-2 text-sm">Epics not in the roadmap</h4>
+  <ul class="space-y-1">
+    {% for e in r.others[:3] %}
+    <li class="flex items-baseline gap-2 text-sm">
+      <a class="min-w-0 flex-1 truncate" href="{{ url_for('issue_page', slug=slug, issue_id=e.id) }}" title="{{ e.title }}">{{ e.title }}</a>
+      <span class="muted tabular-nums whitespace-nowrap">{% if e.children_total %}{{ e.children_closed }} of {{ e.children_total }}{% else %}not broken down yet{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if r.others | length > 3 %}<p class="mt-1 text-sm"><a href="{{ url_for('project_page', slug=slug) }}">{{ r.others | length - 3 }} more epics</a></p>{% endif %}
+  {% endif %}
+</div>
+{%- endmacro %}

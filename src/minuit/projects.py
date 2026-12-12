@@ -53,7 +53,8 @@ class Projects:
     def _default_monitor(self, project: Project, bd: Path) -> ProjectMonitor:
         mirror_root = mirrors_root() if project.remote else None  # the only place bd may write
         return ProjectMonitor(project, self.store, BdRunner(project.path, bd, mirror_root=mirror_root), self.publish,
-                              heartbeat_dir=self.heartbeat_dir)
+                              heartbeat_dir=self.heartbeat_dir,
+                              roadmap_dir=self.heartbeat_dir.parent / "roadmaps")
 
     async def apply(self, config: Config) -> str | None:
         """Make the running monitors match `config`. Returns an error to show, or None."""

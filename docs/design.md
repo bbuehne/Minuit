@@ -251,15 +251,15 @@ The mod supplies the in-progress signal the viewer cannot invent. It is a separa
 - **Limits:** follow the repo's existing rules (Folio's CLAUDE.md, the Beads integration block). Comments must be short; never spam, never write outside the claimed issue. The mod never writes heartbeats into beads.
 - The mod must be built and tested in Claude Code (terminal or the Desktop app's Code tab), which is where mods load.
 
-## Roadmap record (approved, not built)
+## Roadmap record (approved and built)
 
-The owner asked to hold off building it (2026-12-11), then took it off hold (2026-12-12, bead minuit-4vf). Principles and rules below were agreed with the owner on 2026-12-11.
+The owner asked to hold off building it (2026-12-11), then took it off hold (2026-12-12, bead minuit-4vf). Principles and rules below were agreed with the owner on 2026-12-11. Built 2026-12-12: `roadmap.py` (read, check, merge with the epics), the card and project page, the connector's `project` tool, and the companion mod's `/minuit roadmap [update]`.
 
 **Principle:** Minuit gives people insight into their project; it does not change their workflow to Minuit's. Nothing about a roadmap is required, offered unasked, or inferred without being asked.
 
 - **Why:** milestones and features often exist before their beads do. The overview should show them next to the epics that do exist.
 - **No required file:** people keep plans in different ways, so Minuit does not look for a ROADMAP.md. The record is optional and kept by the person's own agent.
-- **Where:** Minuit's folder, `~/.minuit/roadmaps/<project>.toml`, never the repo. A repo copy for teams waits until a team asks for one.
+- **Where:** Minuit's folder, `~/.minuit/roadmaps/<beads project_id>.toml` (or under `MINUIT_HOME`), never the repo. Named by project id like the heartbeat files, so a checkout and a mirror of one project share it and a rename doesn't lose it. A repo copy for teams waits until a team asks for one.
 - **What:** a list of milestones in the record's order, each with a title, status (planned, active, done), an optional linked beads epic, a short note, an optional target date (off by default), and how it is known:
   - **stated:** written down as a plan somewhere, or said by the person; the record keeps the source (a document, an epic, "told me on <date>").
   - **inferred:** pieced together by the agent from things that were not a plan (a cluster of issues, a run of commits); always labelled inferred, with a short reason.
@@ -267,6 +267,10 @@ The owner asked to hold off building it (2026-12-11), then took it off hold (202
 - **No approval mechanism:** there is no command to promote an inferred item. It becomes stated the ordinary way (someone writes it into a plan or creates the epic) and the next update records it so. Seeing it marked inferred is meant to prompt the person to take it to their orchestrator or architect.
 - **On the card:** a milestone linked to an epic shows the epic's real progress; a stated one without shows "planned, not in beads yet"; an inferred one is visibly marked inferred with its reason. Epics not in the record follow the recorded milestones. When the record and beads disagree (the record says done, the epic has open work) both are shown with a warning; beads is never overridden. An old record says when it was last updated; there are no automatic nudges. No record means the card shows epics only, as now. Minuit only reads the record.
 - **Inferred items show by default** (owner, 2026-12-11), always marked inferred with their reason; there is no "show inferred" toggle. The person asked for them and approved each one, and seeing them is the point.
+- **How it was built** (2026-12-12):
+  - The record is TOML: `project`, `updated` (a date), and `[[milestone]]` tables with `title`, `status` (planned, active, done), `known` (stated, inferred), and optional `epic`, `note`, `target`, `source`, `reason`, `evidence_gone`. A milestone with a missing title, status or kind is left out and named on the project page; text is clipped (titles 200 characters, other fields 500), at most 100 milestones, files up to 256 KB. The monitor rereads the file only when its size or time changes and re-renders the card when it changes.
+  - Disagreements shown: the record says done while the epic has open children or is open; the record says planned or active while the epic is closed; a linked id that isn't an epic, or isn't in beads; an inferred milestone whose evidence is gone. The card shows the first five milestones, then the open epics the record doesn't name; the project page shows all, with sources and notes.
+  - `/minuit roadmap` can't start Claude's turn from inside the command (the engine refuses a prompt submitted from a `command.run` hook, as it would wait on that hook's own turn, and a command's `context` notes start no turn: checked with `claude -p`, 0 turns). So the mod shows its reply, then submits the rules as a prompt from a task that waits 50 ms, after the command has returned. Checked in a live session (stream-json input kept open): the prompt started a turn, and the agent read the stated sources and went to write the record at the right path. With a stated-only request it inferred nothing.
 
 ## Requirements, security and testing
 
@@ -354,7 +358,7 @@ The build order, with where each milestone stands. Every milestone is part of th
    - Status: done (epic minuit-eji, accepted by the owner on the phone, 2026-12-11). Since 2026-12-12 the installable app is optional and off by default (`[features] pwa`, minuit-7kz.3).
 7. **Companion Claude Code mod.** Heartbeat hooks, per-subagent `BEADS_ACTOR`, optional status line, brief-template rule.
    - Done when: a Folio subagent run produces checkpoint comments under its own actor name and heartbeat lines in the local file, all visible in the viewer, and the issue's notes field is unchanged by the mod.
-   - Status: accepted (minuit-oik.3). Open: the status line with Minuit's counts (minuit-oik.4).
+   - Status: accepted (minuit-oik.3); the status line with Minuit's counts built 2026-12-12 (minuit-oik.4).
 
 Added after the first plan:
 

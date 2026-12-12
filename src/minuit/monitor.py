@@ -48,6 +48,7 @@ from watchfiles import awatch
 from minuit.bd import TESTED_BD_VERSION, BdError, BdRunner, RawSnapshot
 from minuit.events import HEARTBEAT, Event, diff, from_heartbeat, from_interaction, from_server_event, merge
 from minuit.model import Graph, Issue
+from minuit import roadmap as roadmap_module
 from minuit.registry import SERVER, Project
 from minuit.signals import SignalError, manifest_hash, manifest_path
 from minuit.store import Store, event_dict, read_new_interactions
@@ -94,6 +95,7 @@ class ProjectMonitor:
         max_backoff_s: float = 300.0,
         settle_attempts: int = 3,
         heartbeat_dir: Path | None = None,
+        roadmap_dir: Path | None = None,
     ):
         self.project = project
         self.store = store
@@ -114,6 +116,8 @@ class ProjectMonitor:
         self._tasks: list[asyncio.Task] = []
         self._retry_at: float | None = None
         self.heartbeat_dir = heartbeat_dir
+        self.roadmap_dir = roadmap_dir
+        self._roadmap: tuple[tuple[int, int] | None, roadmap_module.Roadmap | None] = (None, None)
         self._hb_lock = asyncio.Lock()
         self._last_trim: float | None = None
         self.project_id = project.project_id  # a new mirror learns it once it is set up
@@ -157,6 +161,7 @@ class ProjectMonitor:
                 await self.read_heartbeats()
                 self._watch_heartbeats_once()
             self._tasks.append(asyncio.create_task(self._mirror_loop(), name=f"mirror:{self.slug}"))
+            self._watch_roadmap_once()
             return
         await self.refresh("start")
         await self.read_heartbeats()
@@ -165,6 +170,11 @@ class ProjectMonitor:
         if not self.on_server:
             self._tasks.append(asyncio.create_task(self._watch(), name=f"watch:{self.slug}"))
         self._watch_heartbeats_once()
+        self._watch_roadmap_once()
+
+    def _watch_roadmap_once(self) -> None:
+        if self.roadmap_dir is not None:
+            self._tasks.append(asyncio.create_task(self._watch_roadmap(), name=f"roadmap:{self.slug}"))
 
     def _watch_heartbeats_once(self) -> None:
         if self.heartbeat_file is not None and not any(t.get_name() == f"heartbeats:{self.slug}" for t in self._tasks):
@@ -398,6 +408,48 @@ class ProjectMonitor:
             return None
         self._comments[issue_id] = (issue.comment_count, found)
         return found
+
+    # -- the roadmap record (docs/design.md, Roadmap record) ---------------------------
+
+    @property
+    def roadmap_file(self) -> Path | None:
+        if self.roadmap_dir is None:
+            return None
+        return roadmap_module.roadmap_path(self.roadmap_dir, self.project_id)
+
+    def roadmap(self) -> roadmap_module.Roadmap | None:
+        """The project's roadmap record, read again only when the file changed."""
+        path = self.roadmap_file
+        try:
+            st = path.stat() if path is not None else None
+            key = (st.st_mtime_ns, st.st_size) if st is not None else None
+        except OSError:
+            key = None
+        if key != self._roadmap[0] or key is None:
+            self._roadmap = (key, roadmap_module.load(path) if key is not None else None)
+        return self._roadmap[1]
+
+    async def _watch_roadmap(self) -> None:
+        """Re-render the card when the record changes (the companion mod's agent writes it)."""
+        assert self.roadmap_dir is not None
+        while not self._stop.is_set():
+            path = self.roadmap_file
+            if path is None:  # a new mirror learns its project id after its first setup
+                try:
+                    await asyncio.wait_for(self._stop.wait(), timeout=5)
+                except TimeoutError:
+                    continue
+                return
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)  # Minuit owns this folder
+                async for _ in awatch(path.parent, watch_filter=lambda change, p: Path(p).name == path.name,
+                                      debounce=300, stop_event=self._stop, recursive=False):
+                    self.publish({"type": "status", "project": self.slug, "status": self.summary()})
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.warning("%s: roadmap watcher stopped (%s); restarting in 5 s", self.slug, exc)
+                await asyncio.sleep(5)
 
     # -- heartbeats (companion mod) ---------------------------------------------------
 

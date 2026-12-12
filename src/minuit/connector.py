@@ -23,7 +23,7 @@ from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 from starlette.requests import Request
 
-from minuit import feedview, views
+from minuit import feedview, roadmap, views
 from minuit import insights as insights_mod
 from minuit.monitor import ProjectMonitor
 
@@ -72,6 +72,30 @@ def _request(ctx: Context) -> Request:
 def _base(request: Request) -> str:
     """The address the caller reached Minuit at, for links to the pages."""
     return str(request.base_url).rstrip("/")
+
+
+def _roadmap(m: Any, g: Any) -> dict[str, Any]:
+    """The roadmap record as the card shows it (docs/design.md, Roadmap record):
+    milestones in the record's order, how each is known, the linked epic's real
+    progress, and where record and beads disagree. Agent-written text: data."""
+    v = roadmap.view(m.roadmap(), g, views.epics(g, include_closed=True))
+    assert v is not None
+    rows = []
+    for row in v["rows"]:
+        ms, e = row["m"], row["epic"]
+        item = {k: getattr(ms, k) for k in ("title", "status", "known", "epic", "note", "target",
+                                            "source", "reason", "evidence_gone") if getattr(ms, k)}
+        if e is not None:
+            item["epic_progress"] = {"closed": e["children_closed"], "total": e["children_total"],
+                                     "epic_closed": e["closed"]}
+        if row["warnings"]:
+            item["warnings"] = row["warnings"]
+        rows.append(item)
+    out: dict[str, Any] = {"updated": v["updated"], "milestones": rows,
+                           "epics_not_in_roadmap": [e["id"] for e in v["others"]]}
+    if v["error"]:
+        out["error"] = v["error"]
+    return out
 
 
 def _pick(reader: Reader, request: Request, project: str) -> ProjectMonitor:
@@ -194,6 +218,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
                        "blockers_total": t["blockers_total"], "open_blockers": cards(t["open_blockers"])}
                       for t in views.gates(g, m.project.gate_label)],
             "closed_per_day": {d["date"]: d["count"] for d in dash["activity"]["days"]},
+            **({"roadmap": _roadmap(m, g)} if m.roadmap() is not None else {}),
         }
 
     @mcp.tool(annotations=READ_ONLY)

@@ -9,7 +9,7 @@ Written 2026-12-11. Minuit is moving from a tool for one person to a tool others
 | **Evaluator** | Decide in two minutes whether Minuit fits their work | README |
 | **Solo user** | Install, register a repo, see it update, keep it running | Getting started, Configuration reference, Run at login, Troubleshooting |
 | **Team lead** | Watch a team's projects, on a shared Dolt server or synced through git | Teams guide, Remote access, Privacy and security |
-| **Companion mod user** | Use `/minuit` from Claude Code, heartbeats, actor names | Companion mod README |
+| **Companion mod user** | Use `/minuit` from Claude Code, heartbeats, actor names, the roadmap record | Companion mod README |
 | **Contributor** | Build, test, change Minuit without breaking its rules | Contributing, Design doc, CLAUDE.md |
 | **AI agent working in the repo** | Follow the repo's rules and architecture | CLAUDE.md, AGENTS.md, Design doc |
 
