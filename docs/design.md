@@ -188,6 +188,33 @@ Clicking any issue centres it in a graph.
 - Free text over title, description and notes; filters on status, type, priority, label, assignee or actor, epic and ready/blocked.
 - Filter state lives in the URL so a view can be bookmarked.
 
+### Project insights (approved 2026-12-12, epic minuit-2g1, not built)
+
+A page per project, `/p/{slug}/insights` ("Insights", beside Board), for how the project grows and how work gets done. Read-only like every page; agent text stays escaped.
+
+**Where the numbers come from**
+
+- Full history for every project: each issue's `created_at`, `started_at`, `closed_at`, type and parent. Opened vs closed, throughput, cycle and lead time, backlog age, type mix and "added after work began" all work back to the project's first issue.
+- Partial history: deferrals, reopens and time spent blocked come from Minuit's own change log, so they start when Minuit began watching the project. The page says from which date.
+- **Dismissed** comes from clear signals only, never guessed from close-reason wording (owner, Q1): bd's own records (an issue superseded with `bd supersede`; a custom status in the `done` category, such as `wontfix`) and an opt-in per-project label (`dismissed_label`), like `verified_label`. What each bd signal leaves in the data is to be verified with real bd before relying on it. Every other close counts as resolved.
+
+**What it shows**
+
+- **Opened vs resolved, dismissed and deferred** over time (cumulative, weekly buckets).
+- **Added after work began**, per epic (owner, Q2): "planned N, added M after work began", the baseline being the moment the epic's first child was started. The added part is split by clear bd signals: `discovered-from` or `caused-by` count as found while working, the rest as other. No "scope creep" label or verdict: added work is often the task turning out bigger than it looked, and dates cannot tell the two apart. Model-side classification is not built; it may return if the neutral number proves useful.
+- **Throughput:** issues resolved per week.
+- **Cycle time** (started to closed) and **lead time** (created to closed): median and slow end (90th percentile).
+- **Backlog age:** how old the open issues are, with the oldest listed.
+- **Mix by type** over time (bug, feature, task, others).
+- **Reopen rate** and **time spent blocked** (partial history, see above).
+- **Forecast** per open epic: open children divided by the recent weekly resolution rate, shown as a range from slow and fast weeks and marked as an estimate. Hidden when there are fewer than 3 weeks of data.
+
+**How (defaults, owner not asked)**
+
+- Time range: 4 weeks, 3 months, or all; all by default.
+- Charts are SVG drawn on the server: no new front-end library, works in the installed app offline. They follow the dataviz method: a validated palette in light and dark, a legend and direct labels, hover tooltips, and a table view of the same numbers.
+- The numbers are pure functions of a `Graph` and the change log (`views.insights`), tested on hand-built graphs; the page re-renders live like the others.
+
 ### Mobile
 
 - Overview, attention strip, live feed and issue detail are designed phone-first.
@@ -329,6 +356,7 @@ Questions the orchestrator should not decide alone. Ask the owner and record the
 | 2026-12-12 | Tell "closed" from "closed and checked"? | Yes, opt-in: a project setting names the label Minuit shows as verified (for example `verified_label = "verified"`). Off by default; Minuit defines no label of its own and asks no one to add one. | bead minuit-912 |
 | 2026-12-12 | Notifications? | Not yet: wait until the owner knows which moments are worth an alert. When built, start light (a desktop notification on the PC, or a hook to a service the person chooses, such as ntfy) before phone push, which needs the installable app and a browser push service. | Decision log |
 | 2026-12-12 | Milestones not in beads (docket q7) | Build the roadmap record as designed; off hold. | [Roadmap record](#roadmap-record-approved-not-built); bead minuit-4vf |
+| 2026-12-12 | Project insights page | Yes. Dismissed only from clear signals; neutral "added after work began" instead of a scope-creep verdict; core measures plus reopen rate, blocked time and a marked forecast. | [Project insights](#project-insights-approved-2026-12-12-epic-minuit-2g1-not-built); epic minuit-2g1 |
 
 ### Built with a default, owner not asked
 
