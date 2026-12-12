@@ -225,7 +225,7 @@ When the server is down, bd's message has been seen to read "Dolt server unreach
 
 ### A shared Dolt server takes about 20 seconds to start
 
-**This is a slow start, not an error.** On one Windows PC, `dolt sql-server` paused for about 22 seconds while starting whenever it hadn't run in the last minute or so. A restart soon after took about 1 second. The pause was the same with dolt 2.1.10 and 2.8.2. It comes from inside dolt, not from Minuit or bd.
+**This is a slow start, not an error.** On one Windows PC, `dolt sql-server` paused for about 22 seconds while starting whenever it hadn't run in the last minute or so. A restart soon after took about 1 second. The pause was the same with dolt 2.1.10, 2.8.2 and 2.8.3. It comes from inside dolt, not from Minuit or bd.
 
 **Cause (found on that PC with dolt 2.8.2).** While starting, dolt's server reads the details of every drive on the computer. A mapped network drive whose server doesn't answer makes Windows wait about 20 seconds before giving up. Windows then remembers the failure for a short while, which is why a quick restart is fast. Telemetry settings don't change this.
 
