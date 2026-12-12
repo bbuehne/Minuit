@@ -85,6 +85,8 @@ def _project(p: Project) -> ProjectSettings:
     rows.append(Setting("name", p.name, anchor="name"))
     rows.append(Setting("group", p.group or "none", p.group is None, "group"))
     rows.append(Setting("gate_label", p.gate_label or "none", p.gate_label is None, "gate_label"))
+    rows.append(Setting("dismissed_label", p.dismissed_label or "none", p.dismissed_label is None,
+                        "dismissed_label"))
     rows.append(Setting("lane_prefixes", ", ".join(p.lane_prefixes) or "none", not p.lane_prefixes,
                         "lane_prefixes"))
     rows.append(Setting("stale_minutes", f"{p.stale_minutes} min", p.stale_minutes == DEFAULT_STALE_MINUTES,

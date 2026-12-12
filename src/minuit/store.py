@@ -119,6 +119,15 @@ class Store:
 
     # -- events -----------------------------------------------------------------
 
+    STATUS_KINDS = ("closed", "reopened", "status", "became_blocked", "became_ready")
+
+    def status_events(self, project: str, limit: int = 100_000) -> list[dict[str, Any]]:
+        """A project's status changes and blocked/ready moves, oldest first (the Insights page)."""
+        sql = (f"SELECT at, kind, issue_id, old, new FROM events WHERE project = ? "
+               f"AND kind IN ({', '.join('?' * len(self.STATUS_KINDS))}) ORDER BY at, id LIMIT ?")
+        with self._lock:
+            return [dict(r) for r in self._db.execute(sql, (project, *self.STATUS_KINDS, limit)).fetchall()]
+
     def add_events(self, project: str, events: Iterable[Event]) -> list[tuple[int, Event]]:
         """Insert events; ones whose source_id was already stored are skipped. Returns (id, event) added."""
         added = []

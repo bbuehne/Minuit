@@ -35,6 +35,7 @@ path = "C:/path/to/your-repo"
 name = "Your repo"
 group = "Platform team"
 gate_label = "gate"
+dismissed_label = "wontfix"
 lane_prefixes = ["model:", "layer:"]
 stale_minutes = 30
 
@@ -134,6 +135,15 @@ A heading the overview sorts projects under, such as a team or a client.
 A bd label that marks gate tasks: checkpoints that wait on other work. The project page lists each gate with how many of its blockers are closed, and an issue's page shows the gates it feeds.
 
 - Default: none. With no gate label, the Gates section isn't shown.
+
+### `dismissed_label`
+
+A bd label that marks closes as dismissed rather than resolved, for the project's [Insights page](insights.md): work that was dropped, not done. Minuit doesn't add or suggest a label; use this only if your project already marks such closes with one.
+
+Minuit also counts these as dismissed without this setting, because bd records them itself: issues in a custom status of bd's done category (for example `wontfix`, added with `bd config set status.custom "wontfix:done"`), and issues closed with `bd supersede`. It never guesses from the words of a close reason.
+
+- Default: none.
+- Must be non-empty text.
 
 ### `lane_prefixes`
 

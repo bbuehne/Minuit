@@ -215,7 +215,9 @@ A page per project, `/p/{slug}/insights` ("Insights", beside Board), for how the
 
 - Time range: 4 weeks, 3 months, or all; all by default.
 - Charts are SVG drawn on the server: no new front-end library, works in the installed app offline. They follow the dataviz method: a validated palette in light and dark, a legend and direct labels, hover tooltips, and a table view of the same numbers.
-- The numbers are pure functions of a `Graph` and the change log (`views.insights`), tested on hand-built graphs; the page re-renders live like the others.
+- The numbers are pure functions of a `Graph` and the change log (`insights.py`, fed by `Store.status_events`), tested on hand-built graphs; the page re-renders live like the others.
+- Forecast pace: earliest from the epic's best recent week, typical from its average week, latest from a slow week (the lower quartile of its weekly closes). When a quarter of those weeks closed nothing, there is no latest date.
+- A dismissed issue without `closed_at` (a custom done status) takes its date from the change log's last move to that status, else from `updated_at`.
 
 ### Mobile
 

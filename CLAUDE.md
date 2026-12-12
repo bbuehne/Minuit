@@ -89,6 +89,7 @@ The design, decisions and verified bd behaviour are in `docs/design.md`; read it
 - `registry.py`: the project list (TOML). `projects.py`: follows config.toml while running and starts/stops monitors to match. `app.py`: FastAPI routes.
 - `views.py`: what each page shows (overview, board, issue detail, explorer, search, people), as pure functions of a `Graph`.
 - `settingsview.py`: what the read-only settings page shows, from the running `Config` and what the app found (bd, port, environment).
+- `insights.py`: the numbers on a project's Insights page (flow, cycle and lead time, backlog age, type mix, added after work began, reopens, blocked spells, forecast), from a `Graph` and `Store.status_events`.
 - `feedview.py`: how changes read (sentences, blocks per issue, day headings, relative times) on the feed, recent changes and issue history.
 - `templates/`: `name.html` is the full page, `_name.html` the fragment `static/live.js` re-renders on each change (and HTMX forms request).
 - `companion/minuit-companion/`: the Claude Code mod (M7) that writes heartbeats and adds `--actor` to subagents' bd commands; `hooks/shell.ts` reads command lines, `hooks/registry.ts` edits Minuit's config.toml, `hooks/command.ts` is `/minuit`, `hooks/register.ts` holds the hooks. The repo root's `.claude-plugin/marketplace.json` lists it.
