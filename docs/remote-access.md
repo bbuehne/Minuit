@@ -68,7 +68,7 @@ The installed app keeps copies of the pages it has shown, including issue titles
 
 ## Keeping `cloudflared` updated
 
-How `cloudflared` gets updates depends on how you installed it:
+`cloudflared` doesn't update itself on Windows, however you installed it (Cloudflare's [run parameters](https://developers.cloudflare.com/tunnel/reference/run-parameters/#autoupdate-freq) say so). How you update it depends on how you installed it:
 
 - **Installed with a package manager** (for example `winget install Cloudflare.cloudflared`): update it the same way, such as `winget upgrade Cloudflare.cloudflared`. Check afterwards that the Windows service still points at the installed program.
 - **Installed by copying Cloudflare's standalone program**: nothing updates it for you. To update, download the new release from Cloudflare, check its checksum against the one Cloudflare publishes, stop the service, replace the program, and start the service again.

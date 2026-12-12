@@ -225,7 +225,17 @@ When the server is down, bd's message has been seen to read "Dolt server unreach
 
 ### A shared Dolt server takes about 20 seconds to start
 
-**This is a slow start, not an error.** On one Windows PC, `dolt sql-server` paused for about 22 seconds while starting whenever it hadn't run in the last minute or so. A restart soon after took about 1 second. The pause was the same with dolt 2.1.10 and 2.8.2. It comes from inside dolt, not from Minuit or bd. Whether it happens on other computers, or outside Windows, is unknown.
+**This is a slow start, not an error.** On one Windows PC, `dolt sql-server` paused for about 22 seconds while starting whenever it hadn't run in the last minute or so. A restart soon after took about 1 second. The pause was the same with dolt 2.1.10 and 2.8.2. It comes from inside dolt, not from Minuit or bd.
+
+**Cause (found on that PC with dolt 2.8.2).** While starting, dolt's server reads the details of every drive on the computer. A mapped network drive whose server doesn't answer makes Windows wait about 20 seconds before giving up. Windows then remembers the failure for a short while, which is why a quick restart is fast. Telemetry settings don't change this.
+
+**Fix.** Check for a mapped drive that is offline: in File Explorer, under **This PC**, a network drive with a red cross, or a drive letter that doesn't open. Reconnect it, or disconnect it if you no longer use it (right-click it, then **Disconnect**). The pause then goes away.
+
+To time it yourself, in PowerShell (replace `H` with the drive letter, and run it when the drive hasn't been used for a couple of minutes):
+
+```powershell
+Measure-Command { (New-Object IO.DriveInfo 'H').VolumeLabel }
+```
 
 During the pause, Minuit's reads fail and the project shows "not updating" for a while. Minuit recovers by itself at its next try once the server is listening.
 
