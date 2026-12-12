@@ -48,7 +48,7 @@ Status: **exists** (fine as is), **revise** (exists, needs work), **new**.
 1. **Before the repo goes public** (blocks epic minuit-7kz): README, getting started, configuration reference, privacy and security, remote access, run at login, troubleshooting, changelog, removing personal details everywhere.
 2. **With the team features:** teams guide (shared server, mirrors, per-person access minuit-080 and the People page minuit-5ou are all in it).
 3. **For contributors:** contributing guide, design doc refresh, AGENTS.md fix.
-4. **Later, when built:** roadmap record (on hold by the owner), PWA toggle (minuit-7kz.3), status line (minuit-oik.4, done 2026-12-12: companion README, privacy and security, design doc, changelog).
+4. **Later, when built:** roadmap record (off hold 2026-12-12), PWA toggle (minuit-7kz.3), status line (minuit-oik.4, done 2026-12-12: companion README, privacy and security, design doc, changelog).
 
 ## Keeping it current
 
@@ -76,6 +76,6 @@ In beads, epic **minuit-9zc** (Documentation):
 | minuit-9zc.9 | Design doc refresh | 3 |
 | minuit-9zc.10 | AGENTS.md fix | 3 |
 | minuit-9zc.11 | Companion mod README | 2 |
-| minuit-4vf | Roadmap record (feature, deferred; on hold) | 4 |
+| minuit-4vf | Roadmap record (feature, approved 2026-12-12) | 4 |
 
 **minuit-7kz.6**, "Make the repository public", waits on every order-1 page and the other publishing tasks, so the repo cannot be marked ready to go public before its docs are.

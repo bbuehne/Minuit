@@ -214,9 +214,9 @@ The mod supplies the in-progress signal the viewer cannot invent. It is a separa
 - **Limits:** follow the repo's existing rules (Folio's CLAUDE.md, the Beads integration block). Comments must be short; never spam, never write outside the claimed issue. The mod never writes heartbeats into beads.
 - The mod must be built and tested in Claude Code (terminal or the Desktop app's Code tab), which is where mods load.
 
-## Proposed: roadmap record (on hold)
+## Roadmap record (approved, not built)
 
-The owner likes this and asked to hold off building it (2026-12-11). Recorded so it is not lost. Principles and rules below were agreed with the owner on 2026-12-11.
+The owner asked to hold off building it (2026-12-11), then took it off hold (2026-12-12, bead minuit-4vf). Principles and rules below were agreed with the owner on 2026-12-11.
 
 **Principle:** Minuit gives people insight into their project; it does not change their workflow to Minuit's. Nothing about a roadmap is required, offered unasked, or inferred without being asked.
 
@@ -324,6 +324,11 @@ Questions the orchestrator should not decide alone. Ask the owner and record the
 | 2026-12-12 | Publishing | Keep Folio's issue text, anonymised, and publish a fresh squashed repository; copyright under the owner's full name. | epic minuit-7kz |
 | 2026-12-12 | Where the public repository lives (docket q19, q20) | Rename the private repo to Minuit-private and create a new public bbuehne/Minuit; Minuit's own `.beads` files are published too, after a scan. | epic minuit-7kz |
 | 2026-12-12 | People view (docket q21-q23) | A People page in the top menu plus a page per person; subagents grouped by agent type; each row shows work in progress by project, stalled issues, closes in the last 7 days and last seen. | Milestones 8; teams guide |
+| 2026-12-12 | Ask Minuit questions in plain words? | Yes: a read-only MCP connector over the data Minuit already shows, so any Claude session can answer "how is M4 going, anything stuck?" without the orchestrator. Minuit gets no AI of its own. It lives inside Minuit at `/mcp`, beside the pages, with the same data and readers rules; this also makes the phone app easiest later, through the existing tunnel (its sign-in step is not yet worked out). | bead minuit-gq1 |
+| 2026-12-12 | Writes from the UI (claim, close, note)? | No: Minuit stays read-only. Writes would need per-person identity, actor names and forgery protection on a site reachable from the phone, and would put Minuit inside the agents' workflow. Changes go through an agent or `bd`. | Security; Conventions |
+| 2026-12-12 | Tell "closed" from "closed and checked"? | Yes, opt-in: a project setting names the label Minuit shows as verified (for example `verified_label = "verified"`). Off by default; Minuit defines no label of its own and asks no one to add one. | bead minuit-912 |
+| 2026-12-12 | Notifications? | Not yet: wait until the owner knows which moments are worth an alert. When built, start light (a desktop notification on the PC, or a hook to a service the person chooses, such as ntfy) before phone push, which needs the installable app and a browser push service. | Decision log |
+| 2026-12-12 | Milestones not in beads (docket q7) | Build the roadmap record as designed; off hold. | [Roadmap record](#roadmap-record-approved-not-built); bead minuit-4vf |
 
 ### Built with a default, owner not asked
 
@@ -334,10 +339,6 @@ Questions the orchestrator should not decide alone. Ask the owner and record the
 
 ### Open
 
-- [ ] **Natural-language queries:** add a read-only status agent (a separate Claude session or MCP server reading the same data) so the owner can ask "how is M4 going, anything stuck?" without touching the orchestrator?
-- [ ] **Writes from the UI:** ever allow claim, close or note from the viewer? If yes, only through `bd`, with the owner's actor name. Until decided, Minuit stays read-only.
-- [ ] **Verified state:** add a label (for example `verified`) for closes the orchestrator has checked, so the viewer can tell "closed" from "closed and verified"?
-- [ ] **Notifications:** push alerts on the phone (stale task, gate passed, blocked work in progress), or view-only?
-- [ ] **Milestones not in beads** (docket q7, on hold): where Minuit would read them. See [Proposed: roadmap record](#proposed-roadmap-record-on-hold).
+None (all settled 2026-12-12).
 
 Moved out of Minuit: **epic-level blocking in Folio** (keep M5 blocked on all of M4, or link at task level) is a change to Folio's beads data, not to the viewer. It belongs to Folio's own tracker.
