@@ -45,6 +45,7 @@ def card(graph: Graph, issue_id: str) -> dict[str, Any]:
         "assignee": issue.assignee,
         "ready": issue.id in graph.bd_ready,
         "blocked": issue.id in graph.bd_blocked_by,
+        "verified": graph.is_verified(issue.id),
     }
 
 
@@ -769,6 +770,8 @@ def dashboard(graph: Graph, now: datetime | None = None) -> dict[str, Any]:
     return {
         "total": total,
         "closed": closed,
+        # None when the project has no verified_label: the page then says nothing about it
+        "verified": sum(1 for i in graph.issues if graph.is_verified(i)) if graph.verified_label else None,
         "done_share": closed / total if total else 0.0,
         "work": work_split(graph),
         "milestones": milestones(graph),

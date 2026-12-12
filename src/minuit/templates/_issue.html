@@ -8,6 +8,7 @@
   <p class="mt-1 text-sm">{{ i.issue_type }} · {{ (i.status or "?") | replace("_", " ") }} · priority {{ i.priority }}
     {% if i.ready %} · <strong>ready</strong>{% endif %}
     {% if i.blocked %} · <strong>blocked</strong>{% endif %}
+    {% if i.verified %} · <strong>verified</strong>{% endif %}
     {% if i.labels %} · labels: {{ i.labels | join(", ") }}{% endif %}</p>
   {% if i.in_progress_but_blocked %}
   <p class="alert" role="alert"><strong>In progress but blocked.</strong> Work has started while bd still reports this issue blocked.</p>

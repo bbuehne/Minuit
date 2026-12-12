@@ -22,7 +22,7 @@
   {% else %}
   <div>
     <p><span class="text-3xl font-semibold">{{ (d.done_share * 100) | round | int }}%</span>
-      <span class="muted">done · {{ d.closed }} of {{ d.total }} issues closed</span></p>
+      <span class="muted">done · {{ d.closed }} of {{ d.total }} issues closed{% if d.verified is not none %}, {{ d.verified }} verified{% endif %}</span></p>
   </div>
 
   {% set open_total = d.total - d.closed %}

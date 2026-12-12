@@ -96,6 +96,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Configure Minuit in one file, `config.toml`. Every setting and environment variable is listed in [docs/configuration.md](docs/configuration.md).
 - Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only a change of port needs a restart.
+- Tell "closed" from "closed and checked" with an optional [`verified_label`](docs/configuration.md#verified_label): closed issues carrying it get a **verified** tag, and project cards count them. Off by default; Minuit never adds the label.
 - If the file has a mistake, Minuit keeps watching the projects it already has and shows the error on the overview.
 - See the settings Minuit is running with on its **Settings** page: the file it reads and when it loaded it, every setting with defaults marked, the bd it found, and the environment variables. The page is read-only; settings change in the file.
 

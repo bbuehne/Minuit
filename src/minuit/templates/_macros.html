@@ -5,6 +5,7 @@
 {%- if c.status and c.status != "open" %}<span class="pill {{ 'st-' ~ c.status if c.status in ('in_progress', 'deferred', 'closed') else 'st-other' }}">{{ c.status | replace("_", " ") }}</span>{% endif %}
 {%- if c.ready %}<span class="pill st-ready">ready</span>{% endif %}
 {%- if c.blocked %}<span class="pill st-blocked">blocked</span>{% endif %}
+{%- if c.verified %}<span class="pill st-verified">verified</span>{% endif %}
 {%- endmacro %}
 
 {% macro issue_link(slug, c) -%}

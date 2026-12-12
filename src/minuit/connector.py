@@ -98,6 +98,8 @@ def _card(c: dict[str, Any], base: str, slug: str) -> dict[str, Any]:
         out["ready"] = True
     if c.get("blocked"):
         out["blocked"] = True
+    if c.get("verified"):
+        out["verified"] = True
     out["url"] = f"{base}/p/{slug}/issues/{c['id']}"
     return out
 
@@ -169,6 +171,8 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
             "slug": slug, "name": m.project.name, "url": f"{base}/p/{slug}",
             "up_to_date": not m.status.stale, "refreshed_at": m.summary()["refreshed_at"],
             "total": dash["total"], "closed": dash["closed"],
+            **({"verified": dash["verified"], "verified_label": m.project.verified_label}
+               if dash["verified"] is not None else {}),
             "work": {w["key"]: w["count"] for w in dash["work"]},
             "in_progress": cards(in_progress),
             "needs_attention": {

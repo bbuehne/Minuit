@@ -66,6 +66,7 @@ class Project:
     project_id: str
     gate_label: str | None = None
     dismissed_label: str | None = None  # Insights: closes with this label count as dismissed
+    verified_label: str | None = None  # closes with this label are shown as verified (opt-in)
     lane_prefixes: tuple[str, ...] = ()
     stale_minutes: int = DEFAULT_STALE_MINUTES
     group: str | None = None
@@ -290,6 +291,9 @@ def _project(entry: dict, index: int, base: Path) -> Project:
     dismissed = entry.get("dismissed_label")
     if dismissed is not None and (not isinstance(dismissed, str) or not dismissed.strip()):
         raise RegistryError(f"{where}: dismissed_label must be non-empty text")
+    verified = entry.get("verified_label")
+    if verified is not None and (not isinstance(verified, str) or not verified.strip()):
+        raise RegistryError(f"{where}: verified_label must be non-empty text")
     group = entry.get("group")
     if group is not None and (not isinstance(group, str) or not group.strip()):
         raise RegistryError(f"{where}: group must be non-empty text")
@@ -310,6 +314,7 @@ def _project(entry: dict, index: int, base: Path) -> Project:
         project_id=project_id,
         gate_label=gate,
         dismissed_label=dismissed.strip() if dismissed else None,
+        verified_label=verified.strip() if verified else None,
         lane_prefixes=tuple(lanes),
         stale_minutes=stale,
         group=group.strip() if group else None,

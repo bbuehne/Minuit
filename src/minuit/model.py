@@ -123,8 +123,12 @@ class Graph:
         issues: Iterable[Issue],
         bd_ready: Iterable[str] = (),
         bd_blocked_by: Mapping[str, Iterable[str]] | None = None,
+        verified_label: str | None = None,
     ):
         self.issues: dict[str, Issue] = {i.id: i for i in issues}
+        # The project's opt-in verified_label (registry): a closed issue carrying it is
+        # shown as verified. Minuit never adds the label; off when None.
+        self.verified_label = verified_label
         self.bd_ready: frozenset[str] = frozenset(bd_ready)
         self.bd_blocked_by: dict[str, tuple[str, ...]] = {
             k: tuple(v) for k, v in (bd_blocked_by or {}).items()
@@ -161,15 +165,23 @@ class Graph:
         ready: Iterable[Mapping[str, Any]],
         blocked: Iterable[Mapping[str, Any]],
         done_statuses: Iterable[str] = DONE_DEFAULT,
+        verified_label: str | None = None,
     ) -> Graph:
         done = frozenset(done_statuses)
         return cls(
             (Issue.from_bd(i, done) for i in issues),
             bd_ready=(i["id"] for i in ready),
             bd_blocked_by={b["id"]: b.get("blocked_by") or () for b in blocked},
+            verified_label=verified_label,
         )
 
     # -- basic facts -------------------------------------------------------
+
+    def is_verified(self, issue_id: str) -> bool:
+        """Closed and carrying the project's verified label (never without one set)."""
+        issue = self.issues.get(issue_id)
+        return bool(self.verified_label and issue is not None and issue.is_closed
+                    and self.verified_label in issue.labels)
 
     def is_open(self, issue_id: str, assume_closed: frozenset[str] = frozenset()) -> bool:
         """Not closed. An issue missing from the data counts as open: its state is unknown."""

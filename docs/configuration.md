@@ -36,6 +36,7 @@ name = "Your repo"
 group = "Platform team"
 gate_label = "gate"
 dismissed_label = "wontfix"
+verified_label = "verified"
 lane_prefixes = ["model:", "layer:"]
 stale_minutes = 30
 
@@ -143,6 +144,17 @@ A bd label that marks closes as dismissed rather than resolved, for the project'
 Minuit also counts these as dismissed without this setting, because bd records them itself: issues in a custom status of bd's done category (for example `wontfix`, added with `bd config set status.custom "wontfix:done"`), and issues closed with `bd supersede`. It never guesses from the words of a close reason.
 
 - Default: none.
+- Must be non-empty text.
+
+### `verified_label`
+
+A bd label that marks a closed issue as checked, not just closed: someone (a person or a review agent) looked at the work and confirmed it. Beads has no "verified" state of its own, and a close says only that the work was declared done.
+
+With it set, Minuit shows a **verified** tag on each closed issue that carries the label: on the issue page, the board, search results and lists of issues. The overview card and project page say how many closes are verified ("185 of 231 issues closed, 120 verified"). The [connector](connector.md) reports it too.
+
+Minuit doesn't add the label, doesn't ask agents to add it, and doesn't treat an issue without it differently in any other way. Use this only if your project already marks checked work with a label; for example, `bd label add <id> verified` after a review.
+
+- Default: none. With no verified label, Minuit says nothing about verification.
 - Must be non-empty text.
 
 ### `lane_prefixes`

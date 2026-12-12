@@ -477,7 +477,8 @@ class ProjectMonitor:
 
     def _adopt(self, snap: RawSnapshot) -> None:
         self.snapshot = snap
-        self.graph = Graph.from_bd(snap.issues, snap.ready, snap.blocked, snap.done_statuses)
+        self.graph = Graph.from_bd(snap.issues, snap.ready, snap.blocked, snap.done_statuses,
+                                   self.project.verified_label)
         warnings = []
         if snap.bd_version != TESTED_BD_VERSION:
             warnings.append(

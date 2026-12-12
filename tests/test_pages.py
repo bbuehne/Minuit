@@ -385,3 +385,31 @@ def test_insights_ranges_and_fragment(client, rng):
 
 def test_insights_unknown_project_is_404(client):
     assert client.get("/p/nope/insights").status_code == 404
+
+
+@pytest.mark.parametrize("label", [None, "verified"])
+def test_verified_closes_show_only_with_a_verified_label(tmp_path, label):
+    app = create_app(Config(data_dir=tmp_path))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        project = Project(name="Syn", path=tmp_path, project_id="pid", verified_label=label)
+        m = ProjectMonitor(project, app.state.store, ShowRunner())
+        m._adopt(snapshot({"id": "syn-ok", "status": "closed", "title": "Checked work",
+                           "labels": ["verified"], "closed_at": "2026-12-11T01:00:00Z"}))
+        app.state.monitors = {"syn": m}
+        assert m.graph.is_verified("syn-ok") is (label is not None)
+        issue = c.get("/p/syn/issues/syn-ok").text
+        board = c.get("/p/syn/board").text
+        overview = c.get("/").text
+        if label:
+            assert "<strong>verified</strong>" in issue and 'class="pill st-verified"' in board
+            assert "issues closed, 1 verified" in overview
+        else:
+            assert "st-verified" not in issue + board and "verified</strong>" not in issue
+            assert "verified" not in overview.split("issues closed")[1][:30]
+
+
+def test_an_open_issue_with_the_label_is_not_verified(tmp_path):
+    from minuit.model import Graph
+    g = Graph.from_bd([{"id": "a", "status": "open", "labels": ["verified"]},
+                       {"id": "b", "status": "closed", "labels": ["verified"]}], [], [], verified_label="verified")
+    assert not g.is_verified("a") and g.is_verified("b") and not g.is_verified("missing")

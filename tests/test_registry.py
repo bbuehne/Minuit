@@ -36,11 +36,12 @@ gate_label = "gate"
 lane_prefixes = ["model:", "layer:"]
 stale_minutes = 45
 dismissed_label = "wontfix"
+verified_label = " verified "
 """))
     (p,) = cfg.projects
     assert (p.name, p.path, p.project_id, p.gate_label) == ("Folio", repo, "pid-1", "gate")
     assert p.lane_prefixes == ("model:", "layer:") and p.stale_minutes == 45
-    assert p.dismissed_label == "wontfix"
+    assert p.dismissed_label == "wontfix" and p.verified_label == "verified"
     assert cfg.port == 9000
 
 
@@ -49,7 +50,7 @@ def test_defaults_and_relative_paths(tmp_path):
     (p,) = load_config(write(tmp_path, '[[project]]\npath = "Repo One"\n')).projects
     assert p.name == "Repo One" and p.slug == "repo-one"
     assert p.gate_label is None and p.lane_prefixes == () and p.stale_minutes == DEFAULT_STALE_MINUTES
-    assert p.dismissed_label is None
+    assert p.dismissed_label is None and p.verified_label is None
 
 
 def test_pwa_is_off_unless_turned_on(tmp_path):
@@ -70,6 +71,8 @@ def test_pwa_is_off_unless_turned_on(tmp_path):
         ("[[project]]\npath = 'a'\ngroup = ''\n", "group"),
         ("[[project]]\npath = 'a'\ndismissed_label = ' '\n", "dismissed_label"),
         ("[[project]]\npath = 'a'\ndismissed_label = 3\n", "dismissed_label"),
+        ("[[project]]\npath = 'a'\nverified_label = ''\n", "verified_label"),
+        ("[[project]]\npath = 'a'\nverified_label = ['v']\n", "verified_label"),
         ("[[project]]\npath = 'a'\npoll_seconds = 0\n", "poll_seconds"),
         ("port = 70000\n", "port"),
         ("[features]\npwa = 'yes'\n", "pwa must be true or false"),
