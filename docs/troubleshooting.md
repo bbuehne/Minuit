@@ -253,14 +253,16 @@ The card shows "not updating" with "cannot update the team mirror from `<remote>
 
 **Cause.** Minuit keeps its own copy of the team's beads under `~/.minuit/mirrors` and pulls into it every `pull_seconds`. The pull or the first setup failed. Common reasons:
 
-- **Credentials.** Minuit runs git so that it can never stop and ask for a password. If the remote needs a login and git's credential manager has none stored, the pull fails at once. The message usually includes git's own words; the exact text depends on git and hasn't been recorded here. Remotes that need credentials are untested.
+- **Credentials.** Minuit runs git so that it can never stop and ask for a password or open a sign-in window. If the remote needs a login and git has none stored, setup fails at once. For a GitHub repo over https the message ends "git cannot read `<remote>`: fatal: could not read Username for 'https://github.com': terminal prompts disabled" (recorded 2026-12-12). A repo that doesn't exist, or that your login can't see, gives "remote: Repository not found" or "fatal: repository '…' not found".
+- **The remote has no beads data.** The address is a git repo, but nobody has pushed beads to it (no `refs/dolt/data`). The message says "`<remote>` has no beads data". Before the first setup Minuit checks this with `git ls-remote`, because bd itself waits without a word on such a remote.
 - **The remote has no branch.** A Dolt remote on git needs the git repo to have at least one branch. Otherwise the message includes "git remote has no branches".
 - **The path is too long (Windows).** Under very long folder paths the first setup fails with "'$GIT_DIR' too big". The default folder, `%USERPROFILE%\.minuit\mirrors\<name>`, is short enough; a long `MINUIT_HOME` or a long project `name` can make it too long.
 - **The network or the remote is down.** Minuit tries again by itself.
 
 **Fix.**
 
-- For credentials: sign in once with git so its credential manager stores them, for example by cloning the repo yourself. Don't put a password or token in the `remote` URL; Minuit refuses one.
+- For credentials: sign in once with git so it stores them, for example by cloning the repo yourself (for GitHub, `gh auth login` also works). Don't put a password or token in the `remote` URL; Minuit refuses one.
+- For no beads data: check the address; if it's right, someone on the team runs `bd dolt push` with that remote.
 - For no branch: someone with access to the remote pushes a branch to it.
 - For path length: use a shorter `MINUIT_HOME` or a shorter project `name`.
 

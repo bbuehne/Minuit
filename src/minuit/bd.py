@@ -30,6 +30,36 @@ TESTED_BD_VERSION = "1.2.2"
 
 DEFAULT_TIMEOUT_S = 30.0
 MIRROR_TIMEOUT_S = 300.0  # a first fetch of a team's history can take a while
+REMOTE_CHECK_TIMEOUT_S = 60.0
+
+
+def check_git_remote(remote: str) -> None:
+    """Before a mirror's first `bd init --remote`: can git read the remote, and does it
+    hold beads data (refs/dolt/data)? bd 1.2.2 hangs, saying nothing, on a remote
+    without Dolt data until Minuit's timeout (minuit-ddx), so a wrong address would
+    cost five minutes a try and end in "timed out". Read-only: `git ls-remote`.
+    Only for git remotes ("git+..."); other Dolt remotes are left to bd.
+    """
+    if not remote.startswith("git+"):
+        return
+    url = remote[len("git+"):]
+    git = shutil.which("git")
+    if git is None:
+        return  # bd says so itself
+    try:
+        proc = subprocess.run([git, "ls-remote", url, "refs/dolt/data"], capture_output=True,
+                              timeout=REMOTE_CHECK_TIMEOUT_S, stdin=subprocess.DEVNULL, env=bd_environment(),
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired as exc:
+        raise BdError(f"git could not reach {remote} within {REMOTE_CHECK_TIMEOUT_S:g}s") from exc
+    except OSError:
+        return
+    if proc.returncode != 0:
+        lines = proc.stderr.decode("utf-8", errors="replace").strip().splitlines()
+        raise BdError(f"git cannot read {remote}: {lines[-1] if lines else f'exit {proc.returncode}'}")
+    if not proc.stdout.strip():
+        raise BdError(f"{remote} has no beads data (its git repository has no refs/dolt/data). "
+                      "Check the address, or ask the team to run bd dolt push there first.")
 
 # On Windows the npm package keeps the real binary here, relative to the wrapper's folder.
 # On macOS and Linux npm links bd to the package's bin/bd.js, and the binary is bin/bd beside it.
@@ -93,12 +123,14 @@ def bd_environment() -> dict[str, str]:
     """The environment for the bd that Minuit starts.
 
     - GIT_TERMINAL_PROMPT=0: git must fail rather than wait for a password.
+    - GCM_INTERACTIVE=never: nor may Git Credential Manager open a sign-in window
+      from a Minuit running in the background; a saved sign-in is still used.
     - BD_DISABLE_METRICS=1: bd sends usage metrics by default, from a detached
       `bd send-metrics` after each command (verified 2026-12-11, bd 1.2.2).
       Minuit's polling is not anyone's usage, so its own calls send none,
       unless MINUIT_BD_METRICS=1. The user's own bd use is unaffected.
     """
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
     if os.environ.get("MINUIT_BD_METRICS") != "1":
         env["BD_DISABLE_METRICS"] = "1"
     return env
@@ -167,6 +199,7 @@ class BdRunner:
         self._mirror_guard()
         if (self.repo / ".beads" / "metadata.json").exists():
             raise BdError(f"{self.repo} already has beads; refusing to initialise over it")
+        check_git_remote(remote)
         # Anything else here is a half-made mirror from a failed try: Minuit's own folder.
         self._remove_mirror_folder()
         self.repo.mkdir(parents=True)

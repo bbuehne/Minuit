@@ -158,8 +158,43 @@ def test_a_half_made_mirror_is_cleared_and_a_failed_init_leaves_nothing(tmp_path
     locked.chmod(0o444)  # like git's read-only object files
     failing_bd = tmp_path / "no-such-bd.exe"
     with pytest.raises(BdError, match="could not start bd"):
-        BdRunner(root / "team", failing_bd, mirror_root=root).mirror_init("git+https://example.com/r.git")
+        # not a git remote, so the remote check (which would reach the network) is skipped
+        BdRunner(root / "team", failing_bd, mirror_root=root).mirror_init("https://doltremoteapi.example/org/r")
     assert not (root / "team").exists()
+
+
+def bare_repo_with_a_branch(folder: Path) -> str:
+    """A git remote with a branch and no beads data."""
+    subprocess.run(["git", "init", "-q", "--bare", str(folder / "remote.git")], check=True)
+    work = folder / "work"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
+    (work / "a.txt").write_text("x\n", encoding="utf-8")
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a],  # noqa: E731
+                                    cwd=work, check=True, capture_output=True)
+    git("add", "a.txt")
+    git("commit", "-q", "-m", "x")
+    git("push", "-q", str(folder / "remote.git"), "main")
+    return "git+file:///" + (folder / "remote.git").as_posix().lstrip("/")
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_a_remote_without_beads_data_is_refused_before_bd_runs(tmp_path):
+    """bd 1.2.2 hangs on such a remote until the timeout (minuit-ddx); git answers at once."""
+    url = bare_repo_with_a_branch(tmp_path)
+    root = tmp_path / "mirrors"
+    never_run = tmp_path / "no-such-bd.exe"
+    with pytest.raises(BdError, match="has no beads data"):
+        BdRunner(root / "team", never_run, mirror_root=root).mirror_init(url)
+    with pytest.raises(BdError, match="git cannot read"):
+        BdRunner(root / "team", never_run, mirror_root=root).mirror_init(
+            "git+file:///" + (tmp_path / "missing.git").as_posix().lstrip("/"))
+    assert not (root / "team").exists()
+
+
+def test_git_never_asks_for_a_password():
+    from minuit.bd import bd_environment
+    env = bd_environment()
+    assert env["GIT_TERMINAL_PROMPT"] == "0" and env["GCM_INTERACTIVE"] == "never"
 
 
 def remove_tree(folder: Path, seconds: float = 30.0) -> None:

@@ -118,7 +118,7 @@ A private remote needs a login. Minuit never asks for one and never stores one.
 - **Don't put a password or token in the URL.** Minuit refuses a `remote` with a password (`name:secret@`) in it, and, over https, with anything before an `@`, since a token is often put there in place of a user name. It shows a configuration problem on the overview: "remote must not contain a user name or token; let git's credential manager supply them". An SSH URL with a user name alone, such as `git+ssh://git@github.com/your-org/your-repo.git`, is accepted: that name holds no secret, and the key stays with your SSH agent.
 - **Minuit never waits for a password.** It runs bd and git with no input and with git's terminal prompt turned off. If a login is needed and none is stored, the pull fails at once with an error on the card, instead of hanging.
 
-Remotes that need credentials are untested. So far mirrors have only been tested with a remote on the same computer (a local bare git repository).
+Pulling a team's beads from a remote that needs credentials is untested. Mirrors have been tested pulling from a remote on the same computer (a local bare git repository). Against GitHub, only the checks before the first pull were tested: a missing login and a repo without beads data each give a clear message at once (see [A team mirror can't pull](troubleshooting.md#a-team-mirror-cant-pull)).
 
 ### Renaming or removing a mirror
 
@@ -225,7 +225,7 @@ The [troubleshooting page's team section](troubleshooting.md#team-projects) has 
 ## Limits and what is untested
 
 - **Tested setups.** Shared-server mode was tested with bd 1.2.2 and dolt 2.1.10, with the server on the same computer as Minuit. Mirrors were tested with bd 1.2.2 against a local bare git repository. Both on Windows, on 2026-12-11. The tested bd behaviour is recorded in the [design doc](design.md), sections "Shared Dolt server mode" and "Git-synced team mirrors".
-- **Untested:** a Dolt server on another machine; remotes that need credentials; SSH remotes; remotes on GitHub or another host; macOS and Linux.
+- **Untested:** a Dolt server on another machine; pulling beads from a remote that needs credentials, from GitHub or another host, or over SSH; macOS and Linux. Against GitHub, only the checks before a mirror's first pull have been tested.
 - **A mirror's feed doesn't name who made a change** (checked 2026-12-12 with real bd and a bare git remote). The pulled database has the names, in beads' table of changes and on comments, but bd can't query it in embedded mode and `bd history` shows only "root". Reading it is planned (bead `minuit-tbg`).
 - **The private-server warning** compares ports only. An empty or wrong database is not flagged.
 - **Registering the same team project twice** (for example your own checkout and a mirror of it) works, but shows everything twice: each registration is a project of its own, so the overview's recent changes and the feed list each change and each agent update under both. Both project pages say "This beads project is also registered as …". Both read the same companion-mod heartbeat file, and neither loses an update when the file is rotated. Tested with two folders of one embedded project on 2026-12-12; two folders on one shared Dolt server read heartbeats the same way but were not tried. To see a project once, register it once.

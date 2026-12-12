@@ -96,6 +96,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Configure Minuit in one file, `config.toml`. Every setting and environment variable is listed in [docs/configuration.md](docs/configuration.md).
 - Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only a change of port needs a restart.
+- A team mirror pointed at a repo with no beads data, or one git can't sign in to, now says so at once instead of waiting 5 minutes and reporting a timeout. Minuit never opens a git sign-in window.
 - A project registered twice (a checkout and a mirror) says so on its page, and both registrations keep every agent update when the heartbeat file rotates.
 - Tell "closed" from "closed and checked" with an optional [`verified_label`](docs/configuration.md#verified_label): closed issues carrying it get a **verified** tag, and project cards count them. Off by default; Minuit never adds the label.
 - If the file has a mistake, Minuit keeps watching the projects it already has and shows the error on the overview.
