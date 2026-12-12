@@ -24,12 +24,15 @@ from minuit.model import CLOSED, Graph, Issue
 
 RANGES = {"4w": ("4 weeks", 4), "3m": ("3 months", 13), "all": ("All", None)}
 DEFAULT_RANGE = "all"
+# Days when the range covers at most this many weeks, else weeks. Agents can close
+# dozens of issues a day, so a young project needs days to show any shape at all.
+DAYS_UP_TO_WEEKS = 6
 SUPERSEDES = "supersedes"
 FOUND_WHILE_WORKING = frozenset({"discovered-from", "caused-by"})
 TYPE_COLUMNS = 4  # the most common types get a column each; the rest are "other"
 OLDEST_SHOWN = 5
-FORECAST_MIN_WEEKS = 3
-FORECAST_WINDOW_WEEKS = 6
+FORECAST_MIN_DAYS = 7
+FORECAST_WINDOW_DAYS = 28
 AGE_BANDS = [  # (label, upper bound in days)
     ("Under a day", 1),
     ("1 to 7 days", 7),
@@ -53,6 +56,55 @@ def week_of(moment: datetime) -> date:
     """The Monday (UTC) starting the week the moment falls in."""
     day = moment.astimezone(UTC).date()
     return day - timedelta(days=day.weekday())
+
+
+def day_of(moment: datetime) -> date:
+    return moment.astimezone(UTC).date()
+
+
+@dataclass(frozen=True)
+class Periods:
+    """The buckets a range is split into: days or weeks (UTC), oldest first."""
+
+    unit: str  # "day" or "week"
+    starts: tuple[date, ...]
+
+    def of(self, moment: datetime) -> date:
+        return day_of(moment) if self.unit == "day" else week_of(moment)
+
+    @property
+    def start(self) -> datetime:
+        return datetime.combine(self.starts[0], datetime.min.time(), UTC)
+
+    def label(self, start: date) -> str:
+        return start.strftime("%d %b")  # short, for the axis; the tip names the weekday
+
+    def tip(self, start: date) -> str:
+        return start.strftime("%a %d %b") if self.unit == "day" else f"Week of {start.strftime('%d %b')}"
+
+
+def periods_for(range_key: str, first: datetime | None, now: datetime) -> Periods:
+    """Days for a range of at most DAYS_UP_TO_WEEKS weeks, else weeks. A range never
+    starts before the project's first issue."""
+    _, weeks_back = RANGES[range_key]
+    first_day = day_of(first) if first else day_of(now)
+    today = day_of(now)
+    if weeks_back is None:
+        unit = "day" if (today - first_day).days < DAYS_UP_TO_WEEKS * 7 else "week"
+        begin = first_day
+    else:
+        unit = "day" if weeks_back <= DAYS_UP_TO_WEEKS else "week"
+        back = (timedelta(days=7 * weeks_back - 1) if unit == "day"  # 4 weeks: 28 days, today last
+                else timedelta(days=today.weekday() + 7 * (weeks_back - 1)))  # 13 whole weeks, this one last
+        begin = max(first_day, today - back)
+    if unit == "week":
+        begin, today = begin - timedelta(days=begin.weekday()), today - timedelta(days=today.weekday())
+    step = timedelta(days=1 if unit == "day" else 7)
+    starts, at = [], begin
+    while at <= today:
+        starts.append(at)
+        at += step
+    return Periods(unit, tuple(starts))
 
 
 def hours(a: datetime, b: datetime) -> float:
@@ -101,14 +153,6 @@ def outcome(issue: Issue, last_status_at: Mapping[str, datetime], dismissed_labe
     return Outcome("resolved", at)
 
 
-def _weeks(first: date, last: date) -> list[date]:
-    out, week = [], first
-    while week <= last:
-        out.append(week)
-        week += timedelta(days=7)
-    return out
-
-
 def insights(
     graph: Graph,
     status_events: Iterable[Mapping[str, Any]],
@@ -140,23 +184,20 @@ def insights(
     ends = {i.id: outcome(i, last_status_at, dismissed_label) for i in issues}
 
     known = [t for t in created.values() if t]
-    this_week = week_of(now)
-    first_week = week_of(min(known)) if known else this_week
-    _, weeks_back = RANGES[range_key]
-    start_week = first_week if weeks_back is None else max(first_week, this_week - timedelta(weeks=weeks_back - 1))
-    weeks = _weeks(start_week, this_week)
-    range_start = datetime.combine(start_week, datetime.min.time(), UTC)
+    periods = periods_for(range_key, min(known) if known else None, now)
+    range_start = periods.start
 
     return {
-        "range": {"key": range_key, "label": RANGES[range_key][0], "from": start_week.isoformat(),
+        "range": {"key": range_key, "label": RANGES[range_key][0], "from": periods.starts[0].isoformat(),
+                  "unit": periods.unit,
                   "choices": [{"key": k, "label": v[0]} for k, v in RANGES.items()]},
         "history_from": history_from.date().isoformat() if history_from else None,
         "dismissed_label": dismissed_label,
         "totals": _totals(issues, ends),
-        "flow": _flow(issues, created, ends, events, weeks, range_start),
+        "flow": _flow(issues, created, ends, events, periods),
         "cycle": _cycle(issues, created, ends, range_start),
         "backlog": _backlog(graph, issues, created, now),
-        "types": _types(issues, created, weeks, range_start),
+        "types": _types(issues, created, periods),
         "added": _added(graph, created),
         "reopens": _reopens(events, ends, range_start, history_from),
         "blocked": _blocked(graph, events, range_start, now, history_from),
@@ -172,45 +213,44 @@ def _totals(issues: list[Issue], ends: Mapping[str, Outcome | None]) -> dict[str
             "open": len(issues) - resolved - dismissed}
 
 
-def _flow(issues, created, ends, events, weeks, range_start) -> dict[str, Any]:
-    """Per week: opened, resolved, dismissed, and how many were deferred that week (from the
+def _flow(issues, created, ends, events, periods: Periods) -> dict[str, Any]:
+    """Per period: opened, resolved, dismissed, and how many were deferred in it (from the
     log); with running totals that include everything before the range (a burn-up)."""
-    rows = {w: {"opened": 0, "resolved": 0, "dismissed": 0, "deferred": 0} for w in weeks}
+    range_start = periods.start
+    rows = {p: {"opened": 0, "resolved": 0, "dismissed": 0, "deferred": 0} for p in periods.starts}
     before = {"opened": 0, "resolved": 0, "dismissed": 0}
     for i in issues:
         t = created[i.id]
         if t is not None:
             if t < range_start:
                 before["opened"] += 1
-            elif week_of(t) in rows:
-                rows[week_of(t)]["opened"] += 1
+            elif periods.of(t) in rows:
+                rows[periods.of(t)]["opened"] += 1
         o = ends[i.id]
         if o is not None and o.at is not None:
             if o.at < range_start:
                 before[o.kind] += 1
-            elif week_of(o.at) in rows:
-                rows[week_of(o.at)][o.kind] += 1
+            elif periods.of(o.at) in rows:
+                rows[periods.of(o.at)][o.kind] += 1
     for e in events:
-        if e.get("new") == "deferred" and e["_at"] >= range_start and week_of(e["_at"]) in rows:
-            rows[week_of(e["_at"])]["deferred"] += 1
+        if e.get("new") == "deferred" and e["_at"] >= range_start and periods.of(e["_at"]) in rows:
+            rows[periods.of(e["_at"])]["deferred"] += 1
     out, running = [], dict(before)
-    for w in weeks:
-        r = rows[w]
+    for p in periods.starts:
+        r = rows[p]
         for k in running:
             running[k] += r[k]
-        out.append({"week": w.isoformat(), "label": w.strftime("%d %b"), **r,
+        out.append({"start": p.isoformat(), "label": periods.label(p), "tip": periods.tip(p), **r,
                     "total_opened": running["opened"], "total_resolved": running["resolved"],
                     "total_dismissed": running["dismissed"]})
-    resolved_per_week = [r["resolved"] for r in out]
+    resolved = [r["resolved"] for r in out]
     return {
-        "weeks": out,
+        "periods": out,
         "throughput": {
-            "median": statistics.median(resolved_per_week) if resolved_per_week else 0,
-            "last": resolved_per_week[-1] if resolved_per_week else 0,
-            "best": max(resolved_per_week, default=0),
+            "median": statistics.median(resolved) if resolved else 0,
+            "last": resolved[-1] if resolved else 0,
+            "best": max(resolved, default=0),
         },
-        "peak": max([r["total_opened"] for r in out] + [1]),
-        "week_peak": max([max(r["opened"], r["resolved"] + r["dismissed"]) for r in out] + [1]),
     }
 
 
@@ -259,27 +299,26 @@ def _backlog(graph: Graph, issues, created, now) -> dict[str, Any]:
     }
 
 
-def _types(issues, created, weeks, range_start) -> dict[str, Any]:
-    """Issues opened per week by type; the most common types get their own column."""
-    in_range = [i for i in issues if created[i.id] is not None and created[i.id] >= range_start]
+def _types(issues, created, periods: Periods) -> dict[str, Any]:
+    """Issues opened per period by type; the most common types get their own column."""
+    in_range = [i for i in issues if created[i.id] is not None and created[i.id] >= periods.start]
     counts: dict[str, int] = {}
     for i in in_range:
         counts[i.issue_type or "other"] = counts.get(i.issue_type or "other", 0) + 1
     named = [t for t, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])) if t != "other"][:TYPE_COLUMNS]
     columns = named + (["other"] if any(t not in named for t in counts) else [])
-    rows = {w: dict.fromkeys(columns, 0) for w in weeks}
+    rows = {p: dict.fromkeys(columns, 0) for p in periods.starts}
     for i in in_range:
         t = i.issue_type or "other"
-        if week_of(created[i.id]) in rows:  # a created time in the future (clock skew) is left out
-            rows[week_of(created[i.id])][t if t in named else "other"] += 1
+        if periods.of(created[i.id]) in rows:  # a created time in the future (clock skew) is left out
+            rows[periods.of(created[i.id])][t if t in named else "other"] += 1
     total = sum(counts.values())
     return {
         "columns": columns,
-        "weeks": [{"week": w.isoformat(), "label": w.strftime("%d %b"), "counts": rows[w],
-                   "total": sum(rows[w].values())} for w in weeks],
-        "shares": [{"type": t, "count": sum(rows[w][t] for w in weeks),
-                    "share": sum(rows[w][t] for w in weeks) / total if total else 0.0} for t in columns],
-        "peak": max([sum(rows[w].values()) for w in weeks] + [1]),
+        "periods": [{"start": p.isoformat(), "label": periods.label(p), "tip": periods.tip(p),
+                     "counts": rows[p], "total": sum(rows[p].values())} for p in periods.starts],
+        "shares": [{"type": t, "count": sum(rows[p][t] for p in periods.starts),
+                    "share": sum(rows[p][t] for p in periods.starts) / total if total else 0.0} for t in columns],
     }
 
 
@@ -353,10 +392,11 @@ def _blocked(graph: Graph, events, range_start, now, history_from) -> dict[str, 
 
 
 def _forecast(graph: Graph, created, ends, now) -> list[dict[str, Any]]:
-    """Per open epic with open children: when the rest might be done at the epic's recent
-    pace, as a range from its fast and slow weeks. An estimate, hidden under 3 weeks of data."""
+    """Per open epic with open children: when the rest might be done at the epic's own
+    daily pace over its recent days (up to FORECAST_WINDOW_DAYS, today left out as it is
+    not over). An estimate, hidden under FORECAST_MIN_DAYS days of history."""
     out = []
-    this_week = week_of(now)
+    today = day_of(now)
     for epic in graph.issues.values():
         if epic.issue_type != "epic" or epic.is_closed:
             continue
@@ -366,30 +406,30 @@ def _forecast(graph: Graph, created, ends, now) -> list[dict[str, Any]]:
             continue
         first = min((created[k.id] for k in kids if created[k.id] is not None), default=None)
         row: dict[str, Any] = {"id": epic.id, "title": epic.title, "remaining": remaining}
-        weeks_known = (this_week - week_of(first)).days // 7 if first else 0
-        if weeks_known < FORECAST_MIN_WEEKS:
-            out.append({**row, "estimate": None, "why": f"under {FORECAST_MIN_WEEKS} weeks of data"})
+        days_known = (today - day_of(first)).days if first else 0
+        if days_known < FORECAST_MIN_DAYS:
+            out.append({**row, "estimate": None, "why": f"under {FORECAST_MIN_DAYS} days of history"})
             continue
-        window = min(weeks_known, FORECAST_WINDOW_WEEKS)
-        start = this_week - timedelta(weeks=window)
-        per_week = dict.fromkeys(_weeks(start, this_week - timedelta(weeks=1)), 0)
+        window = min(days_known, FORECAST_WINDOW_DAYS)
+        per_day = {today - timedelta(days=n): 0 for n in range(1, window + 1)}
         for k in kids:
             o = ends[k.id]
-            if o is not None and o.at is not None and week_of(o.at) in per_week:
-                per_week[week_of(o.at)] += 1
-        rates = list(per_week.values())
+            if o is not None and o.at is not None and day_of(o.at) in per_day:
+                per_day[day_of(o.at)] += 1
+        rates = list(per_day.values())
         if not any(rates):
-            out.append({**row, "estimate": None, "why": f"nothing closed in the last {window} weeks"})
+            out.append({**row, "estimate": None, "why": f"nothing closed in the last {window} days"})
             continue
-        # Fast: its best week. Typical: the average week. Slow: a slow week (the lower
-        # quartile); when a quarter of the weeks closed nothing, there is no slow-pace date.
-        fast, typical, slow = max(rates), statistics.mean(rates), percentile(rates, 0.25)
+        # Earliest: a good day's pace (upper quartile). Typical: the average day. Latest:
+        # a slow day (lower quartile); when a quarter of the days closed nothing, none.
+        fast, typical, slow = percentile(rates, 0.75), statistics.mean(rates), percentile(rates, 0.25)
+        fast = max(fast, typical)
 
         def finish(rate: float) -> str | None:
-            return (now + timedelta(weeks=remaining / rate)).date().isoformat() if rate else None
+            return (now + timedelta(days=remaining / rate)).date().isoformat() if rate else None
 
         out.append({**row, "estimate": {"earliest": finish(fast), "typical": finish(typical),
-                                        "latest": finish(slow), "weeks": window,
-                                        "rate": round(typical, 1)}})
+                                        "latest": finish(slow), "days": window,
+                                        "per_week": round(typical * 7, 1)}})
     out.sort(key=lambda r: (r["estimate"] is None, r["id"]))
     return out

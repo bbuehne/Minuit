@@ -64,37 +64,52 @@ def test_a_custom_done_status_takes_its_time_from_the_log():
     g = graph(issue("wont", iso(1), "wontfix", updated=iso(9)))
     data = insights(g, [ev("status", "wont", 2, old="open", new="wontfix")], NOW)
     assert data["totals"]["dismissed"] == 1
-    week = next(w for w in data["flow"]["weeks"] if w["week"] == "2026-11-30")
-    assert week["dismissed"] == 1
+    assert data["range"]["unit"] == "day"  # the project is two weeks old
+    day = next(p for p in data["flow"]["periods"] if p["start"] == "2026-12-02")
+    assert day["dismissed"] == 1
 
 
 # -- flow -------------------------------------------------------------------------------
 
 
-def test_flow_counts_per_week_with_running_totals_from_before_the_range():
+def test_four_weeks_are_shown_by_day_with_running_totals_from_before_the_range():
     g = graph(
-        issue("a", iso(10, month=11), "closed", closed=iso(12, month=11)),  # before a 4-week range
+        issue("a", iso(10, month=11), "closed", closed=iso(12, month=11)),  # before the range
         issue("b", iso(1), "closed", closed=iso(8)),
         issue("c", iso(8)),
         issue("d", iso(15), "deferred"),
     )
     events = [ev("status", "d", 15, old="open", new="deferred")]
     data = insights(g, events, NOW, "4w")
-    weeks = {w["week"]: w for w in data["flow"]["weeks"]}
-    assert list(weeks) == ["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"]
-    assert weeks["2026-11-30"]["opened"] == 1
-    assert weeks["2026-12-07"]["opened"] == 1 and weeks["2026-12-07"]["resolved"] == 1
-    assert weeks["2026-12-14"]["opened"] == 1 and weeks["2026-12-14"]["deferred"] == 1
-    last = data["flow"]["weeks"][-1]
+    assert data["range"]["unit"] == "day" and data["range"]["from"] == "2026-11-19"
+    days = {p["start"]: p for p in data["flow"]["periods"]}
+    assert len(days) == 28 and data["flow"]["periods"][-1]["start"] == "2026-12-16"
+    assert days["2026-12-01"]["opened"] == 1
+    assert days["2026-12-08"]["opened"] == 1 and days["2026-12-08"]["resolved"] == 1
+    assert days["2026-12-15"]["opened"] == 1 and days["2026-12-15"]["deferred"] == 1
+    assert days["2026-12-15"]["tip"] == "Tue 15 Dec"
+    last = data["flow"]["periods"][-1]
     assert (last["total_opened"], last["total_resolved"]) == (4, 2)  # a, opened and closed before, included
     assert data["totals"] == {"total": 4, "resolved": 2, "dismissed": 0, "deferred": 1, "open": 2}
     assert data["flow"]["throughput"]["last"] == 0 and data["flow"]["throughput"]["best"] == 1
 
 
+def test_three_months_and_a_long_history_are_shown_by_week():
+    g = graph(issue("a", iso(1, month=6)), issue("b", iso(9), "closed", closed=iso(10)))
+    three = insights(g, [], NOW, "3m")
+    assert three["range"]["unit"] == "week" and len(three["flow"]["periods"]) == 13
+    assert three["flow"]["periods"][-1]["start"] == "2026-12-14"
+    assert three["flow"]["periods"][-1]["tip"] == "Week of 14 Dec"
+    whole = insights(g, [], NOW, "all")
+    assert whole["range"]["unit"] == "week" and whole["flow"]["periods"][0]["start"] == "2026-06-01"  # a Monday
+    week = next(p for p in whole["flow"]["periods"] if p["start"] == "2026-12-07")
+    assert week["opened"] == 1 and week["resolved"] == 1
+
+
 def test_an_unknown_range_falls_back_to_all():
     g = graph(issue("a", iso(1, month=10)))
     data = insights(g, [], NOW, "nonsense")
-    assert data["range"]["key"] == "all" and data["flow"]["weeks"][0]["week"] == "2026-09-28"
+    assert data["range"]["key"] == "all" and data["flow"]["periods"][0]["start"] == "2026-09-28"
 
 
 # -- cycle and lead time ------------------------------------------------------------------
@@ -142,7 +157,8 @@ def test_types_get_columns_and_the_rest_fold_into_other():
     g = graph(*(issue(f"i{n}", iso(15), type=k) for n, k in enumerate(kinds)))
     data = insights(g, [], NOW, "4w")["types"]
     assert data["columns"] == ["bug", "task", "chore", "docs", "other"]
-    assert data["weeks"][-1]["counts"] == {"bug": 3, "task": 2, "chore": 1, "docs": 1, "other": 2}
+    day = next(p for p in data["periods"] if p["start"] == "2026-12-15")
+    assert day["counts"] == {"bug": 3, "task": 2, "chore": 1, "docs": 1, "other": 2}
     assert next(s for s in data["shares"] if s["type"] == "bug")["share"] == pytest.approx(3 / 9)
 
 
@@ -194,23 +210,32 @@ def test_blocked_spells_end_at_ready_close_or_now():
 # -- forecast ------------------------------------------------------------------------------------
 
 
-def test_forecast_is_hidden_under_three_weeks_of_data():
-    g = graph(issue("e", iso(10), type="epic"), issue("k", iso(10), parent="e"))
+def test_forecast_is_hidden_under_a_week_of_history():
+    g = graph(issue("e", iso(12), type="epic"), issue("k", iso(12), parent="e"))
     (row,) = insights(g, [], NOW)["forecast"]
-    assert row["estimate"] is None and "3 weeks" in row["why"]
+    assert row["estimate"] is None and "7 days" in row["why"]
 
 
-def test_forecast_gives_a_range_from_fast_typical_and_slow_weeks():
-    kids = [issue(f"k{n}", iso(1, month=11), parent="e") for n in range(4)]  # open
-    closed_weeks = [9, 16, 16, 23, 30, 30, 30, 7]  # Nov 9..Dec 7: closes per week 1,2,1,3,1 (+ week of 2 Nov: 0)
-    kids += [issue(f"c{n}", iso(1, month=11), "closed", closed=iso(d, month=11 if d > 8 else 12), parent="e")
-             for n, d in enumerate(closed_weeks)]
-    g = graph(issue("e", iso(1, month=11), type="epic"), *kids)
+def test_forecast_gives_a_range_from_good_average_and_slow_days():
+    # 10 days of history (Dec 6..15); closes on 6 of them, so a slow day closes nothing
+    kids = [issue(f"k{n}", iso(6), parent="e") for n in range(6)]  # open
+    close_days = [7, 8, 8, 10, 12, 14, 15, 15]
+    kids += [issue(f"c{n}", iso(6), "closed", closed=iso(d), parent="e") for n, d in enumerate(close_days)]
+    g = graph(issue("e", iso(6), type="epic"), *kids)
     (row,) = insights(g, [], NOW)["forecast"]
     est = row["estimate"]
-    assert row["remaining"] == 4 and est["weeks"] == 6
-    assert est["earliest"] < est["typical"]
-    assert est["latest"] is None or est["latest"] >= est["typical"]
+    assert row["remaining"] == 6 and est["days"] == 10
+    assert est["per_week"] == 5.6  # 8 closes in 10 days
+    assert est["earliest"] <= est["typical"]
+    assert est["latest"] is None  # a quarter of the days closed nothing
+
+
+def test_forecast_latest_exists_when_most_days_close_something():
+    kids = [issue(f"k{n}", iso(1), parent="e") for n in range(10)]
+    kids += [issue(f"c{n}", iso(1), "closed", closed=iso(d), parent="e") for n, d in enumerate(range(1, 16))]
+    g = graph(issue("e", iso(1), type="epic"), *kids)
+    est = insights(g, [], NOW)["forecast"][0]["estimate"]
+    assert est["latest"] is not None and est["earliest"] <= est["typical"] <= est["latest"]
 
 
 def test_forecast_without_recent_closes_says_so():
@@ -244,3 +269,11 @@ def test_store_returns_only_status_events_oldest_first(tmp_path):
     store.add_events("q", [Event(iso(1), "closed", "z", "status", "open", "closed")])
     rows = store.status_events("p")
     assert [r["kind"] for r in rows] == ["status", "became_blocked", "closed"]
+
+
+@pytest.mark.parametrize(("value", "top"), [(0, 4), (3, 4), (5, 8), (9, 12), (13, 16), (37, 40), (101, 120),
+                                            (231, 240), (480, 500), (1999, 2000)])
+def test_axis_tops_fill_the_chart_with_round_ticks(value, top):
+    from minuit.charts import _ticks, nice_max
+    assert nice_max(value) == top
+    assert all(t == top * k / 4 for k, t in enumerate(_ticks(top)))  # four equal whole steps

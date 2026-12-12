@@ -202,21 +202,21 @@ A page per project, `/p/{slug}/insights` ("Insights", beside Board), for how the
 
 **What it shows**
 
-- **Opened vs resolved, dismissed and deferred** over time (cumulative, weekly buckets).
+- **Opened vs resolved, dismissed and deferred** over time (cumulative, by day or week).
 - **Added after work began**, per epic (owner, Q2): "planned N, added M after work began", the baseline being the moment the epic's first child was started. The added part is split by clear bd signals: `discovered-from` or `caused-by` count as found while working, the rest as other. No "scope creep" label or verdict: added work is often the task turning out bigger than it looked, and dates cannot tell the two apart. Model-side classification is not built; it may return if the neutral number proves useful.
-- **Throughput:** issues resolved per week.
+- **Throughput:** issues resolved per day or week.
 - **Cycle time** (started to closed) and **lead time** (created to closed): median and slow end (90th percentile).
 - **Backlog age:** how old the open issues are, with the oldest listed.
 - **Mix by type** over time (bug, feature, task, others).
 - **Reopen rate** and **time spent blocked** (partial history, see above).
-- **Forecast** per open epic: open children divided by the recent weekly resolution rate, shown as a range from slow and fast weeks and marked as an estimate. Hidden when there are fewer than 3 weeks of data.
+- **Forecast** per open epic: open children divided by the epic's recent daily resolution rate (up to 28 days), shown as a range from good and slow days and marked as an estimate. Hidden under 7 days of history. (First designed weekly with 3 weeks of data; changed on real data: Folio's 231 issues all fell in one week.)
 
 **How (defaults, owner not asked)**
 
-- Time range: 4 weeks, 3 months, or all; all by default.
+- Time range: 4 weeks, 3 months, or all; all by default. Buckets are days when the range covers at most 6 weeks, else weeks (UTC, Monday first): agents close dozens of issues a day, so weekly buckets showed a young project as a single point.
 - Charts are SVG drawn on the server: no new front-end library, works in the installed app offline. They follow the dataviz method: a validated palette in light and dark, a legend and direct labels, hover tooltips, and a table view of the same numbers.
 - The numbers are pure functions of a `Graph` and the change log (`insights.py`, fed by `Store.status_events`), tested on hand-built graphs; the page re-renders live like the others.
-- Forecast pace: earliest from the epic's best recent week, typical from its average week, latest from a slow week (the lower quartile of its weekly closes). When a quarter of those weeks closed nothing, there is no latest date.
+- Forecast pace: earliest from a good day (upper quartile of daily closes), typical from the average day, latest from a slow day (lower quartile). When a quarter of those days closed nothing, there is no latest date.
 - A dismissed issue without `closed_at` (a custom done status) takes its date from the change log's last move to that status, else from `updated_at`.
 
 ### Mobile

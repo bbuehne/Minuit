@@ -1,0 +1,176 @@
+{#- The Insights page (docs/design.md, Project insights). Numbers from insights.py,
+    chart geometry from charts.py. Agent text (titles) stays escaped. -#}
+{%- macro axes(c) -%}
+  {%- for t in c.ticks %}
+  <line class="gridline" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+  <text x="{{ c.left - 6 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.value }}</text>
+  {%- endfor %}
+  <line class="axis" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.bottom }}" y2="{{ c.bottom }}"/>
+  {%- for l in c.x_labels %}
+  <text x="{{ l.x }}" y="{{ c.bottom + 16 }}" text-anchor="middle">{{ l.text }}</text>
+  {%- endfor %}
+{%- endmacro -%}
+{%- macro hits(c) -%}
+  {%- for h in c.hits %}
+  <rect class="hit" x="{{ h.x }}" y="0" width="{{ h.w }}" height="{{ c.bottom }}"><title>{{ h.tip }}</title></rect>
+  {%- endfor %}
+{%- endmacro -%}
+{% set d = data %}{% set t = d.totals %}{% set unit = d.range.unit %}
+<section class="panel viz" data-project="{{ project.slug }}">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <h2>{{ project.name }}: insights</h2>
+    <nav class="flex gap-3 text-sm" aria-label="Time range">
+      {% for r in d.range.choices %}
+        {% if r.key == d.range.key %}<strong aria-current="true">{{ r.label }}</strong>
+        {% else %}<a href="?range={{ r.key }}">{{ r.label }}</a>{% endif %}
+      {% endfor %}
+    </nav>
+  </div>
+  <p class="muted mt-1">Shown {{ "by day" if unit == "day" else "by week, weeks starting on Monday" }} (UTC), from {{ d.range.from }}.{% if d.range.key != "all" %} Running totals include everything before it.{% endif %}</p>
+
+  <div class="tiles mt-3">
+    <div class="tile"><div class="tile-value">{{ t.open }}</div><div class="tile-label">open of {{ t.total }}</div></div>
+    <div class="tile"><div class="tile-value">{{ t.resolved }}</div><div class="tile-label">resolved</div></div>
+    <div class="tile"><div class="tile-value">{{ t.dismissed }}</div><div class="tile-label">dismissed</div></div>
+    <div class="tile"><div class="tile-value">{{ t.deferred }}</div><div class="tile-label">deferred now</div></div>
+  </div>
+
+  <h3>Opened vs resolved{% if charts.any_dismissed %} and dismissed{% endif %}, running totals</h3>
+  {% set c = charts.totals %}
+  <svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="Running totals of issues opened, resolved{% if charts.any_dismissed %} and dismissed{% endif %} per {{ unit }}">
+    {{ axes(c) }}
+    {%- for s in c.series %}
+    {%- if s.single %}<circle class="{{ s.key }}" cx="{{ s.end_x }}" cy="{{ s.end_y }}" r="4"/>
+    {%- else %}<path class="line {{ s.key }}" d="{{ s.path }}"/>{% endif %}
+    <text class="end-label" x="{{ s.end_x + 6 }}" y="{{ s.label_y }}">{{ s.name }} {{ s.last }}</text>
+    {%- endfor %}
+    {{ hits(c) }}
+  </svg>
+  <div class="legend">{% for s in c.series %}<span><span class="swatch sw-{{ s.key }}"></span>{{ s.name }}: {{ s.last }}</span>{% endfor %}</div>
+  <p class="muted mt-1">Dismissed counts only what bd records as dropped (a custom done status such as <code>wontfix</code>, or <code>bd supersede</code>){% if d.dismissed_label %} and closes labelled <code>{{ d.dismissed_label }}</code>{% endif %}. Close reasons are never read for it.</p>
+
+  <h3>Each {{ unit }}</h3>
+  {% set c = charts.per_period %}
+  <svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="Issues opened and closed each {{ unit }}">
+    {{ axes(c) }}
+    {%- for r in c.rects %}<rect class="{{ r.key }}" x="{{ r.x }}" y="{{ r.y }}" width="{{ r.w }}" height="{{ r.h }}" rx="2"/>{% endfor %}
+    {{ hits(c) }}
+  </svg>
+  <div class="legend">
+    <span><span class="swatch sw-opened"></span>Opened (left bar)</span>
+    <span><span class="swatch sw-resolved"></span>Resolved</span>
+    {% if charts.any_dismissed %}<span><span class="swatch sw-dismissed"></span>Dismissed (stacked on resolved)</span>{% endif %}
+  </div>
+  <details class="mt-2">
+    <summary class="muted cursor-pointer">Table of {{ unit }}s</summary>
+    <div class="overflow-x-auto"><table class="data-table">
+      <thead><tr><th>{{ "Day" if unit == "day" else "Week of" }}</th><th class="n">Opened</th><th class="n">Resolved</th><th class="n">Dismissed</th><th class="n">Deferred</th><th class="n">Total opened</th><th class="n">Total resolved</th><th class="n">Total dismissed</th></tr></thead>
+      <tbody>{% for w in d.flow.periods|reverse %}<tr><td>{{ w.start }}</td><td class="n">{{ w.opened }}</td><td class="n">{{ w.resolved }}</td><td class="n">{{ w.dismissed }}</td><td class="n">{{ w.deferred }}</td><td class="n">{{ w.total_opened }}</td><td class="n">{{ w.total_resolved }}</td><td class="n">{{ w.total_dismissed }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="muted mt-1">Deferred per {{ unit }} counts moves to deferred in Minuit's change log{% if d.history_from %}, which starts on {{ d.history_from }}{% endif %}.</p>
+  </details>
+</section>
+
+<div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+<section class="panel viz">
+  <h3 class="mt-0">How fast work gets done</h3>
+  {% set th = d.flow.throughput %}{% set cy = d.cycle %}
+  <div class="tiles">
+    <div class="tile"><div class="tile-value">{{ th.median|round(1)|string|replace(".0", "") }}</div><div class="tile-label">resolved on a typical {{ unit }} (best {{ th.best }}, this {{ unit }} so far {{ th.last }})</div></div>
+    <div class="tile"><div class="tile-value">{{ cy.cycle.median if cy.cycle else "–" }}</div><div class="tile-label">cycle time, typical{% if cy.cycle %}; slow end {{ cy.cycle.slow }}{% endif %}</div></div>
+    <div class="tile"><div class="tile-value">{{ cy.lead.median if cy.lead else "–" }}</div><div class="tile-label">lead time, typical{% if cy.lead %}; slow end {{ cy.lead.slow }}{% endif %}</div></div>
+    <div class="tile"><div class="tile-value">{% if d.reopens.rate is not none %}{{ (d.reopens.rate * 100)|round|int }}%{% else %}–{% endif %}</div><div class="tile-label">reopened ({{ d.reopens.reopened }} of {{ d.reopens.closes }} closes)</div></div>
+  </div>
+  <p class="muted mt-2">Cycle time runs from started to closed, lead time from created to closed, over resolved issues in the range{% if cy.cycle %} ({{ cy.cycle.count }} started, {{ cy.lead.count }} in all){% endif %}. "Slow end" is the 90th percentile.
+  Reopens{% if d.blocked.spells %} and blocked time{% endif %} come from Minuit's change log{% if d.history_from %}, which starts on {{ d.history_from }}{% endif %}.</p>
+  {% if d.blocked.spells %}
+  <p class="mt-2 text-sm">Blocked: {{ d.blocked.spells }} time{{ "s" if d.blocked.spells != 1 }} across {{ d.blocked.issues }} issue{{ "s" if d.blocked.issues != 1 }}, {{ d.blocked.total }} in all, typically {{ d.blocked.median }} each. Blocked now: {{ d.blocked.now }}.</p>
+  {% else %}
+  <p class="mt-2 text-sm">Blocked now: {{ d.blocked.now }}. No blocked spells in the change log for this range.</p>
+  {% endif %}
+</section>
+
+<section class="panel viz">
+  <h3 class="mt-0">How old the open work is</h3>
+  {% set b = d.backlog %}
+  {% if b.open %}
+  <div class="space-y-1">
+    {% for band in b.bands %}
+    <div class="hbar" title="{{ band.label }}: {{ band.count }}"><span class="muted">{{ band.label }}</span>
+      <span class="hbar-track">{% if band.count %}<span class="hbar-fill" style="width: {{ (band.share * 100)|round(1) }}%"></span>{% endif %}</span>
+      <span class="text-right tabular-nums">{{ band.count }}</span></div>
+    {% endfor %}
+  </div>
+  <p class="muted mt-2">{{ b.open }} open, typically {{ b.median_age }} old. Oldest:</p>
+  <ul class="rows">
+    {% for o in b.oldest %}<li><a class="issue-id" href="{{ url_for('issue_page', slug=project.slug, issue_id=o.id) }}">{{ o.id }}</a> {{ o.title }} <span class="muted">· {{ o.age }}</span></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">Nothing open.</p>{% endif %}
+</section>
+</div>
+
+<section class="panel viz mt-4">
+  <h3 class="mt-0">Mix by type, issues opened each {{ unit }}</h3>
+  {% set c = charts.types %}
+  <svg class="chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="Issues opened each {{ unit }} by type">
+    {{ axes(c) }}
+    {%- for r in c.rects %}<rect class="{{ r.key }}" x="{{ r.x }}" y="{{ r.y }}" width="{{ r.w }}" height="{{ r.h }}" rx="2"/>{% endfor %}
+    {{ hits(c) }}
+  </svg>
+  <div class="legend">
+    {% for s in charts.type_slots %}{% set share = d.types.shares[loop.index0] %}
+    <span><span class="swatch sw-{{ s.key }}"></span>{{ s.type }}: {{ share.count }} ({{ (share.share * 100)|round|int }}%)</span>
+    {% endfor %}
+  </div>
+  <details class="mt-2">
+    <summary class="muted cursor-pointer">Table of {{ unit }}s</summary>
+    <div class="overflow-x-auto"><table class="data-table">
+      <thead><tr><th>{{ "Day" if unit == "day" else "Week of" }}</th>{% for col in d.types.columns %}<th class="n">{{ col }}</th>{% endfor %}<th class="n">All</th></tr></thead>
+      <tbody>{% for w in d.types.periods|reverse %}<tr><td>{{ w.start }}</td>{% for col in d.types.columns %}<td class="n">{{ w.counts[col] }}</td>{% endfor %}<td class="n">{{ w.total }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</section>
+
+<div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+<section class="panel viz">
+  <h3 class="mt-0">Added after work began, per epic</h3>
+  {% set rows = d.added %}
+  {% if rows %}
+  <p class="muted">Children created after the epic's first child was started. This says how much an epic grew, not why: often the work turned out bigger than it looked.</p>
+  {% set biggest = rows|map(attribute="children")|max %}
+  <ul class="rows mt-1">
+    {% for r in rows %}
+    <li>
+      <div class="flex flex-wrap items-baseline gap-x-2"><a class="issue-id" href="{{ url_for('issue_page', slug=project.slug, issue_id=r.id) }}">{{ r.id }}</a> <span class="min-w-0 break-words">{{ r.title }}</span>{% if r.closed %}<span class="pill st-closed">closed</span>{% endif %}</div>
+      {% if r.began %}
+      <div class="seg-thin mt-1" style="width: {{ (r.children / biggest * 100)|round(1) }}%" title="Planned {{ r.planned }}; added {{ r.added }} ({{ r.found }} found while working, {{ r.other }} other)">
+        {% if r.planned %}<span class="sw-opened" style="flex: {{ r.planned }}"></span>{% endif %}
+        {% if r.found %}<span class="sw-resolved" style="flex: {{ r.found }}"></span>{% endif %}
+        {% if r.other %}<span class="sw-dismissed" style="flex: {{ r.other }}"></span>{% endif %}
+      </div>
+      <p class="muted">Planned {{ r.planned }}, added {{ r.added }} after work began on {{ r.began }}{% if r.added %} ({{ r.found }} found while working, {{ r.other }} other){% endif %}{% if r.share %}: +{{ (r.share * 100)|round|int }}%{% endif %}.</p>
+      {% else %}<p class="muted">{{ r.children }} children; no work started yet.</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="legend"><span><span class="swatch sw-opened"></span>Planned</span><span><span class="swatch sw-resolved"></span>Found while working (<code>discovered-from</code>, <code>caused-by</code>)</span><span><span class="swatch sw-dismissed"></span>Other added</span></div>
+  {% else %}<p class="muted">No epics with children yet.</p>{% endif %}
+</section>
+
+<section class="panel viz">
+  <h3 class="mt-0">Forecast for open epics</h3>
+  {% if d.forecast %}
+  <p class="muted">An estimate, not a promise: the open children divided by the epic's own daily pace over its recent days (up to 4 weeks). Earliest uses a good day's pace, typical the average day, latest a slow day.</p>
+  <ul class="rows mt-1">
+    {% for f in d.forecast %}
+    <li><a class="issue-id" href="{{ url_for('issue_page', slug=project.slug, issue_id=f.id) }}">{{ f.id }}</a> {{ f.title }} <span class="muted">· {{ f.remaining }} open</span><br>
+      {% if f.estimate %}{% set e = f.estimate %}
+      <span class="text-sm">Typical: around <strong>{{ e.typical }}</strong>; earliest {{ e.earliest }}, latest {{ e.latest or "none at a slow day's pace (a quarter of recent days closed nothing)" }}.</span>
+      <span class="muted">About {{ e.per_week }} a week over the last {{ e.days }} days.</span>
+      {% else %}<span class="muted">No estimate: {{ f.why }}.</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">No open epics with open children.</p>{% endif %}
+</section>
+</div>

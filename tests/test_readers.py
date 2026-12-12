@@ -79,7 +79,8 @@ def test_each_reader_sees_only_their_projects(client, who, expected):
     assert {s for s in ("alpha", "beta", "open") if f'value="{s}"' in search} == expected  # the project filter
     for slug in ("alpha", "beta", "open"):
         allowed = slug in expected
-        for path in (f"/p/{slug}", f"/p/{slug}/board", f"/p/{slug}/issues/{ISSUE}", f"/p/{slug}/explore/{ISSUE}",
+        for path in (f"/p/{slug}", f"/p/{slug}/board", f"/p/{slug}/insights", f"/p/{slug}/issues/{ISSUE}",
+                     f"/p/{slug}/explore/{ISSUE}",
                      f"/api/projects/{slug}/issues/{ISSUE}", f"/api/projects/{slug}/graph/{ISSUE}",
                      f"/api/projects/{slug}/issues/{ISSUE}/raw", f"/api/projects/{slug}/events",
                      f"/feed?project={slug}"):

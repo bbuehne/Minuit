@@ -360,3 +360,28 @@ def test_api_status_gives_a_status_lines_numbers(client):
     assert milestone["total"] >= 1 and 0 <= milestone["closed"] <= milestone["total"]
     assert m.graph.issues[milestone["id"]].issue_type == "epic" and not m.graph.issues[milestone["id"]].is_closed
 
+
+
+# -- Insights page (minuit-2g1.2) ---------------------------------------------------------
+
+
+def test_insights_page_renders_with_charts_and_escapes_titles(client):
+    r = client.get("/p/syn/insights")
+    assert r.status_code == 200
+    body = r.text
+    assert "insights" in body and "<svg" in body and "Table of days" in body  # a young project: days
+    assert "<script>alert(1)</script>" not in body
+    assert '/p/syn/insights">Insights</a>' in client.get("/p/syn").text  # url_for gives absolute urls
+
+
+@pytest.mark.parametrize("rng", ["4w", "3m", "all", "bogus"])
+def test_insights_ranges_and_fragment(client, rng):
+    r = client.get(f"/p/syn/insights?range={rng}&partial=1")
+    assert r.status_code == 200 and "<html" not in r.text and "<svg" in r.text
+    expected = rng if rng in ("4w", "3m") else "all"
+    label = {"4w": "4 weeks", "3m": "3 months", "all": "All"}[expected]
+    assert f'<strong aria-current="true">{label}</strong>' in r.text
+
+
+def test_insights_unknown_project_is_404(client):
+    assert client.get("/p/nope/insights").status_code == 404

@@ -6,6 +6,7 @@
       <h2>{{ p.name }}</h2>
       <nav class="flex gap-3 text-sm">
         <a href="{{ url_for('board_page', slug=p.slug) }}">Board</a>
+        <a href="{{ url_for('insights_page', slug=p.slug) }}">Insights</a>
         <a href="{{ url_for('feed_page') }}?project={{ p.slug }}">Feed</a>
         <a href="{{ url_for('search_page') }}?project={{ p.slug }}">Search</a>
       </nav>

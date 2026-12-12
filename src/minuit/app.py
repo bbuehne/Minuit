@@ -22,7 +22,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from minuit import feedview, settingsview, views
+from minuit import charts, feedview, insights, settingsview, views
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
 from minuit.bd import TESTED_BD_VERSION, BdError, resolve_bd
 from minuit.hub import Hub
@@ -391,6 +391,14 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         m = monitor_for(request, slug)
         b = views.board(m.graph, m.project.lane_prefixes)
         return page(request, "board", {"project": m.summary(), "board": b, "columns": BOARD_COLUMNS})
+
+    @app.get("/p/{slug}/insights", response_class=HTMLResponse)
+    async def insights_page(request: Request, slug: str, range: str = insights.DEFAULT_RANGE) -> HTMLResponse:  # noqa: A002
+        """How the project grows and how work gets done (docs/design.md, Project insights)."""
+        m = monitor_for(request, slug)
+        status_events = await asyncio.to_thread(request.app.state.store.status_events, slug)
+        data = insights.insights(m.graph, status_events, range_key=range, dismissed_label=m.project.dismissed_label)
+        return page(request, "insights", {"project": m.summary(), "data": data, "charts": charts.for_insights(data)})
 
     @app.get("/p/{slug}/issues/{issue_id}", response_class=HTMLResponse)
     async def issue_page(request: Request, slug: str, issue_id: str) -> HTMLResponse:
