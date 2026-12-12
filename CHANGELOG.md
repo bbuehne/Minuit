@@ -74,6 +74,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Watch a project whose issues live on a shared Dolt server (`bd init --server`). Minuit reads the server through bd and shows teammates' changes within a few seconds.
 - See who made each status change on a shared server, taken from the server's own event log.
 - Get a warning on the project card when a folder's bd has quietly started a private server instead of using the team's.
+- See who is on what across all projects on the People page: each person's work in progress by project, stalled issues marked, what they closed in the last 7 days and when they were last seen, with a page per person. Subagents named by the companion mod are grouped by agent type.
 - Watch a team that syncs beads through git by giving Minuit the team's Dolt remote. Minuit keeps its own copy and pulls it on a timer (every 60 seconds by default).
 
 ### Companion Claude Code mod

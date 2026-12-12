@@ -87,7 +87,7 @@ The design, decisions and verified bd behaviour are in `docs/design.md`; read it
 - `events.py` / `store.py`: feed events from `interactions.jsonl` plus snapshot diffs; SQLite history.
 - `monitor.py`: per-project watch, refresh, retry with backoff; `hub.py` fans events out.
 - `registry.py`: the project list (TOML). `projects.py`: follows config.toml while running and starts/stops monitors to match. `app.py`: FastAPI routes.
-- `views.py`: what each page shows (overview, board, issue detail, explorer, search), as pure functions of a `Graph`.
+- `views.py`: what each page shows (overview, board, issue detail, explorer, search, people), as pure functions of a `Graph`.
 - `settingsview.py`: what the read-only settings page shows, from the running `Config` and what the app found (bd, port, environment).
 - `feedview.py`: how changes read (sentences, blocks per issue, day headings, relative times) on the feed, recent changes and issue history.
 - `templates/`: `name.html` is the full page, `_name.html` the fragment `static/live.js` re-renders on each change (and HTMX forms request).

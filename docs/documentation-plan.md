@@ -46,7 +46,7 @@ Status: **exists** (fine as is), **revise** (exists, needs work), **new**.
 ## Order
 
 1. **Before the repo goes public** (blocks epic minuit-7kz): README, getting started, configuration reference, privacy and security, remote access, run at login, troubleshooting, changelog, removing personal details everywhere.
-2. **With the team features:** teams guide (shared server and mirrors are built; the people view, minuit-5ou, and per-person access, minuit-080, add to it when they land).
+2. **With the team features:** teams guide (shared server, mirrors, per-person access minuit-080 and the People page minuit-5ou are all in it).
 3. **For contributors:** contributing guide, design doc refresh, AGENTS.md fix.
 4. **Later, when built:** roadmap record (on hold by the owner), PWA toggle (minuit-7kz.3), status line (minuit-oik.4, done 2026-12-12: companion README, privacy and security, design doc, changelog).
 

@@ -1,0 +1,28 @@
+{% from "_macros.html" import event_feed, issue_link with context %}
+{% from "_people_macros.html" import person_row, numbers, work, closed_list with context %}
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+<section class="panel lg:col-span-2">
+{% if person %}
+  <h2>{{ person.name }}</h2>
+  {% if person.agent_type %}<p class="muted text-sm">A {{ person.agent_type }} subagent, as the companion mod names them.</p>{% endif %}
+  <p class="mt-1">{{ numbers(person.in_progress, person.stalled, person.closed | length, person) }}</p>
+  <h3>In progress</h3>
+  {% if person.projects %}{{ work(person) }}{% else %}<p class="muted">Nothing in progress.</p>{% endif %}
+  <h3>Closed in the last {{ people.window_days }} days</h3>
+  {% if person.closed %}
+  <ul class="rows">{% for c in person.closed %}
+    <li>{{ issue_link(c.project, c) }} <span class="muted">· {{ c.project_name }} · {{ c.closed_ago }}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="muted">Nothing closed.</p>{% endif %}
+{% else %}
+  <h2>{{ group.name }}</h2>
+  <p class="muted text-sm">{{ group.members | length }} {{ group.name }} subagent{{ "s" if group.members | length != 1 }} in the last {{ people.window_days }} days.</p>
+  <p class="mt-1">{{ numbers(group.in_progress, group.stalled, group.closed_count, group) }}</p>
+  <ul class="people mt-2">{% for m in group.members %}{{ person_row(m) }}{% endfor %}</ul>
+{% endif %}
+</section>
+<section class="panel">
+  <h3>Recent changes</h3>
+  {% if event_days %}{{ event_feed(event_days) }}{% else %}<p class="muted">No changes recorded under this name.</p>{% endif %}
+</section>
+</div>

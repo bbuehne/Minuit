@@ -1,0 +1,41 @@
+{# The people view's pieces (views.people). Names and titles are agent-written: autoescaped. #}
+{% from "_macros.html" import issue_link with context %}
+
+{% macro numbers(in_progress, stalled, closed, seen_item) -%}
+<span class="person-numbers">
+  <span class="stat">{{ in_progress }} in progress</span>
+  {%- if stalled %}<span class="pill st-blocked">{{ stalled }} stalled</span>{% endif %}
+  <span class="stat">{{ closed }} closed this week</span>
+  <span class="muted">{% if seen_item.last_seen %}seen <time datetime="{{ seen_item.last_seen.isoformat() }}"{% if seen_item.recent %} data-rel{% endif %}>{{ seen_item.seen }}</time>{% else %}not seen this week{% endif %}</span>
+</span>
+{%- endmacro %}
+
+{% macro work(p) -%}
+{%- for g in p.projects %}
+<p class="person-project">{{ g.name }}</p>
+<ul class="rows">{% for i in g.issues %}
+  <li{% if i.stalled %} class="stalled"{% endif %}>{{ issue_link(g.slug, i) }}
+    {%- if i.stalled %} <span class="pill st-blocked">stalled: {{ i.stalled }}</span>{% endif %}</li>
+{% endfor %}</ul>
+{%- endfor %}
+{%- endmacro %}
+
+{% macro closed_list(p) -%}
+{%- if p.closed %}
+<details class="mt-1"><summary class="muted text-sm">Closed in the last 7 days ({{ p.closed | length }})</summary>
+<ul class="rows">{% for c in p.closed %}
+  <li>{{ issue_link(c.project, c) }} <span class="muted">· {{ c.project_name }} · {{ c.closed_ago }}</span></li>
+{% endfor %}</ul></details>
+{%- endif %}
+{%- endmacro %}
+
+{% macro person_row(p) -%}
+<li class="person">
+  <div class="person-head">
+    <a class="person-name" href="{{ p.href }}">{{ p.name }}</a>
+    {{ numbers(p.in_progress, p.stalled, p.closed | length, p) }}
+  </div>
+  {{ work(p) }}
+  {{ closed_list(p) }}
+</li>
+{%- endmacro %}

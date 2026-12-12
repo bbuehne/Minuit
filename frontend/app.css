@@ -49,6 +49,16 @@
 
   .stat { @apply rounded-md bg-stone-100 px-2.5 py-1 text-sm tabular-nums dark:bg-stone-800; }
 
+  /* People view (views.people) */
+  .people > li.person { @apply border-b border-stone-100 py-2 last:border-0 dark:border-stone-800; }
+  .person-head { @apply flex flex-wrap items-center gap-x-2 gap-y-1; }
+  summary.person-head { @apply cursor-pointer; }
+  .person-name { @apply font-semibold; }
+  .person-numbers { @apply flex flex-wrap items-center gap-1.5 text-sm; }
+  .person-numbers .stat { @apply py-0.5 text-xs; }
+  .person-project { @apply mt-1.5 text-xs font-medium uppercase tracking-wide text-stone-500 dark:text-stone-400; }
+  .rows > li.stalled { @apply border-l-2 border-l-red-500 pl-2; }
+
   .tree > li { @apply border-l-2 border-stone-200 py-1 pl-2 text-sm dark:border-stone-700; }
   .tree > li.closed { @apply opacity-60; }
   .marker-ready { @apply font-semibold text-emerald-700 dark:text-emerald-400; }

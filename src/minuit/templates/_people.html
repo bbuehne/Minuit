@@ -1,0 +1,34 @@
+{% from "_macros.html" import issue_link with context %}
+{% from "_people_macros.html" import person_row, numbers with context %}
+{% set data = people %}
+{% for name in data.truncated %}<p class="alert" role="status">{{ name }} had more changes this week than Minuit reads for this page; the oldest are left out.</p>{% endfor %}
+{% if not data.rows and not data.unassigned %}
+<p class="muted">Nobody has worked on an issue in the last {{ data.window_days }} days.</p>
+{% endif %}
+<ul class="people">
+{% for row in data.rows %}
+  {% if row.group %}
+  <li class="person">
+    <details>
+      <summary class="person-head">
+        <a class="person-name" href="{{ row.href }}">{{ row.name }}</a>
+        <span class="muted">{{ row.members | length }} subagent{{ "s" if row.members | length != 1 }}</span>
+        {{ numbers(row.in_progress, row.stalled, row.closed_count, row) }}
+      </summary>
+      <ul class="people mt-2 ml-4">
+      {% for m in row.members %}{{ person_row(m) }}{% endfor %}
+      </ul>
+    </details>
+  </li>
+  {% else %}
+  {{ person_row(row) }}
+  {% endif %}
+{% endfor %}
+</ul>
+{% if data.unassigned %}
+<h3>In progress with no assignee</h3>
+<ul class="rows">{% for i in data.unassigned %}
+  <li{% if i.stalled %} class="stalled"{% endif %}>{{ issue_link(i.project, i) }} <span class="muted">· {{ i.project_name }}</span>
+    {%- if i.stalled %} <span class="pill st-blocked">stalled: {{ i.stalled }}</span>{% endif %}</li>
+{% endfor %}</ul>
+{% endif %}

@@ -7,10 +7,12 @@ graph.bd_blocked_by); the graph supplies only explanations.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 from minuit.model import BLOCKS, Graph, Issue
 
@@ -772,3 +774,164 @@ def dashboard(graph: Graph, now: datetime | None = None) -> dict[str, Any]:
         "milestones": milestones(graph),
         "activity": activity(graph, now),
     }
+
+
+# -- people ---------------------------------------------------------------------------
+# Who has claimed what and what has stalled, across the projects a reader may see
+# (minuit-5ou; owner's choices q21-q23). A person is a name bd records: an issue's
+# assignee, or the actor of a change or heartbeat. The companion mod names each
+# subagent `<agent type>-<6 hex>`; those are grouped by agent type.
+
+PEOPLE_WINDOW = timedelta(days=7)
+SUBAGENT_ACTOR = re.compile(r"^(?P<kind>[A-Za-z][\w.-]*?)-[0-9a-f]{6}$")
+
+
+def person_href(name: str) -> str:
+    """The person page's path. Names are agent-written and may hold '/', '?' or '#', so
+    all of it is encoded (the route takes the rest of the path)."""
+    return "/people/" + quote(name, safe="")
+
+
+def agent_type(name: str) -> str | None:
+    """The agent type in a companion subagent name such as general-purpose-afccf9."""
+    m = SUBAGENT_ACTOR.match(name)
+    return m["kind"] if m else None
+
+
+@dataclass
+class PeopleSource:
+    """One project's part of the people view: its graph and its recent events."""
+    slug: str
+    name: str
+    graph: Graph
+    events: list[Mapping[str, Any]]
+    stale_minutes: int
+    truncated: bool = False  # the event scan hit its cap, so older changes in the window are missing
+
+
+def ago(moment: datetime | None, now: datetime) -> str | None:
+    """'just now', '5 min ago', '3 h ago', '2 days ago' (live.js keeps the first three current)."""
+    if moment is None:
+        return None
+    seconds = max(0.0, (now - moment).total_seconds())
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{int(seconds // 60)} min ago"
+    if seconds < 86400:
+        return f"{int(seconds // 3600)} h ago"
+    days = int(seconds // 86400)
+    return f"{days} day{'s' if days > 1 else ''} ago"
+
+
+def duration(minutes: int) -> str:
+    """A span for people: '45 min', '5 h', '33 days'."""
+    if minutes < 60:
+        return f"{minutes} min"
+    if minutes < 24 * 60:
+        return f"{minutes // 60} h"
+    days = minutes // (24 * 60)
+    return f"{days} day{'s' if days > 1 else ''}"
+
+
+def _closer(issue: Issue, events: list[Mapping[str, Any]]) -> str | None:
+    """Who closed an issue: the actor bd recorded for its latest close, else its assignee."""
+    for e in events:  # newest first
+        if e.get("issue_id") == issue.id and e.get("kind") == "closed" and e.get("actor"):
+            return e["actor"]
+    return issue.assignee or None
+
+
+def people(sources: Iterable[PeopleSource], now: datetime | None = None) -> dict[str, Any]:
+    """Each person's in-progress issues by project (stalled ones marked), what they
+    closed in the last 7 days, and when they were last seen; subagents grouped by type."""
+    now = now or datetime.now(UTC)
+    since = now - PEOPLE_WINDOW
+    found: dict[str, dict[str, Any]] = {}
+    unassigned: list[dict[str, Any]] = []
+    truncated: list[str] = []
+
+    def person(name: str) -> dict[str, Any]:
+        if name not in found:
+            found[name] = {"name": name, "agent_type": agent_type(name), "projects": {}, "closed": [],
+                           "last_seen": None, "stalled": 0, "in_progress": 0}
+        return found[name]
+
+    for src in sources:
+        if src.truncated:
+            truncated.append(src.name)
+        events = sorted(src.events, key=lambda e: e.get("at") or "", reverse=True)
+        attn = attention(src.graph, events, src.stale_minutes, now)
+        stalled = {i["id"]: "blocked" for i in attn["in_progress_but_blocked"]}
+        for q in attn["quiet"]:
+            stalled.setdefault(q["id"], f"quiet {duration(q['quiet_minutes'])}")
+
+        for issue in src.graph.issues.values():
+            if issue.status == "in_progress":
+                item = {**card(src.graph, issue.id), "stalled": stalled.get(issue.id),
+                        "project": src.slug, "project_name": src.name}
+                if not issue.assignee:
+                    unassigned.append(item)
+                    continue
+                p = person(issue.assignee)
+                p["projects"].setdefault(src.slug, {"slug": src.slug, "name": src.name, "issues": []})
+                p["projects"][src.slug]["issues"].append(item)
+                p["in_progress"] += 1
+                p["stalled"] += item["stalled"] is not None
+            elif issue.is_closed:
+                closed_at = parse_time(issue.closed_at)
+                if closed_at is None or closed_at < since:
+                    continue
+                who = _closer(issue, events)
+                if who:
+                    person(who)["closed"].append({**card(src.graph, issue.id), "closed_at": closed_at,
+                                                  "project": src.slug, "project_name": src.name})
+
+        for e in events:
+            at, actor = parse_time(e.get("at")), e.get("actor")
+            if not actor or at is None or at < since:
+                continue
+            p = person(actor)
+            if p["last_seen"] is None or at > p["last_seen"]:
+                p["last_seen"] = at
+
+    for p in found.values():
+        p["projects"] = sorted(p["projects"].values(), key=lambda g: g["name"].lower())
+        for g in p["projects"]:
+            g["issues"].sort(key=lambda i: (i["stalled"] is None, i["id"]))
+        p["closed"].sort(key=lambda c: c["closed_at"], reverse=True)
+
+    def order(p: Mapping[str, Any]) -> tuple:
+        seen = p["last_seen"].timestamp() if p["last_seen"] else 0.0
+        return (p["in_progress"] == 0, -seen, p["name"].lower())
+
+    rows: list[dict[str, Any]] = []
+    groups: dict[str, dict[str, Any]] = {}
+    for p in sorted(found.values(), key=order):
+        kind = p["agent_type"]
+        if kind is None:
+            p["group"] = False
+            rows.append(p)
+            continue
+        if kind not in groups:
+            groups[kind] = {"group": True, "name": kind, "members": [], "in_progress": 0, "stalled": 0,
+                            "closed_count": 0, "last_seen": None}
+            rows.append(groups[kind])
+        g = groups[kind]
+        g["members"].append(p)
+        g["in_progress"] += p["in_progress"]
+        g["stalled"] += p["stalled"]
+        g["closed_count"] += len(p["closed"])
+        if p["last_seen"] and (g["last_seen"] is None or p["last_seen"] > g["last_seen"]):
+            g["last_seen"] = p["last_seen"]
+    rows.sort(key=order)
+    for item in [*found.values(), *groups.values()]:
+        item["href"] = person_href(item["name"])
+        item["seen"] = ago(item["last_seen"], now)
+        item["recent"] = item["last_seen"] is not None and now - item["last_seen"] < timedelta(days=1)
+    for p in found.values():
+        for c in p["closed"]:
+            c["closed_ago"] = ago(c["closed_at"], now)
+    unassigned.sort(key=lambda i: (i["project_name"].lower(), i["id"]))
+    return {"rows": rows, "people": found, "unassigned": unassigned, "since": since,
+            "truncated": truncated, "window_days": PEOPLE_WINDOW.days}

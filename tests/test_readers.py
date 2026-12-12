@@ -148,3 +148,20 @@ def test_readable_by(tmp_path, user, ok):
     p = Project(name="x", path=tmp_path, project_id="x", readers=("alice@team-a.com", "*@team-b.com"))
     assert p.readable_by(user) is ok
     assert Project(name="y", path=tmp_path, project_id="y").readable_by(user)  # no list: everyone who gets in
+
+
+@pytest.mark.parametrize("who, expected", [
+    ({}, {"alpha", "beta", "open"}),
+    (ALICE, {"alpha", "open"}),
+    (EVE, {"open"}),
+])
+def test_people_come_only_from_the_readers_projects(client, who, expected):
+    from datetime import UTC, datetime
+    now = datetime.now(UTC).isoformat()
+    for slug in ("alpha", "beta", "open"):
+        client.app.state.store.add_events(slug, [Event(now, "comment", ISSUE, actor=f"worker-of-{slug}")])
+    page = client.get("/people", headers=who).text
+    assert {s for s in ("alpha", "beta", "open") if f"worker-of-{s}" in page} == expected
+    for slug in ("alpha", "beta", "open"):
+        status = client.get(f"/people/worker-of-{slug}", headers=who).status_code
+        assert (status == 200) is (slug in expected), (slug, status)

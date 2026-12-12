@@ -1,6 +1,6 @@
 # Minuit
 
-Minuit is a live, read-only window on [beads](https://github.com/gastownhall/beads) (`bd`) issue trackers. While agents and people work, it shows each claim, close and note as it happens, what is ready or blocked, and the chain of work before and after any issue. It runs on your own computer as a local web app. With Cloudflare Tunnel and Access in front of it, you can also install it on your phone. Minuit never changes your issues: every bd command it runs is read-only.
+Minuit is a live, read-only window on [beads](https://github.com/gastownhall/beads) (`bd`) issue trackers. While agents and people work, it shows each claim, close and note as it happens, what is ready or blocked, who is on what across your projects, and the chain of work before and after any issue. It runs on your own computer as a local web app. With Cloudflare Tunnel and Access in front of it, you can also install it on your phone. Minuit never changes your issues: every bd command it runs is read-only.
 
 ![The overview: two projects in their groups, each with its share done, open work by state, milestones and recent closes, beside a list of recent changes](docs/images/overview.png)
 

@@ -48,6 +48,7 @@ RECENT_EVENTS = 15
 ATTENTION_EVENTS = 2000  # recent events scanned for the attention strip
 FEED_SCAN = 2000
 FEED_LIMIT = 300
+PEOPLE_SCAN = 5000  # per project, events in the people window
 SEARCH_LIMIT = 200  # results shown per project
 BOARD_COLUMNS = [("ready", "Ready"), ("in_progress", "In progress"), ("blocked", "Blocked"),
                  ("deferred", "Deferred"), ("closed", "Closed (recent)")]
@@ -438,6 +439,40 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             "projects": [m.summary() for m in shown.values()],
             "actors": actors,
         })
+
+    async def people_data(request: Request) -> dict:
+        """The people view over the projects this reader may see (views.people)."""
+        cutoff = (datetime.now(UTC) - views.PEOPLE_WINDOW).isoformat(timespec="microseconds")
+        sources = []
+        for slug, m in list(visible(request).items()):
+            if m.graph is None:
+                continue
+            events = await asyncio.to_thread(request.app.state.store.events, slug, 0, PEOPLE_SCAN, None, None,
+                                             cutoff)
+            sources.append(views.PeopleSource(slug=slug, name=m.project.name, graph=m.graph, events=events,
+                                              stale_minutes=m.project.stale_minutes,
+                                              truncated=len(events) >= PEOPLE_SCAN))
+        return views.people(sources)
+
+    @app.get("/people", response_class=HTMLResponse)
+    async def people_page(request: Request) -> HTMLResponse:
+        """Who is on what across projects, what has stalled, what each closed this week."""
+        return page(request, "people", {"people": await people_data(request)})
+
+    @app.get("/people/{name:path}", response_class=HTMLResponse)
+    async def person_page(request: Request, name: str) -> HTMLResponse:
+        """One person's work, or one agent type's subagents, and their recent changes."""
+        data = await people_data(request)
+        person = data["people"].get(name)
+        group = None if person is not None else next(
+            (r for r in data["rows"] if r["group"] and r["name"] == name), None)
+        if person is None and group is None:
+            raise HTTPException(404, f"no one called {name!r} in the last {data['window_days']} days")
+        names = {name} if person is not None else {m["name"] for m in group["members"]}
+        raw = await asyncio.to_thread(request.app.state.store.events, None, 0, FEED_SCAN, None, only(request))
+        mine = [e for e in raw if e.get("actor") in names]
+        return page(request, "person", {"person": person, "group": group, "people": data,
+                                       "event_days": event_days(request, mine[:FEED_LIMIT])})
 
     @app.get("/settings", response_class=HTMLResponse)
     async def settings(request: Request) -> HTMLResponse:

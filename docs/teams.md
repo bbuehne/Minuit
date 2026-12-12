@@ -157,7 +157,7 @@ group = "Team A"
 readers = ["*@team-a.example.com", "alice@example.com"]
 ```
 
-Someone from Team B then doesn't see Team A's project anywhere: not on the overview, in the feed, in search, in settings or in the live updates. Projects without `readers` stay visible to everyone who can sign in. On the computer running Minuit, you see everything. Details are in the [configuration reference](configuration.md#readers).
+Someone from Team B then doesn't see Team A's project anywhere: not on the overview, in the feed, on the People page, in search, in settings or in the live updates. Projects without `readers` stay visible to everyone who can sign in. On the computer running Minuit, you see everything. Details are in the [configuration reference](configuration.md#readers).
 
 ## Who the feed credits
 
@@ -175,6 +175,26 @@ How this works:
 - **In a mirror**, the names normally come from `.beads/interactions.jsonl`. bd writes that file only in the folder of the person who made the change, so a mirror is not expected to have teammates' entries. This hasn't been checked; treat mirror entries as unnamed.
 - **The name is whatever the writer's bd recorded**: their `--actor` or `BEADS_ACTOR`, otherwise their git user name or system user name. The [companion mod](../companion/minuit-companion/README.md) can give each Claude Code subagent its own name.
 - **Heartbeats** from the companion mod are files on the computer where the agent runs. Minuit shows heartbeats only from agents on your own computer, not teammates'.
+
+## Who is on what: the People page
+
+**People** in the top menu lists everyone who worked on the projects you can see in the last 7 days, across all of them. It works for projects on your own computer too, not only team ones. For each person it shows:
+
+- **In progress now**, grouped by project.
+- **Stalled** issues, marked in red with the reason: blocked by an open prerequisite, or quiet (no update for longer than the project's `stale_minutes`, 30 minutes by default). These are the same rules as the project page's "Needs attention".
+- **Closed in the last 7 days**: a count, and the list when you open it.
+- **Last seen**: the time of their latest change or heartbeat.
+
+People with work in progress come first, then whoever was seen most recently. Each name opens that person's own page, with the same details and their recent changes.
+
+Where the names come from:
+
+- **In progress** issues belong to their **assignee** (the person who claimed them).
+- **A close** is credited to whoever bd recorded closing it, when Minuit knows (see [Who the feed credits](#who-the-feed-credits)); otherwise to the issue's assignee. A closed issue with neither isn't counted.
+- **Last seen** counts only changes that carry a name, and heartbeats.
+- Names are compared exactly, so `orchestrator` and `Orchestrator` are two people.
+- **Subagents** that the companion mod names `<agent type>-<6 characters>`, such as `general-purpose-afccf9`, are grouped under their agent type. Open the group to see each one. A person whose own name happens to end in a dash and six hex characters (`team-a-123456`) is grouped the same way.
+- Work in progress with no assignee is listed at the bottom, under "In progress with no assignee".
 
 ## What Minuit never does
 
@@ -209,5 +229,5 @@ The [troubleshooting page's team section](troubleshooting.md#team-projects) has 
 - **Not checked:** whether a mirror's feed ever names who made a change.
 - **The private-server warning** compares ports only. An empty or wrong database is not flagged.
 - **Registering the same team project twice** (for example your own checkout and a mirror of it, or two folders on one shared server) gives two projects with the same project id, which then read the same companion-mod heartbeat file. How that behaves is untested.
-- **No per-person view yet.** The feed can be filtered by actor, but there is no page per person. Who sees which project is set per project with [`readers`](configuration.md#readers); a project without it is seen by everyone who can open your Minuit.
+- **The People page looks back 7 days**, and reads at most the latest 5,000 changes per project for it; a project with more says so on the page. Who sees which project is set per project with [`readers`](configuration.md#readers); a project without it is seen by everyone who can open your Minuit.
 - **`readers` matches emails only.** Groups from a sign-in service are not read.

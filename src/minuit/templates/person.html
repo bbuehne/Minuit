@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ (person or group).name }} · Minuit{% endblock %}
+{% block content %}
+<p class="muted mb-3 text-sm"><a href="{{ url_for('people_page') }}">People</a> › {{ (person or group).name }}</p>
+<div id="live">{% include "_person.html" %}</div>
+{% endblock %}

@@ -298,11 +298,11 @@ The build order, with where each milestone stands. Every milestone is part of th
 Added after the first plan:
 
 8. **Teams.** Groups on the overview, projects on a shared Dolt server, and git-synced team mirrors; who sees which project from elsewhere (`readers`).
-   - Status: built and tested with real bd and dolt on one Windows computer (epic minuit-nk7). Open: a people view across projects (minuit-5ou).
+   - Status: built and tested with real bd and dolt on one Windows computer (epic minuit-nk7), with the People page across projects (minuit-5ou, 2026-12-12): `/people` and `/people/{name}` from `views.people`, over the projects the reader may see.
 9. **Sign-in and settings.** A read-only settings page (minuit-hlu); `[auth]` with pluggable providers and a required switch, the anonymous-access banner, the `host` guard (epic minuit-j5u).
    - Status: done 2026-12-12.
 10. **Publishing for others.** Remove personal data, contributor and security docs, install from GitHub, macOS and Linux support, CI, then a fresh squashed public repository (epic minuit-7kz).
-   - Status: in progress. Left: squashing the history with the anonymised Folio fixture (minuit-7kz.9), then making it public (minuit-7kz.6).
+   - Status: done 2026-12-12. Public at github.com/bbuehne/Minuit from one squashed commit; the earlier history stays in a private repository, and beads' Dolt sync points there.
 
 ## Decision log
 
@@ -321,6 +321,8 @@ Questions the orchestrator should not decide alone. Ask the owner and record the
 | 2026-12-12 | Settings in the UI, or edit the file? | A read-only settings page; settings change only in `config.toml`. | Settings |
 | 2026-12-12 | Sign-in | No login of Minuit's own: trust a sign-in in front (Cloudflare Access, a signed token, or none), with `required` as an on/off switch; banner and log warning whenever sign-in isn't required; a network `host` with `required = false` needs `allow_anonymous_on_network`. | Security |
 | 2026-12-12 | Publishing | Keep Folio's issue text, anonymised, and publish a fresh squashed repository; copyright under the owner's full name. | epic minuit-7kz |
+| 2026-12-12 | Where the public repository lives (docket q19, q20) | Rename the private repo to Minuit-private and create a new public bbuehne/Minuit; Minuit's own `.beads` files are published too, after a scan. | epic minuit-7kz |
+| 2026-12-12 | People view (docket q21-q23) | A People page in the top menu plus a page per person; subagents grouped by agent type; each row shows work in progress by project, stalled issues, closes in the last 7 days and last seen. | Milestones 8; teams guide |
 
 ### Built with a default, owner not asked
 

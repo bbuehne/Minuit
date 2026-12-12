@@ -136,12 +136,15 @@ class Store:
         return added
 
     def events(self, project: str | None = None, after_id: int = 0, limit: int = 200,
-               issue_id: str | None = None, only: Collection[str] | None = None) -> list[dict[str, Any]]:
+               issue_id: str | None = None, only: Collection[str] | None = None,
+               since: str | None = None) -> list[dict[str, Any]]:
         """Newest first, by event time (ties by arrival).
 
         With `after_id`, the events stored after that id, newest arrival first: the
         live stream and the API page by id, so a change found late is still sent.
         `only` limits the events to those projects (the ones a reader may see).
+        `since` keeps events at or after that time (stored times are UTC ISO text,
+        one form, so they compare as text).
         """
         if only is not None and not only:
             return []
@@ -156,6 +159,9 @@ class Store:
         if issue_id:
             sql += " AND issue_id = ?"
             args.append(issue_id)
+        if since:
+            sql += " AND at >= ?"
+            args.append(since)
         sql += " ORDER BY id DESC LIMIT ?" if after_id else " ORDER BY at DESC, id DESC LIMIT ?"
         args.append(limit)
         with self._lock:
