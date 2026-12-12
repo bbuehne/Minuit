@@ -1,0 +1,341 @@
+[
+ {
+  "id": "syn-9ie",
+  "title": "via-relates-to",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:26Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:26Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-9ie",
+    "depends_on_id": "syn-xmj",
+    "type": "relates-to",
+    "created_at": "2026-12-10T20:10:26Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-azz",
+  "title": "via-validates",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:24Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:24Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-azz",
+    "depends_on_id": "syn-xmj",
+    "type": "validates",
+    "created_at": "2026-12-10T20:10:24Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-gxs",
+  "title": "via-caused-by",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:23Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:23Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-gxs",
+    "depends_on_id": "syn-xmj",
+    "type": "caused-by",
+    "created_at": "2026-12-10T20:10:23Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-axa",
+  "title": "via-until",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:21Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:21Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-axa",
+    "depends_on_id": "syn-xmj",
+    "type": "until",
+    "created_at": "2026-12-10T20:10:21Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-26e",
+  "title": "via-tracks",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:20Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:20Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-26e",
+    "depends_on_id": "syn-xmj",
+    "type": "tracks",
+    "created_at": "2026-12-10T20:10:20Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-337",
+  "title": "via-related",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:19Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:19Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-337",
+    "depends_on_id": "syn-xmj",
+    "type": "related",
+    "created_at": "2026-12-10T20:10:19Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-hb8",
+  "title": "via-supersedes",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:18Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:18Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-hb8",
+    "depends_on_id": "syn-xmj",
+    "type": "supersedes",
+    "created_at": "2026-12-10T20:10:18Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-71u",
+  "title": "via-discovered-from",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:17Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:17Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-71u",
+    "depends_on_id": "syn-xmj",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T20:10:17Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-xmj",
+  "title": "link-target",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:16Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:16Z",
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-m52",
+  "title": "W-closed-blocker",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:12Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:12Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-m52",
+    "depends_on_id": "syn-qng.2",
+    "type": "blocks",
+    "created_at": "2026-12-10T20:10:11Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 1,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-i7o",
+  "title": "Q-side",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:11Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:11Z",
+  "dependency_count": 0,
+  "dependent_count": 1,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-0qw",
+  "title": "P1",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:07Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:07Z",
+  "dependency_count": 0,
+  "dependent_count": 1,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-2kb",
+  "title": "X4",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:05Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:05Z",
+  "dependency_count": 0,
+  "dependent_count": 1,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-4ln",
+  "title": "X3",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:04Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:04Z",
+  "dependency_count": 0,
+  "dependent_count": 1,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-4ot",
+  "title": "X2",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:03Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:03Z",
+  "dependency_count": 0,
+  "dependent_count": 2,
+  "comment_count": 0
+ },
+ {
+  "id": "syn-qng.1",
+  "title": "A1",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:09:55Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:09:55Z",
+  "dependencies": [
+   {
+    "issue_id": "syn-qng.1",
+    "depends_on_id": "syn-qng",
+    "type": "parent-child",
+    "created_at": "2026-12-10T20:09:54Z",
+    "created_by": "Fixture",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 1,
+  "comment_count": 0,
+  "parent": "syn-qng"
+ },
+ {
+  "id": "syn-qng",
+  "title": "epic-A",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:09:54Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:09:54Z",
+  "dependency_count": 0,
+  "dependent_count": 1,
+  "comment_count": 0
+ }
+]

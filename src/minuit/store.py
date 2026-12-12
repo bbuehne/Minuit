@@ -1,0 +1,254 @@
+"""SQLite storage: the last good snapshot per project, and the event history.
+
+Only the latest snapshot is kept (Folio's is about 250 KB); the history that
+must survive restarts is the event feed. Every method is synchronous and
+thread-safe, so async code calls it through asyncio.to_thread.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import threading
+from collections.abc import Collection, Iterable
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from minuit.bd import RawSnapshot
+from minuit.events import Event, normalise_time
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS project_state (
+    project TEXT PRIMARY KEY,
+    snapshot TEXT,
+    manifest_hash TEXT,
+    bd_version TEXT,
+    taken_at TEXT,
+    interactions_offset INTEGER NOT NULL DEFAULT 0,
+    interactions_head TEXT
+);
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project TEXT NOT NULL,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    issue_id TEXT NOT NULL,
+    field TEXT, old TEXT, new TEXT, actor TEXT, reason TEXT,
+    source TEXT NOT NULL,
+    source_id TEXT,
+    UNIQUE (project, source_id)
+);
+CREATE INDEX IF NOT EXISTS events_by_project ON events (project, id);
+CREATE INDEX IF NOT EXISTS events_by_time ON events (at, id);
+CREATE INDEX IF NOT EXISTS events_by_project_time ON events (project, at, id);
+-- Read positions in other append-only files Minuit tails (the heartbeat file).
+CREATE TABLE IF NOT EXISTS file_positions (
+    project TEXT NOT NULL,
+    name TEXT NOT NULL,
+    offset INTEGER NOT NULL DEFAULT 0,
+    head TEXT,
+    PRIMARY KEY (project, name)
+);
+"""
+
+
+@dataclass(frozen=True)
+class StoredSnapshot:
+    snapshot: RawSnapshot
+    manifest_hash: str | None
+
+
+class Store:
+    def __init__(self, path: Path | str):
+        self.path = path
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(path, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._lock = threading.Lock()
+        with self._lock, self._db:
+            self._db.executescript(SCHEMA)
+            self._normalise_stored_times()
+
+    def _normalise_stored_times(self) -> None:
+        """Rewrite times stored before they were normalised (minuit-6au). Rows already
+        in the fixed form are skipped, so after the first run this reads only the
+        few unreadable times, which stay as they are."""
+        rows = self._db.execute(
+            "SELECT id, at FROM events WHERE at NOT GLOB "
+            "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9][0-9][0-9][0-9]+00:00'"
+        ).fetchall()
+        changed = [(fixed, row["id"]) for row in rows if (fixed := normalise_time(row["at"])) != row["at"]]
+        self._db.executemany("UPDATE events SET at = ? WHERE id = ?", changed)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    # -- snapshots -------------------------------------------------------------
+
+    def save_snapshot(self, project: str, snap: RawSnapshot, manifest_hash: str | None) -> None:
+        payload = json.dumps({"issues": snap.issues, "ready": snap.ready, "blocked": snap.blocked},
+                             ensure_ascii=False)
+        with self._lock, self._db:
+            self._db.execute(
+                """INSERT INTO project_state (project, snapshot, manifest_hash, bd_version, taken_at)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT (project) DO UPDATE SET snapshot = excluded.snapshot,
+                     manifest_hash = excluded.manifest_hash, bd_version = excluded.bd_version,
+                     taken_at = excluded.taken_at""",
+                (project, payload, manifest_hash, snap.bd_version, snap.taken_at.isoformat()),
+            )
+
+    def load_snapshot(self, project: str) -> StoredSnapshot | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT snapshot, manifest_hash, bd_version, taken_at FROM project_state WHERE project = ?",
+                (project,),
+            ).fetchone()
+        if row is None or row["snapshot"] is None:
+            return None
+        data = json.loads(row["snapshot"])
+        snap = RawSnapshot(issues=data["issues"], ready=data["ready"], blocked=data["blocked"],
+                           bd_version=row["bd_version"], taken_at=datetime.fromisoformat(row["taken_at"]))
+        return StoredSnapshot(snap, row["manifest_hash"])
+
+    # -- events -----------------------------------------------------------------
+
+    def add_events(self, project: str, events: Iterable[Event]) -> list[tuple[int, Event]]:
+        """Insert events; ones whose source_id was already stored are skipped. Returns (id, event) added."""
+        added = []
+        with self._lock, self._db:
+            for e in events:
+                e = replace(e, at=normalise_time(e.at))
+                cur = self._db.execute(
+                    """INSERT OR IGNORE INTO events
+                       (project, at, kind, issue_id, field, old, new, actor, reason, source, source_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (project, e.at, e.kind, e.issue_id, e.field, e.old, e.new, e.actor, e.reason,
+                     e.source, e.source_id),
+                )
+                if cur.rowcount:
+                    added.append((cur.lastrowid, e))
+        return added
+
+    def events(self, project: str | None = None, after_id: int = 0, limit: int = 200,
+               issue_id: str | None = None, only: Collection[str] | None = None) -> list[dict[str, Any]]:
+        """Newest first, by event time (ties by arrival).
+
+        With `after_id`, the events stored after that id, newest arrival first: the
+        live stream and the API page by id, so a change found late is still sent.
+        `only` limits the events to those projects (the ones a reader may see).
+        """
+        if only is not None and not only:
+            return []
+        sql = "SELECT * FROM events WHERE id > ?"
+        args: list[Any] = [after_id]
+        if project:
+            sql += " AND project = ?"
+            args.append(project)
+        if only is not None:
+            sql += f" AND project IN ({', '.join('?' * len(only))})"
+            args.extend(sorted(only))
+        if issue_id:
+            sql += " AND issue_id = ?"
+            args.append(issue_id)
+        sql += " ORDER BY id DESC LIMIT ?" if after_id else " ORDER BY at DESC, id DESC LIMIT ?"
+        args.append(limit)
+        with self._lock:
+            return [dict(r) for r in self._db.execute(sql, args).fetchall()]
+
+    # -- interactions.jsonl position --------------------------------------------
+
+    def interactions_position(self, project: str) -> tuple[int, str | None]:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT interactions_offset, interactions_head FROM project_state WHERE project = ?",
+                (project,),
+            ).fetchone()
+        return (row[0], row[1]) if row else (0, None)
+
+    def set_interactions_position(self, project: str, offset: int, head: str | None) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                """INSERT INTO project_state (project, interactions_offset, interactions_head) VALUES (?, ?, ?)
+                   ON CONFLICT (project) DO UPDATE SET interactions_offset = excluded.interactions_offset,
+                     interactions_head = excluded.interactions_head""",
+                (project, offset, head),
+            )
+
+
+    # -- other tailed files (heartbeats) ---------------------------------------------
+
+    def file_position(self, project: str, name: str) -> tuple[int, str | None]:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT offset, head FROM file_positions WHERE project = ? AND name = ?", (project, name),
+            ).fetchone()
+        return (row[0], row[1]) if row else (0, None)
+
+    def set_file_position(self, project: str, name: str, offset: int, head: str | None) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                """INSERT INTO file_positions (project, name, offset, head) VALUES (?, ?, ?, ?)
+                   ON CONFLICT (project, name) DO UPDATE SET offset = excluded.offset, head = excluded.head""",
+                (project, name, offset, head),
+            )
+
+    def delete_events(self, project: str, source: str, issue_ids: Iterable[str]) -> int:
+        """Remove one source's events for the given issues. Returns how many went."""
+        ids = list(issue_ids)
+        if not ids:
+            return 0
+        removed = 0
+        with self._lock, self._db:
+            for start in range(0, len(ids), 500):
+                chunk = ids[start:start + 500]
+                marks = ",".join("?" * len(chunk))
+                cur = self._db.execute(
+                    f"DELETE FROM events WHERE project = ? AND source = ? AND issue_id IN ({marks})",
+                    (project, source, *chunk),
+                )
+                removed += cur.rowcount
+        return removed
+
+
+def read_new_interactions(path: Path, offset: int, head: str | None) -> tuple[list[dict], int, str | None]:
+    """Read complete lines added to interactions.jsonl since `offset`.
+
+    `head` is a hash of the file's first line when `offset` was recorded. If
+    the file is now shorter than the offset or its first line changed (a git
+    checkout, a rewrite), it is read again from the start; the store's unique
+    source_id then drops entries it already has. A final line without a
+    newline is still being written and is left for next time.
+    Returns (entries, new_offset, new_head). Lines that are not JSON are skipped.
+    """
+    if not path.exists():
+        return [], 0, None
+    data = path.read_bytes()
+    first_line = data.split(b"\n", 1)[0] if data else b""
+    current_head = hashlib.sha256(first_line).hexdigest() if b"\n" in data else None
+    if len(data) < offset or (head is not None and current_head != head):
+        offset = 0
+    chunk = data[offset:]
+    end = chunk.rfind(b"\n")
+    if end < 0:
+        return [], offset, current_head if offset else head
+    entries = []
+    for line in chunk[: end + 1].splitlines():
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries, offset + end + 1, current_head
+
+
+def event_dict(event_id: int, event: Event) -> dict[str, Any]:
+    return {"id": event_id, **asdict(event)}

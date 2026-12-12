@@ -1,0 +1,300 @@
+"""Run bd (the beads CLI) read-only and parse its JSON output.
+
+Every call passes --readonly, so bd itself refuses writes. The one exception is
+a team mirror (docs/design.md, Git-synced team mirrors): a copy of a team's
+beads that Minuit made itself under its own mirrors folder, which it sets up
+with `bd init --remote` and keeps current with `bd dolt pull`. Those two
+commands refuse to run anywhere else, so no one's own repo is ever written. bd is started as
+bd.exe directly, never through the npm wrapper (bd.cmd -> node -> bd.exe; bd -> bd.js -> bd elsewhere),
+because killing the wrapper on a timeout can leave bd.exe running and holding
+the embedded Dolt lock that agents need (docs/design.md, Gotchas).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+# The bd version these parsers were written and tested against.
+TESTED_BD_VERSION = "1.2.2"
+
+DEFAULT_TIMEOUT_S = 30.0
+MIRROR_TIMEOUT_S = 300.0  # a first fetch of a team's history can take a while
+
+# On Windows the npm package keeps the real binary here, relative to the wrapper's folder.
+# On macOS and Linux npm links bd to the package's bin/bd.js, and the binary is bin/bd beside it.
+_NPM_BINARY = Path("node_modules") / "@beads" / "bd" / "bin" / "bd.exe"
+
+
+class BdError(Exception):
+    """bd could not be run, failed, timed out, or printed something unparseable."""
+
+
+def resolve_bd(configured: str | os.PathLike[str] | None = None, *, windows: bool = os.name == "nt") -> Path:
+    """Find the bd executable to run.
+
+    Order: the configured path, then $MINUIT_BD, then bd on PATH. When PATH
+    finds the npm wrapper, the real binary it would start is used instead
+    (bd.exe on Windows, bin/bd beside bin/bd.js elsewhere).
+    """
+    explicit = configured or os.environ.get("MINUIT_BD")
+    if explicit:
+        path = Path(explicit)
+        if not path.is_file():
+            raise BdError(f"configured bd path does not exist: {path}")
+        return path
+
+    found = shutil.which("bd")
+    if found is None:
+        raise BdError("bd was not found on PATH; set MINUIT_BD to the bd executable")
+    path = Path(found)
+    if windows:
+        if path.suffix.lower() == ".exe":
+            return path
+        real = path.parent / _NPM_BINARY
+        if real.is_file():
+            return real
+        raise BdError(
+            f"bd on PATH is a wrapper ({path}) and its bd.exe was not found at {real}; "
+            "set MINUIT_BD to the bd executable"
+        )
+    real = path.resolve()  # Homebrew and npm put a link on PATH
+    if not _is_script(real):
+        return real
+    beside = real.parent / "bd"
+    if beside != real and beside.is_file() and not _is_script(beside):
+        return beside
+    raise BdError(
+        f"bd on PATH is a script ({real}) and the bd binary it starts was not found at {beside}; "
+        "set MINUIT_BD to the bd executable"
+    )
+
+
+def _is_script(path: Path) -> bool:
+    """A file that starts with #! (a node or shell wrapper), not a compiled program."""
+    try:
+        with path.open("rb") as f:
+            return f.read(2) == b"#!"
+    except OSError:
+        return False
+
+
+def bd_environment() -> dict[str, str]:
+    """The environment for the bd that Minuit starts.
+
+    - GIT_TERMINAL_PROMPT=0: git must fail rather than wait for a password.
+    - BD_DISABLE_METRICS=1: bd sends usage metrics by default, from a detached
+      `bd send-metrics` after each command (verified 2026-12-11, bd 1.2.2).
+      Minuit's polling is not anyone's usage, so its own calls send none,
+      unless MINUIT_BD_METRICS=1. The user's own bd use is unaffected.
+    """
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    if os.environ.get("MINUIT_BD_METRICS") != "1":
+        env["BD_DISABLE_METRICS"] = "1"
+    return env
+
+
+EVENT_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+@dataclass(frozen=True)
+class RawSnapshot:
+    """bd's own answers for one project at one moment, exactly as parsed."""
+
+    issues: list[dict[str, Any]]
+    ready: list[dict[str, Any]]
+    blocked: list[dict[str, Any]]
+    bd_version: str
+    taken_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    @property
+    def ready_ids(self) -> set[str]:
+        return {i["id"] for i in self.ready}
+
+    @property
+    def blocked_ids(self) -> set[str]:
+        return {i["id"] for i in self.blocked}
+
+
+class BdRunner:
+    """Runs read-only bd commands in one repository."""
+
+    def __init__(self, repo: Path, bd: Path | None = None, timeout_s: float = DEFAULT_TIMEOUT_S,
+                 mirror_root: Path | None = None):
+        self.repo = Path(repo)
+        self.bd = bd if bd is not None else resolve_bd()
+        self.timeout_s = timeout_s
+        self.mirror_root = mirror_root  # set only for a team mirror Minuit owns
+
+    def run(self, *args: str) -> str:
+        """Run `bd <args> --readonly` in the repo and return stdout as text."""
+        return self._exec([*args, "--readonly"], self.timeout_s)
+
+    # -- a team mirror Minuit owns: the only writing commands -------------------------
+
+    def _mirror_guard(self) -> None:
+        if self.mirror_root is None:
+            raise BdError("bd may write only in a mirror Minuit made itself")
+        root, repo = Path(self.mirror_root).resolve(), self.repo.resolve()
+        if repo == root or root not in repo.parents:
+            raise BdError(f"{repo} is not inside Minuit's mirrors folder {root}; refusing to write there")
+
+    def mirror_init(self, remote: str) -> None:
+        """Make the mirror: an empty folder gets the team's beads from its Dolt remote."""
+        self._mirror_guard()
+        if (self.repo / ".beads" / "metadata.json").exists():
+            raise BdError(f"{self.repo} already has beads; refusing to initialise over it")
+        # Anything else here is a half-made mirror from a failed try: Minuit's own folder.
+        self._remove_mirror_folder()
+        self.repo.mkdir(parents=True)
+        try:
+            self._exec(["init", "--non-interactive", "--remote", remote, "--skip-agents", "--skip-hooks"],
+                       MIRROR_TIMEOUT_S)
+        except BdError:
+            self._remove_mirror_folder()  # so the next try starts clean
+            raise
+
+    def _remove_mirror_folder(self) -> None:
+        self._mirror_guard()
+        if not self.repo.exists():
+            return
+
+        def writable_then_retry(func, path, *_):  # git's object files are read-only on Windows
+            os.chmod(path, stat.S_IWRITE)
+            func(path)
+
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(self.repo, onexc=writable_then_retry)
+        else:  # pragma: no cover - 3.11
+            shutil.rmtree(self.repo, onerror=writable_then_retry)
+
+    def mirror_pull(self) -> None:
+        """Bring the mirror up to date with the team's Dolt remote. Never pushes."""
+        self._mirror_guard()
+        self._exec(["dolt", "pull"], MIRROR_TIMEOUT_S)
+
+    def _exec(self, args: list[str], timeout_s: float) -> str:
+        cmd = [str(self.bd), *args]
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=self.repo,
+                capture_output=True,
+                timeout=timeout_s,
+                # Nothing to type into: git must fail rather than wait for a password.
+                stdin=subprocess.DEVNULL,
+                env=bd_environment(),
+                # bd.exe has no console of its own to show.
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except subprocess.TimeoutExpired as exc:
+            # subprocess.run kills bd.exe itself (not a wrapper) before raising.
+            raise BdError(f"bd {' '.join(args)} timed out after {timeout_s:g}s") from exc
+        except OSError as exc:
+            raise BdError(f"could not start bd: {exc}") from exc
+
+        try:
+            stdout = proc.stdout.decode("utf-8")
+            stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+        except UnicodeDecodeError as exc:
+            raise BdError(f"bd {' '.join(args)} printed output that is not UTF-8") from exc
+        if proc.returncode != 0:
+            raise BdError(f"bd {' '.join(args)} failed (exit {proc.returncode}): {stderr}")
+        return stdout
+
+    def run_json(self, *args: str) -> Any:
+        out = self.run(*args, "--json")
+        try:
+            return json.loads(out)
+        except json.JSONDecodeError as exc:
+            raise BdError(f"bd {' '.join(args)} --json did not print valid JSON: {exc}") from exc
+
+    def run_json_list(self, *args: str) -> list[dict[str, Any]]:
+        data = self.run_json(*args)
+        if data is None:  # bd prints null for an empty result in some versions
+            return []
+        if not isinstance(data, list) or not all(isinstance(x, dict) and "id" in x for x in data):
+            raise BdError(f"bd {' '.join(args)} --json did not print a list of issues")
+        return data
+
+    def version(self) -> str:
+        out = self.run("version")
+        match = re.search(r"bd version (\S+)", out)
+        if not match:
+            raise BdError(f"could not read the bd version from: {out.strip()[:100]}")
+        return match.group(1)
+
+    def snapshot(self) -> RawSnapshot:
+        """Ask bd for everything a refresh needs. Raises BdError; never returns half a snapshot.
+
+        The four reads run at the same time: about twice as fast as one after
+        another, which keeps a change's trip to the browser short when the
+        computer is busy (minuit-1oh). Concurrent --readonly reads of one
+        embedded database were verified with bd 1.2.2 (docs/design.md). A write
+        landing between the reads is caught by the monitor's settle check, the
+        same as when they ran in order.
+        """
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="bd-snapshot") as pool:
+            version = pool.submit(self.version)
+            issues = pool.submit(self.run_json_list, "list", "--all", "--limit", "0", "--flat")
+            ready = pool.submit(self.run_json_list, "ready", "--limit", "0")
+            blocked = pool.submit(self.run_json_list, "blocked")
+            return RawSnapshot(issues=issues.result(), ready=ready.result(), blocked=blocked.result(),
+                               bd_version=version.result())
+
+    # -- shared Dolt server mode (docs/design.md, Shared Dolt server mode) ---------
+
+    def sql_rows(self, query: str) -> list[dict[str, Any]]:
+        """Rows of a read-only `bd sql` query. bd refuses writes here under --readonly."""
+        data = self.run_json("sql", query)
+        if data is None:
+            return []
+        if not isinstance(data, list) or not all(isinstance(x, dict) for x in data):
+            raise BdError("bd sql --json did not print a list of rows")
+        return data
+
+    def database_hash(self) -> str:
+        """Dolt's hash of the whole database: the same until something is written."""
+        rows = self.sql_rows("select dolt_hashof_db() as h")
+        value = rows[0].get("h") if rows else None
+        if not isinstance(value, str) or not value:
+            raise BdError("bd sql did not return the database hash")
+        return value
+
+    def latest_event_id(self) -> str | None:
+        rows = self.sql_rows("select max(id) as id from events")
+        value = rows[0].get("id") if rows else None
+        return value if isinstance(value, str) and EVENT_ID.match(value) else None
+
+    def events_after(self, last_id: str | None, limit: int = 500) -> list[dict[str, Any]]:
+        """The server's events table after `last_id`, oldest first. Ids are UUIDv7,
+        so their order is the order of writing."""
+        if last_id is not None and not EVENT_ID.match(last_id):
+            raise BdError(f"not an event id: {last_id[:40]!r}")
+        where = f"where id > '{last_id}' " if last_id else ""
+        return self.sql_rows("select id, issue_id, event_type, actor, old_value, new_value from events "
+                             f"{where}order by id limit {int(limit)}")
+
+    def show(self, issue_id: str) -> Any:
+        """Raw `bd show <id> --json`, fetched only when the issue panel opens."""
+        return self.run_json("show", issue_id)
+
+    def comments(self, issue_id: str) -> list[dict[str, Any]]:
+        """`bd comments <id> --json`. bd's list and export carry only a count, and
+        checkpoints are comments, so the issue page fetches them by id."""
+        data = self.run_json("comments", issue_id)
+        if data is None:
+            return []
+        if not isinstance(data, list) or not all(isinstance(x, dict) for x in data):
+            raise BdError(f"bd comments {issue_id} --json did not print a list of comments")
+        return data

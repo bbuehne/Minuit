@@ -1,0 +1,204 @@
+[
+ {
+  "id": "syn-4yo",
+  "title": "G-gate",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:14Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:14Z",
+  "labels": [
+   "gate"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-qng.1"
+  ]
+ },
+ {
+  "id": "syn-eop",
+  "title": "Z-waits-on-deferred",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:13Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:13Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-5dp"
+  ]
+ },
+ {
+  "id": "syn-tzt",
+  "title": "P4",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:10Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:10Z",
+  "blocked_by_count": 2,
+  "blocked_by": [
+   "syn-9nh",
+   "syn-i7o"
+  ]
+ },
+ {
+  "id": "syn-9nh",
+  "title": "P3",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:09Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:09Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-cr8"
+  ]
+ },
+ {
+  "id": "syn-cr8",
+  "title": "P2",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:08Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:08Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-0qw"
+  ]
+ },
+ {
+  "id": "syn-4j3",
+  "title": "Y-single",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:06Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:06Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-4ot"
+  ]
+ },
+ {
+  "id": "syn-oo2",
+  "title": "target",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:02Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:02Z",
+  "blocked_by_count": 3,
+  "blocked_by": [
+   "syn-4ln",
+   "syn-4ot",
+   "syn-2kb"
+  ]
+ },
+ {
+  "id": "syn-shb.4.1",
+  "title": "Bsub1",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:01Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:01Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-shb.4"
+  ]
+ },
+ {
+  "id": "syn-shb.4",
+  "title": "epic-B-sub",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:10:00Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:00Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-shb"
+  ]
+ },
+ {
+  "id": "syn-shb.3",
+  "title": "B3-deferred",
+  "status": "deferred",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:09:59Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:10:00Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-shb"
+  ]
+ },
+ {
+  "id": "syn-shb.2",
+  "title": "B2-in-progress",
+  "status": "in_progress",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:09:58Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:09:59Z",
+  "started_at": "2026-12-11T02:09:59Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-shb"
+  ]
+ },
+ {
+  "id": "syn-shb.1",
+  "title": "B1",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:09:58Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:09:58Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-shb"
+  ]
+ },
+ {
+  "id": "syn-shb",
+  "title": "epic-B",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "fixture@example.invalid",
+  "created_at": "2026-12-11T02:09:57Z",
+  "created_by": "Fixture",
+  "updated_at": "2026-12-11T02:09:57Z",
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "syn-qng"
+  ]
+ }
+]

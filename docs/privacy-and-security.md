@@ -1,0 +1,148 @@
+# Privacy and security
+
+This page says what Minuit reads, what it writes, what leaves your computer, and who can reach it. Settings are listed in the [configuration reference](configuration.md); this page links there rather than repeat them.
+
+## In short
+
+- Minuit **reads** your beads through `bd --readonly`, plus a few files in each repo's `.beads` folder and the companion mod's heartbeat files.
+- Minuit **writes** only in its own folder: `%USERPROFILE%\.minuit` on Windows, `~/.minuit` elsewhere (or `MINUIT_HOME`). It never writes to anyone's beads.
+- **Nothing leaves your computer by default.** Traffic leaves only for features you turn on: team mirrors, shared Dolt servers, and remote access through Cloudflare.
+- bd's usage metrics are **turned off** for the bd commands Minuit runs.
+- Minuit **listens on `127.0.0.1` only** unless you set [`host`](configuration.md#host). Other machines can reach it only through a Cloudflare Tunnel or proxy you set up, and then only with a valid Cloudflare Access token, unless you turn that check off (`required = false`).
+- Text written by agents (titles, descriptions, notes, close reasons) is treated as **untrusted** and escaped before it is shown.
+
+## What Minuit reads
+
+For each project you register, Minuit reads:
+
+- **bd's answers**, by running bd with `--readonly` on every call: `bd list`, `bd ready`, `bd blocked`, `bd show`, `bd comments`, `bd version`, and, for shared-server projects, read-only `bd sql` queries. bd itself refuses to write when `--readonly` is passed.
+- **`.beads/metadata.json`**, for the project's id and whether it uses a shared Dolt server.
+- **`.beads/interactions.jsonl`**, for who changed what. Minuit reads new lines only.
+- **The Dolt manifest file** under `.beads/embeddeddolt`. Minuit hashes its contents to notice changes. It does not parse your data from it.
+- **`.beads/dolt-server.port`**, for shared-server projects, to warn when a folder has fallen back to a private server.
+
+Minuit also reads:
+
+- **Its own `config.toml`**, every 2 seconds, to follow your changes.
+- **Heartbeat files** in its `heartbeats` folder, written by the [companion mod](#the-companion-mod) if you use it.
+
+A note on bd: Minuit relies on bd's `--readonly` flag. Even on read-only commands, bd touches the timestamp of the Dolt manifest file, but not its contents (recorded in [the design doc](design.md), "Change signals").
+
+## What Minuit writes, and where
+
+Minuit writes only inside its own folder. With the default location that is `%USERPROFILE%\.minuit` (Windows) or `~/.minuit` (macOS and Linux, untested). `MINUIT_HOME` moves it (see the [configuration reference](configuration.md#environment-variables)).
+
+| What | Where | What it holds |
+|---|---|---|
+| History database | `minuit.db` | For each project, the last copy of what bd listed (issue titles, descriptions, notes, statuses, dependencies), and the history of changes the feed shows (old and new values, who made them, close reasons). Change history is kept until you delete it, including after you remove a project. |
+| Heartbeats | `heartbeats/` | Minuit reads these files and tidies them: past 256 KB it renames a file, reads the rest and deletes it. It also deletes stored heartbeats of issues closed more than a day ago. |
+| Team mirrors | `mirrors/<name>/` | Only for projects registered with `remote`. A full copy of that team's beads, made by Minuit with `bd init --remote` and kept current with `bd dolt pull`. |
+
+Minuit does not edit `config.toml`. The companion mod's `/minuit register` command can (see [below](#the-companion-mod)).
+
+Minuit keeps no log file of its own. It prints messages to its console, including the path of each remote request it refuses and why.
+
+### The never-writes rule, and its one exception
+
+Minuit never writes to anyone's beads. Every bd command it runs carries `--readonly`, and none of its web pages or API routes runs a command that changes beads. Every route is a read (HTTP GET).
+
+The one exception is a team mirror. Minuit makes the mirror itself, and only these two commands write to it:
+
+- `bd init --remote <url>`, once, to make the mirror.
+- `bd dolt pull`, to update it.
+
+Both refuse to run in any folder outside Minuit's `mirrors` folder. Minuit never pushes, so the team's remote is not changed. A test (`tests/test_mirrors.py`) checks that the remote's beads data is untouched.
+
+## What leaves your computer
+
+With only local projects and no Cloudflare Access settings, Minuit sends nothing off your computer. It makes no update checks and no analytics calls, and the web pages load no scripts, fonts or styles from other sites: HTMX, Tailwind's output and Cytoscape.js are served from Minuit itself.
+
+Traffic leaves your computer only in these cases:
+
+| When | What is sent, and to whom |
+|---|---|
+| You register a project with `remote` (a team mirror) | bd and git fetch the team's beads from that remote when the mirror is made, and again every `pull_seconds` (default 60). Credentials come from git's credential manager; Minuit refuses a remote URL that contains a password or token (over https, any user name too). Nothing is pushed. |
+| A project uses a shared Dolt server | bd sends read-only queries to the Dolt server named in that repo's `.beads/metadata.json`, every `poll_seconds` (default 5) and on each refresh. If that server is on another machine, these queries cross the network. A Dolt server on another machine is untested. |
+| You set up Cloudflare Access (`[auth]` or `[access]`) | Minuit fetches your Cloudflare Access team's public signing keys from `https://<team_domain>/cdn-cgi/access/certs`, to check tokens. It fetches them when the first remote request arrives, keeps them for up to an hour, and fetches again when Cloudflare rotates its keys. Nothing about you or your data is sent in that request. |
+| You set up another sign-in service (`provider = "jwt"`) | Minuit fetches the service's public signing keys from the `jwks_url` you give, in the same way: on the first remote request, kept for up to an hour, fetched again for a key it hasn't seen. Nothing about you or your data is sent. |
+| You use remote access | Your pages travel through your Cloudflare Tunnel and Cloudflare's network to your browser. That traffic is between you and Cloudflare; see [Who can reach Minuit](#who-can-reach-minuit). |
+
+Installing or updating Minuit with `uv` downloads packages. That is uv's traffic, not Minuit's.
+
+## Telemetry
+
+- **Minuit** collects no telemetry.
+- **bd** sends usage metrics by default, from a separate `bd send-metrics` process after each command (verified with bd 1.2.2 on 2026-12-11). Minuit's polling is not anyone's real usage, so Minuit sets `BD_DISABLE_METRICS=1` on every bd command it runs. To let those commands send metrics anyway, set `MINUIT_BD_METRICS=1` ([configuration reference](configuration.md#environment-variables)). Your own bd commands are not affected either way.
+- **Dolt.** Minuit never runs `dolt` itself; bd does its own Dolt work. Whether that work sends Dolt usage metrics has not been checked. If it matters to you, see Dolt's documentation on turning its metrics off.
+
+## Who can reach Minuit
+
+### On your computer (the default)
+
+Minuit listens on `127.0.0.1` only. Other machines on your network cannot connect to it, unless you set [`host`](configuration.md#host) to an address they can reach.
+
+Anything running on your computer can open Minuit's pages without signing in, the same as you can. That includes other user accounts on the same computer. If others share your computer, keep that in mind.
+
+### From other devices (optional)
+
+Remote access is optional. Without it, Minuit works only on this computer.
+
+The supported way in from outside is a [Cloudflare Tunnel](remote-access.md) with Cloudflare Access in front of it. Cloudflare Access decides who may sign in, at Cloudflare's edge. Minuit checks again itself, so a mistake in the tunnel or the Access policy does not leave it open. Minuit has no login of its own; the `[auth]` section ([configuration reference](configuration.md#auth-sign-in-optional)) says what it checks:
+
+- Minuit treats a request as **remote** if its `Host` is not `127.0.0.1`, `localhost` or `::1`, or if it carries any header that Cloudflare adds (headers starting with `Cf-`). It cannot rely on the client's address, because the tunnel connects from `127.0.0.1`.
+- **When `host` is an address other computers can reach**, a request also counts as remote unless it comes from this computer's own loopback address, because anyone on your network can send `Host: 127.0.0.1`. With `required = false` as well, Minuit refuses to use the config unless `allow_anonymous_on_network = true` says you mean it; if the config has a problem at startup, it listens on `127.0.0.1` only.
+- **With no `[auth]` or `[access]` section**, every remote request is refused with 403.
+- **With Cloudflare Access set up** (`provider = "cloudflare-access"`), a remote request is let in only if it carries a Cloudflare Access token (`Cf-Access-Jwt-Assertion`) that is signed by your team's keys, issued by your team domain, meant for your Access application's audience tag, and not expired. Anything else gets 403.
+- **With another sign-in service** (`provider = "jwt"`), the same check runs on the token in the header you name, against the public keys at your `jwks_url`, your `issuer` and `audience`, and only the private-key algorithms you allow.
+- **With `required = false`**, a remote request with no sign-in is let in anonymously; a token that is present but invalid is still refused. With `provider = "none"` as well, Minuit is **open**: anyone who can reach it through your tunnel or proxy can read everything in it. You choose this; it is never the default. While it is on, every page shows a red banner saying so, and Minuit's log warns at startup.
+- Requests made on your computer pass without a token.
+- **Per project**, [`readers`](configuration.md#readers) limits who sees it from elsewhere, by sign-in email. A project someone may not see answers as if it did not exist, on every page, in the feed, search, settings, the live updates and the API. Settings still show everyone who gets in the file paths, bd's location and the environment variables Minuit reads, for the projects they may see.
+
+Because a request with a non-local `Host` counts as remote, a web page on another site cannot reach Minuit by pointing its own domain at your computer. Minuit also sends no cross-origin (CORS) headers, so other sites' scripts in your browser cannot read its answers, and it has no routes that change anything.
+
+Setting up the tunnel and Access is covered in [remote access](remote-access.md). The `[auth]` settings are in the [configuration reference](configuration.md#auth-sign-in-optional).
+
+### Data kept on your devices
+
+Only when the installable app is turned on (`pwa = true` under [`[features]`](configuration.md#pwa)): Minuit's service worker keeps a copy of the full pages each browser opened, and Minuit's own scripts and styles, and shows them when your computer cannot be reached. Those pages contain issue titles, notes and other project details. To remove them, set `pwa = false`: each device deletes them the next time it opens Minuit. Or uninstall the app, or clear the site's data in that browser. With `pwa` off (the default), Minuit keeps nothing on your devices beyond the browser's normal cache.
+
+## Text written by agents
+
+Titles, descriptions, notes, comments, close reasons, actor names and heartbeat text are written by agents and people, so Minuit treats them as untrusted:
+
+- Pages are built with Jinja templates with automatic escaping on. Text such as `<script>` is shown as text, never run. Tests check this on the issue page and the feed.
+- Minuit does not render Markdown or any HTML from beads. Text is shown as plain text.
+- The raw `bd show` view on an issue page is inserted as text, not HTML.
+- Heartbeat text is clipped to 300 characters.
+- Only issue ids that bd itself reported are passed back to bd, so nothing typed into a URL can become a bd option.
+
+## The companion mod
+
+The companion mod is optional. Minuit works without it. It runs inside Claude Code, not inside Minuit. Its details are in its [README](../companion/minuit-companion/README.md). What it changes on your computer:
+
+- **Heartbeat files.** It writes one JSON line per heartbeat to `%USERPROFILE%\.minuit\heartbeats\<project id>.jsonl` (or the folder in its `heartbeatDir` option). A line holds the time, the actor name, the issue id, a short step, and the last test summary if known. For a periodic heartbeat it names the last tool, and for file tools only the file name. It never writes commands or full paths, because Minuit can be viewed remotely.
+- **Minuit's `config.toml`.** Only when you run `/minuit register` or `/minuit unregister`. It edits only the `[[project]]` tables and leaves the rest of the file as it was. It then asks Minuit, at `http://127.0.0.1:<port>/healthz`, whether the change was picked up.
+- **Your agents' bd commands, only if you turn it on.** With the `setActor` option (off by default), it adds `--actor <agent type>-<short id>` to bd commands that subagents run. With `orchestratorActor` set (empty by default), it adds that actor to the main conversation's bd commands. beads then records that name as the assignee on a claim, the author of a comment, and the actor in `interactions.jsonl`. With both options off, it leaves your commands alone.
+
+It reads, but doesn't change, one more thing: with the `statusLine` option on (off by default), it asks the local Minuit at `http://127.0.0.1:<port>/api/status` at most every 30 seconds for the numbers it shows. Only the local Minuit is asked; nothing leaves your computer.
+
+The mod never runs bd and never writes into beads.
+
+## Removing Minuit's data
+
+- **History:** stop Minuit, then delete `minuit.db` in Minuit's folder. Minuit starts with an empty history the next time.
+- **A team mirror:** remove the project from `config.toml`, then delete its folder under `mirrors`.
+- **Heartbeats:** delete the files in `heartbeats`.
+- **On a phone or other device:** uninstall the app or clear the site's data.
+
+## Limits and what is untested
+
+- macOS and Linux are untested.
+- Team mirrors whose remote needs credentials are untested.
+- A shared Dolt server on another machine is untested.
+- Whether bd's own Dolt work sends Dolt usage metrics has not been checked.
+- Minuit has had no independent security review.
+
+## Reporting a security problem
+
+Please don't open a public issue for a security problem. Instead, open a private security advisory: on the repository's page, use **Security**, then **Report a vulnerability**. The [security policy](../SECURITY.md) says what to include and what counts as a security problem. Say what you found, how to reproduce it, and which version you used (shown at `/healthz`).

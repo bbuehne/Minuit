@@ -1,0 +1,388 @@
+[
+ {
+  "id": "folio-4x5.6",
+  "title": "Pre-public audit, then make repo public (owner confirms at the time)",
+  "description": "ADR 0033 (owner q3): before M7 packaging, scan full git history for secrets, tokens, private emails and personal paths (e.g. gitleaks or trufflehog run locally, pinned; plus grep for the owner's private email). Fix findings without rewriting published history unless the owner approves. Then ask the owner in chat to confirm, and only then run gh repo edit --visibility public.",
+  "status": "open",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T22:07:46Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T22:07:46Z",
+  "labels": [
+   "layer:repo",
+   "m7",
+   "model:opus"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-4x5"
+  ]
+ },
+ {
+  "id": "folio-8gx.5",
+  "title": "Gate M8 (v1)",
+  "description": "Run every SPEC 8.1 gate: dotnet build -warnaserror zero warnings; xUnit+Vitest+Playwright+FlaUI pass; every feature tested; Folio.Snap light+dark screenshots reviewed by eye and saved to docs/screenshots/MILESTONE/; PROGRESS.md updated; graphify update .; commit, tag, push.",
+  "status": "open",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:17Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:17Z",
+  "labels": [
+   "gate",
+   "m8",
+   "model:opus"
+  ],
+  "blocked_by_count": 4,
+  "blocked_by": [
+   "folio-8gx.2",
+   "folio-8gx.4",
+   "folio-8gx.1",
+   "folio-8gx.3"
+  ]
+ },
+ {
+  "id": "folio-8gx.3",
+  "title": "Crash handler preserving unsaved buffers",
+  "description": "Unhandled exception paths (UI, task, WebView2 process failure) flush hot-exit buffers and log.",
+  "status": "open",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:15Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:15Z",
+  "labels": [
+   "layer:core",
+   "m8",
+   "model:opus"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-8gx"
+  ]
+ },
+ {
+  "id": "folio-8gx.1",
+  "title": "Performance pass and large files",
+  "description": "50 MB file opens without freezing; threshold disables live preview with notice; startup, render, tab switch budgets measured.",
+  "status": "open",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:13Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:13Z",
+  "labels": [
+   "layer:all",
+   "m8",
+   "model:opus"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-8gx"
+  ]
+ },
+ {
+  "id": "folio-4x5.5",
+  "title": "Gate M7",
+  "description": "Run every SPEC 8.1 gate: dotnet build -warnaserror zero warnings; xUnit+Vitest+Playwright+FlaUI pass; every feature tested; Folio.Snap light+dark screenshots reviewed by eye and saved to docs/screenshots/MILESTONE/; PROGRESS.md updated; graphify update .; commit, tag, push.",
+  "status": "open",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:06Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:06Z",
+  "labels": [
+   "gate",
+   "m7",
+   "model:opus"
+  ],
+  "blocked_by_count": 5,
+  "blocked_by": [
+   "folio-8mi",
+   "folio-4x5.2",
+   "folio-4x5.3",
+   "folio-4x5.1",
+   "folio-4x5.4"
+  ]
+ },
+ {
+  "id": "folio-4x5.1",
+  "title": "Velopack packaging and release docs",
+  "description": "Per ADR; signed-or-unsigned release documented; update channel.",
+  "notes": "ADR 0009: updater kills processes from current\\ incl. preview handler - test update-while-previewing. ADR 0002: private repo means the update feed host needs an owner decision (docket question).\nOwner q3: feed is this repo's GitHub Releases once public (ADR 0033); depends on folio-4x5.6.",
+  "status": "open",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:02Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T22:07:48Z",
+  "labels": [
+   "layer:installer",
+   "m7",
+   "model:opus"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-4x5.6"
+  ]
+ },
+ {
+  "id": "folio-7kw.4",
+  "title": "PDF rendered view and error panel",
+  "description": "WebView2 PDF viewer (or pdf.js per ADR), clickable errors jump to raw view line.",
+  "notes": "Moved out of 1.0 (owner decision 2026-12-10, ADR 0200).",
+  "status": "deferred",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:21:30Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T01:08:39Z",
+  "labels": [
+   "layer:wpf",
+   "model:sonnet",
+   "post-v1"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-7kw.3"
+  ]
+ },
+ {
+  "id": "folio-7kw.2",
+  "title": "Core: LaTeX compile service",
+  "description": "Compile on save + manual Build, debounce, cancel stale, root detection (magic comment, else documentclass), watch includes and .bib, background package download progress, clear failure messages.",
+  "notes": "Moved out of 1.0 (owner decision 2026-12-10, ADR 0200).",
+  "status": "deferred",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:21:28Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T01:08:29Z",
+  "labels": [
+   "layer:core",
+   "model:opus",
+   "post-v1"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-7kw.1"
+  ]
+ },
+ {
+  "id": "folio-8mi",
+  "title": "Built-in MCP server (folio mcp): open, display and report on documents for Claude",
+  "description": "Owner idea 2026-12-10. A stdio MCP server started as 'folio mcp' (claude mcp add folio -- folio mcp) that forwards to the running Folio over the existing current-user named pipe (starting a background primary if needed, as --wait does, ADR 0150). Candidate tools: open(path, line?, view raw|rendered|split) returning after render complete; render_report(path) with render errors and source lines (Mermaid/KaTeX/Vega/blocked remote content); list_tabs; close; reveal(path, line); maybe screenshot (Folio.Snap capture) and wait_for_close. Display only: never edits or saves files (SPEC 5.3); user HTML isolation unchanged; no network listener. Needs M2 renderers for render_report/screenshot. Check MCP C# SDK license/version via Context7 first. Scheduling pending owner (CC-Docket q8); write an ADR when scheduled.",
+  "notes": "Scheduled for 1.0 in M7 Windows integration (owner, q8, 2026-12-10). Write an ADR when the work starts (MCP SDK choice/license via Context7, tool set, security).",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "feature",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T01:23:00Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T01:24:09Z",
+  "labels": [
+   "layer:core",
+   "m7",
+   "model:opus"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-4x5"
+  ]
+ },
+ {
+  "id": "folio-8gx.4",
+  "title": "Final docs and README with screenshots",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:16Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:16Z",
+  "labels": [
+   "layer:docs",
+   "m8",
+   "model:sonnet"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-8gx"
+  ]
+ },
+ {
+  "id": "folio-8gx.2",
+  "title": "Accessibility pass",
+  "description": "Keyboard navigation everywhere, UIA names, screen-reader-friendly rendered HTML, command palette completeness.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:14Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:14Z",
+  "labels": [
+   "layer:all",
+   "m8",
+   "model:sonnet"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-8gx"
+  ]
+ },
+ {
+  "id": "folio-4x5.4",
+  "title": "Explorer preview handler for .md",
+  "description": "Separate project, out-of-process, must never crash Explorer. If unstable, ship without and record why.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:05Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:05Z",
+  "labels": [
+   "layer:shellext",
+   "m7",
+   "model:opus"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-4x5.2"
+  ]
+ },
+ {
+  "id": "folio-4x5.3",
+  "title": "folio CLI on PATH (per user)",
+  "description": "Installer adds per-user shim; --wait works as git editor (test).",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:04Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:04Z",
+  "labels": [
+   "layer:installer",
+   "m7",
+   "model:sonnet"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-4x5.1"
+  ]
+ },
+ {
+  "id": "folio-4x5.2",
+  "title": "Per-user file associations and Open with Folio",
+  "description": "HKCU only, registered by installer, toggles in settings, never automatic. Tests use isolated test keys only; do not alter owner's real associations.",
+  "status": "open",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:22:03Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:22:03Z",
+  "labels": [
+   "layer:installer",
+   "m7",
+   "model:sonnet"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-4x5.1"
+  ]
+ },
+ {
+  "id": "folio-7kw.3",
+  "title": "Tectonic log parser",
+  "description": "Parse errors/warnings to file:line list; tests over captured logs incl. deliberate-error fixture.",
+  "notes": "Confirm fixtures/latex/error.tex error at line 10 (Undefined control sequence) against a real Tectonic log; fixture author could not compile it.\nMoved out of 1.0 (owner decision 2026-12-10, ADR 0200).",
+  "status": "deferred",
+  "priority": 1,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:21:29Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T01:08:34Z",
+  "labels": [
+   "layer:core",
+   "model:sonnet",
+   "post-v1"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-7kw.2"
+  ]
+ },
+ {
+  "id": "folio-7kw.5",
+  "title": "SyncTeX forward/inverse search (stretch)",
+  "description": "Stretch item per SPEC 5.5; if not completed, record as deferred with reason.",
+  "notes": "Moved out of 1.0 (owner decision 2026-12-10, ADR 0200).",
+  "status": "deferred",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:21:31Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T01:08:45Z",
+  "labels": [
+   "layer:web",
+   "model:opus",
+   "post-v1"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-7kw.4"
+  ]
+ },
+ {
+  "id": "folio-4x5",
+  "title": "M7 Windows integration and installer",
+  "description": "SPEC 5.9 (preview handler last), Velopack, release build docs.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:18:40Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:18:40Z",
+  "labels": [
+   "m7"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-u6y"
+  ]
+ },
+ {
+  "id": "folio-8gx",
+  "title": "M8 Hardening",
+  "description": "Perf, large files, a11y, crash handling, final docs, README with screenshots.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "epic",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:18:41Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:18:41Z",
+  "labels": [
+   "m8"
+  ],
+  "blocked_by_count": 1,
+  "blocked_by": [
+   "folio-4x5"
+  ]
+ }
+]

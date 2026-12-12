@@ -1,0 +1,68 @@
+{# Shared pieces. Everything agent-written is autoescaped by Jinja. #}
+
+{% macro pills(c) -%}
+{%- if c.issue_type == "epic" %}<span class="pill st-epic">epic</span>{% endif %}
+{%- if c.status and c.status != "open" %}<span class="pill {{ 'st-' ~ c.status if c.status in ('in_progress', 'deferred', 'closed') else 'st-other' }}">{{ c.status | replace("_", " ") }}</span>{% endif %}
+{%- if c.ready %}<span class="pill st-ready">ready</span>{% endif %}
+{%- if c.blocked %}<span class="pill st-blocked">blocked</span>{% endif %}
+{%- endmacro %}
+
+{% macro issue_link(slug, c) -%}
+<a class="issue-id" href="{{ url_for('issue_page', slug=slug, issue_id=c.id) }}">{{ c.id }}</a>
+{%- if c.title %} {{ c.title }}{% endif %}
+{%- if c.missing %} <span class="muted">(not in the data)</span>{% endif %}
+{{- pills(c) }}
+{%- endmacro %}
+
+{# Clamped to 2 lines by CSS; the block expands on hover or when locked (live.js). #}
+{% macro event_detail(a) -%}
+{%- if a.detail %}<div class="ev-detail">{{ a.detail }}</div>{% endif %}
+{%- endmacro %}
+
+{% macro event_action(g, a) -%}
+<li class="ev-action"><span class="ev-dot tone-{{ a.tone }}" aria-hidden="true"></span><div class="min-w-0">
+  <span class="ev-text">{{ a.text }}{% if a.ref %} <a class="issue-id" href="{{ url_for('issue_page', slug=g.project, issue_id=a.ref) }}">{{ a.ref }}</a>{% endif %}</span>
+  {{- event_detail(a) }}</div></li>
+{%- endmacro %}
+
+{# Changes as sentences, grouped by day and issue (feedview.feed_days).
+   show_project: name the project on each block (lists that mix projects).
+   show_issue: a heading per block with the issue id and title (off on an issue's own history). #}
+{% macro event_feed(days, show_project=True, show_issue=True, headings=True) -%}
+<div class="ev-feed">
+{%- for day in days %}
+{%- if headings %}<h4 class="ev-day">{{ day.label }}</h4>{% endif %}
+<ul class="ev-list">
+{%- for g in day.groups %}
+<li class="ev-group" data-event-id="{{ g.event_id }}" data-key="{{ g.key }}" data-issue="{{ g.project }}:{{ g.issue_id }}">
+<div class="ev-body">
+  {%- if show_issue %}
+  <div class="ev-head">
+    <a class="ev-title" title="{{ g.title or g.issue_id }}" href="{{ url_for('issue_page', slug=g.project, issue_id=g.issue_id) }}">{{ g.title or g.issue_id }}</a>
+    <span class="ev-meta">
+      {%- if g.title %}<span class="issue-id">{{ g.issue_id }}</span>{% endif %}
+      {%- if show_project and g.project %}<span class="ev-project">{{ g.project_name }}</span>{% endif %}
+    </span>
+  </div>
+  {%- endif %}
+  {%- if g.earlier %}
+  <p class="ev-earlier-note">{{ g.earlier | length }} earlier change{{ "s" if g.earlier | length > 1 }}</p>
+  <ul class="ev-actions ev-earlier">{% for a in g.earlier %}{{ event_action(g, a) }}{% endfor %}</ul>
+  {%- endif %}
+  <ul class="ev-actions">{% for a in g.shown %}{{ event_action(g, a) }}{% endfor %}</ul>
+  <p class="ev-foot"><time datetime="{{ g.at.isoformat() if g.at else g.at_raw }}" title="{{ g.time_full }}"{% if g.at and day.label == "Today" %} data-rel{% endif %}>{{ g.time_label }}</time>
+    {%- for actor in g.actors %} · <span class="ev-actor">{{ actor }}</span>{% endfor %}</p>
+</div>
+</li>
+{%- endfor %}
+</ul>
+{%- endfor %}
+</div>
+{%- endmacro %}
+
+{% macro stale_banner(p) -%}
+{% if p.stale %}
+<p class="alert alert-bad" role="alert"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.
+Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}. Retrying automatically.</p>
+{% endif %}
+{%- endmacro %}

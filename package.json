@@ -1,0 +1,15 @@
+{
+  "name": "minuit-frontend",
+  "private": true,
+  "description": "Front-end assets for Minuit. Built outputs are committed under src/minuit/static, so running Minuit never needs Node.",
+  "scripts": {
+    "build": "node scripts/build-frontend.mjs",
+    "watch": "node scripts/build-frontend.mjs --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "cytoscape": "3.35.1",
+    "htmx.org": "2.0.11",
+    "tailwindcss": "4.3.5"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "minuit",
+  "description": "Minuit's companion mod for Claude Code.",
+  "owner": {
+    "name": "bbuehne"
+  },
+  "plugins": [
+    {
+      "name": "minuit-companion",
+      "source": "./companion/minuit-companion",
+      "description": "Heartbeats for Minuit and a bd actor name per subagent."
+    }
+  ]
+}

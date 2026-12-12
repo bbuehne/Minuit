@@ -1,0 +1,1099 @@
+[
+ {
+  "id": "folio-u6y.4",
+  "title": "Gate M6",
+  "description": "Run every SPEC 8.1 gate: dotnet build -warnaserror zero warnings; xUnit+Vitest+Playwright+FlaUI pass; every feature tested; Folio.Snap light+dark screenshots reviewed by eye and saved to docs/screenshots/MILESTONE/; PROGRESS.md updated; graphify update .; commit, tag, push.",
+  "status": "open",
+  "priority": 0,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:21:58Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:21:58Z",
+  "labels": [
+   "gate",
+   "m6",
+   "model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-u6y.4",
+    "depends_on_id": "folio-u6y.1",
+    "type": "blocks",
+    "created_at": "2026-12-09T15:21:58Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   },
+   {
+    "issue_id": "folio-u6y.4",
+    "depends_on_id": "folio-u6y",
+    "type": "parent-child",
+    "created_at": "2026-12-09T15:21:57Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   },
+   {
+    "issue_id": "folio-u6y.4",
+    "depends_on_id": "folio-u6y.2",
+    "type": "blocks",
+    "created_at": "2026-12-09T15:21:59Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   },
+   {
+    "issue_id": "folio-u6y.4",
+    "depends_on_id": "folio-u6y.3",
+    "type": "blocks",
+    "created_at": "2026-12-09T15:22:00Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 3,
+  "dependent_count": 0,
+  "comment_count": 0,
+  "parent": "folio-u6y"
+ },
+ {
+  "id": "folio-u6y.8",
+  "title": "Copy as Rich Text for HTML documents",
+  "description": "folio-u6y.3 covers the rendered Markdown preview only (the command is enabled for Markdown tabs). An HTML document is shown in the isolated user-content WebView2 with no bridge (ADR 0400s), so its selection cannot be requested the same way. Decide whether the browser's native copy there is enough (it already writes HTML Format, but unsanitized), or add a sanitized path. Write an ADR.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-11T01:46:55Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-11T01:46:55Z",
+  "labels": [
+   "layer:wpf",
+   "m6",
+   "model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-u6y.8",
+    "depends_on_id": "folio-u6y.3",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T19:46:55Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   },
+   {
+    "issue_id": "folio-u6y.8",
+    "depends_on_id": "folio-u6y",
+    "type": "parent-child",
+    "created_at": "2026-12-10T19:46:55Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0,
+  "parent": "folio-u6y"
+ },
+ {
+  "id": "folio-u6y.7",
+  "title": "Copy as Rich Text: verify paste into Word and Outlook, and a FlaUI copy of a real selection",
+  "description": "folio-u6y.3 verified the clipboard payload in code (Core CF_HTML offsets, a WPF RichTextBox paste of the RTF in Folio.App.Wpf.Tests.RichClipboardPasteTests, Playwright selection) but nobody pasted into Word or Outlook, which read the HTML Format (file: image URLs, inline styles). Do: (1) by hand or with a Word automation script on a machine with Office, copy the fixture sample (headings, nested lists, table, link, code, local image) and record what survives, with screenshots in docs/screenshots/m6/; (2) a FlaUI test that selects rendered text without keyboard/mouse input (UIA TextPattern range Select on the WebView2 document, if Chromium exposes it) and checks the clipboard's HTML Format. Fix what breaks; write the results in PROGRESS.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-11T01:46:54Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-11T01:46:54Z",
+  "labels": [
+   "layer:uitests",
+   "m6",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-u6y.7",
+    "depends_on_id": "folio-u6y.3",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T19:46:54Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   },
+   {
+    "issue_id": "folio-u6y.7",
+    "depends_on_id": "folio-u6y",
+    "type": "parent-child",
+    "created_at": "2026-12-10T19:46:54Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0,
+  "parent": "folio-u6y"
+ },
+ {
+  "id": "folio-u6y.6",
+  "title": "Copy as Rich Text: formulas, diagrams, charts and maps as pictures",
+  "description": "Copy as Rich Text (folio-u6y.3, ADR 0621) puts math as TeX and Mermaid/Vega/map blocks as their source, because KaTeX HTML and inline SVG do not paste reliably into Word/Outlook and rasterizing in the page fails (foreignObject taints the canvas, KaTeX fonts). Real fix: render each block to PNG on the host (e.g. WebView2 CapturePreview of the block's bounds, or a headless render) and put it in both HTML (file: or data: URL) and RTF (pngblip), keeping the source as alt text. Done when a copied formula and a diagram paste as pictures in WordPad/RichTextBox and the source remains in the plain text.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-11T01:46:43Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-11T01:46:43Z",
+  "labels": [
+   "layer:wpf",
+   "m6",
+   "model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-u6y.6",
+    "depends_on_id": "folio-u6y.3",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T19:46:43Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   },
+   {
+    "issue_id": "folio-u6y.6",
+    "depends_on_id": "folio-u6y",
+    "type": "parent-child",
+    "created_at": "2026-12-10T19:46:43Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0,
+  "parent": "folio-u6y"
+ },
+ {
+  "id": "folio-00c",
+  "title": "Flaky: FindInFilesPanelTests 10k-match stream saw a 1.2 s UI stall in a full App.Wpf run",
+  "description": "Full App.Wpf run on merged main (86b2790, 2026-12-10 18:4x) failed Ten_thousand_matches_stream_into_the_shown_panel_without_blocking_the_UI_thread: Foreground UI delay max 1175 ms (limit 250), UI thread Running ~1 s inside Render MediaContext.RenderMessageHandler (68 of 69 snapshots), UIAutomationCore frames in the sampled stacks, 334 files. Passed alone (3 classes) and in the next full run (313/313). Possibly layout/render of the virtualized tree under load or UIA client work from an earlier test. Investigate (measure render cost per delivery, check UIA peers on the TreeView, check order dependence); do not raise the limit without a cause.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-11T00:54:18Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-11T00:54:18Z",
+  "labels": [
+   "layer:wpf",
+   "m5",
+   "model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-00c",
+    "depends_on_id": "folio-y2u.6",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T18:54:18Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-y2u.10",
+  "title": "Live tree updates inside always-skipped folders",
+  "description": "The workspace folder watch excludes node_modules, .git, bin and obj (ADR 0523), so an expanded skipped folder in the tree does not update until Refresh. Option: add a per-folder watch while such a folder is expanded, or stop excluding events for loaded folders.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T22:36:52Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T22:36:52Z",
+  "labels": [
+   "layer:core",
+   "m5",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-y2u.10",
+    "depends_on_id": "folio-y2u.1",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T16:36:51Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-y2u.9",
+  "title": "Open Recent Folders menu and jump list folders",
+  "description": "Opening a folder records it with RecentStore.AddFolder (folio-y2u.1) but there is no File > Open Recent Folders menu, and the jump list does not list recent folders. Add both, opening through WindowViewModel.OpenDocumentAsync so ADR 0525 (new window when the window already has a folder) applies.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T22:36:50Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T22:36:50Z",
+  "labels": [
+   "layer:wpf",
+   "m5",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-y2u.9",
+    "depends_on_id": "folio-y2u.1",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T16:36:50Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-y2u.8",
+  "title": "Restore each window's workspace folder with the session",
+  "description": "folio-y2u.1 opens a folder as a window's workspace (WindowViewModel.WorkspaceRoot) but the session does not save it, so a restart or hot exit drops the sidebar. Needs a session schema field (shared contract: graphify affected first) and restore in SessionCoordinator; a missing folder on restore should be reported like a missing file. ADR 0525.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T22:36:49Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T22:36:49Z",
+  "labels": [
+   "layer:core",
+   "m5",
+   "model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-y2u.8",
+    "depends_on_id": "folio-y2u.1",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T16:36:49Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-qs3",
+  "title": "Remote preview content: stream large remote media and honor a system proxy",
+  "description": "ADR 0407 buffers each proxied answer whole (WebView2 needs the content complete when the deferral completes): 20 MiB for Markdown images, 64 MiB for HTML view requests, 6 at a time. Range requests are forwarded, so video still works in parts, but a single answer above the cap fails. The proxy uses no proxy server (UseProxy=false, as chart data did), so networks that require an HTTP proxy cannot load remote content in Folio. Revisit: a capped streaming response, and a proxy mode that still pins the checked address (CONNECT to an IP literal with SNI kept).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T22:21:37Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T22:21:37Z",
+  "labels": [
+   "m5 layer:core model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-qs3",
+    "depends_on_id": "folio-nbp",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T16:21:36Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-qd3",
+  "title": "HTML view: close the network paths that bypass the request filter (WebTransport, WebRTC, preconnect)",
+  "description": "ADR 0407 proxies every request WebResourceRequested sees through the host's address check. Chromium paths that never raise WebResourceRequested are not covered: WebTransport (QUIC, allowed by connect-src https:), WebRTC ICE/STUN to arbitrary host:port, and <link rel=preconnect> (TCP/TLS connect without a request). WebSockets are covered by CSP (connect-src has no ws:/wss:/'self'; proxied remote documents get an extra connect-src CSP). Options: browser arguments on the user-content environment (disable QUIC/WebTransport, force WebRTC to disable_non_proxied_udp), Permissions/CSP tightening. Needs a real-WebView2 test per path.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T22:21:36Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T22:21:36Z",
+  "labels": [
+   "m5 layer:wpf model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-qd3",
+    "depends_on_id": "folio-nbp",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T16:21:35Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-64r",
+  "title": "WPF image request filter holds the image open until WebView2 disposes the response stream",
+  "description": "AppPageLockdown.ServeDocumentFile (src/Folio.App.Wpf/WebHost/AppPageLockdown.cs) passes an open FileStream (ReadWrite|Delete sharing) to CreateWebResourceResponse, so the image file stays open until WebView2 has read and disposed the stream (unknown duration). On Windows any open handle makes another program's rename over that file (the usual atomic save: File.Move overwrite, fs.rename, os.replace) fail with access denied (folio-53e, ADR 0375). Fix: read the bytes with Folio.Core.IO.SharedFile.ReadUpTo(path, DocumentFolderFiles.MaxFileBytes + 1) (internal: expose a public Core helper or InternalsVisibleTo as the layering allows), refuse when longer than MaxFileBytes, close, and serve a MemoryStream. Update the code comment ('an agent rewriting the image must never be blocked' is false) and ADR 0233. Test: a FlaUI/WPF-level or WebHost unit test that the file can be renamed over right after the response is created.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T17:50:08Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T17:50:08Z",
+  "labels": [
+   "layer:wpf",
+   "m3",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-64r",
+    "depends_on_id": "folio-53e",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T11:50:07Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-63y",
+  "title": "LargeDocumentTests UI-wait (250 ms) failed once after the KaTeX/Shiki merge",
+  "description": "Full App.Wpf run on the merge of folio-7aq.6/.10 (2026-12-10): New_tab_creation_and_first_doc_open(large: False) and (large: True) failed (13 s / 16 s); the class alone and a second full run passed. A parallel agent was running full test suites on the same machine at the time (likely CPU contention). The failure message was not captured. Watch CI and later local runs; if it recurs without load, attribute the UI wait with the test's own logged probe (it logs waits over 40 ms with stack) and check whether the larger web bundle or worker start adds UI-thread work. Do not raise the 250 ms limit to make it pass.",
+  "notes": "2026-12-10 M3: WebViewThreadTests.A_frozen_browser_process_does_not_block_the_UI_thread_during_a_new_tabs_lifetime failed once at 253 ms (limit 250) during first window Loaded/FireContentRendered, while another agent ran Playwright/dotnet in parallel; merge touched Core only (monitor not wired). Rerun alone passed. Same load-sensitive 250 ms class; limit not changed.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "bug",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T10:40:51Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T15:43:50Z",
+  "labels": [
+   "layer:wpf",
+   "m2"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-63y",
+    "depends_on_id": "folio-7aq.6",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T04:40:51Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-sp0",
+  "title": "Elevated instance pipe carries a High integrity label the client requires",
+  "description": "From folio-6rf (ADR 0041 amendment): the client's server-process check ties a PID to the pipe, leaving a small TOCTOU window (PID read -> OpenProcess) exploitable only with a handle-duplicating squatter plus PID reuse by an elevated process. Closing it at the object level: give the elevated identity's pipe a High mandatory label (SetSecurityInfo with LABEL_SECURITY_INFORMATION; PipeSecurity drops label ACEs, see folio-72m.33 notes) and have elevated clients require it; a non-elevated squatter cannot set High. Needs an elevated test run (CI runner is elevated).",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T02:01:21Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T02:01:21Z",
+  "labels": [
+   "layer:core",
+   "m8",
+   "model:opus",
+   "security"
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-lt8",
+  "title": "Interactive launch that exits 3 shows a message instead of nothing",
+  "description": "From folio-72m.34 (ADR 0041 amendment): a non-console launch that cannot reach or become the primary (foreign pipe/mutex, election deadline) logs and exits 3 with nothing visible. Show a message box (suppressed in automation/no-activate mode, where stderr/log suffice), with a FlaUI test. Also make AutomationClient.ConnectAsync map UnauthorizedAccessException to a defined error instead of a raw exception.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T01:53:22Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T01:53:22Z",
+  "labels": [
+   "layer:wpf",
+   "m8",
+   "model:sonnet"
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-u6y",
+  "title": "M6 Export and print",
+  "description": "SPEC 5.8.",
+  "status": "open",
+  "priority": 2,
+  "issue_type": "epic",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-09T21:18:40Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-09T21:18:40Z",
+  "labels": [
+   "m6"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-u6y",
+    "depends_on_id": "folio-y2u",
+    "type": "blocks",
+    "created_at": "2026-12-09T15:18:45Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 1,
+  "dependent_count": 1,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-0rg",
+  "title": "Vitest: 3 tests in 3 files failed once under load while window suites ran",
+  "description": "Reported by two agents on 2026-12-10 (Snap work and rich-text copy): a first 'pnpm run ci' during heavy .NET window test runs had 3 Vitest failures in 3 files (one a 5 s pageHost test); unchanged reruns passed 1691/1719. Names were not captured. Reproduce under CPU load (e.g. run ci with the App.Wpf suite in parallel), capture the names, and fix the timing assumptions; do not raise timeouts without a cause.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-11T02:05:49Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-11T02:05:49Z",
+  "labels": [
+   "layer:web",
+   "m6",
+   "model:sonnet"
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-9om",
+  "title": "Clipboard reads can silently return nothing while Windows clipboard history holds the clipboard",
+  "description": "Seen in RichClipboardPasteTests (2026-12-10): with clipboard history on (cbdhsvc), WPF Clipboard.GetText returned \"\" right after a write instead of throwing. WpfClipboard.GetTextAsync/GetImageAsync use the same WPF calls and catch only COMException, so a paste or 'paste image' right after a copy could see nothing. Check whether real users hit it (paste into the editor goes through WebView2, not this seam) and, if so, read through Win32 with retries like the test's NativeClipboard.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-11T02:05:48Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-11T02:05:48Z",
+  "labels": [
+   "layer:wpf",
+   "m8",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-9om",
+    "depends_on_id": "folio-u6y.3",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T20:05:47Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-y2u.12",
+  "title": "Settings key for the folders Find in Files and Quick Open skip (node_modules, .git, bin, obj)",
+  "description": "ADR 0508 (folio-y2u.6) keeps WorkspaceDefaults.ExcludedDirectoryNames a constant: SettingsSchema has no list type yet (ADR 0501) and FindInFilesQuery.ExcludedDirectoryNames already accepts a list, so making it a setting is additive. Work: a string-list setting type in SettingsSchema with validation, a key such as search.excludedFolders defaulting to the four names, the Settings UI row, FindInFilesViewModel passing it in the query (and Quick Open / the tree if they share it), tests in Core and ViewModels.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T23:11:57Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T23:11:57Z",
+  "labels": [
+   "m5",
+   "m5 model:sonnet layer:core"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-y2u.12",
+    "depends_on_id": "folio-y2u.6",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T17:11:57Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-7kw.9",
+  "title": "HTML view: reload when a file the page loads (CSS, script, image) changes on disk",
+  "description": "The HTML view reloads on document edits and document changes from disk (ADR 0402) but not when a sibling file it served changes. Track the files served by the request filter and reload (debounced) when one changes. Respect SPEC 5.4 watcher rules.",
+  "notes": "Detached from the M4 epic at the M4 gate (2026-12-10): deferred follow-up, not milestone scope; keeps label m4 and discovered-from folio-7kw.6.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T21:14:05Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T21:46:34Z",
+  "labels": [
+   "layer:viewmodels",
+   "m4",
+   "model:opus"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-7kw.9",
+    "depends_on_id": "folio-7kw.6",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T15:14:05Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-7kw.8",
+  "title": "HTML view: save the per-document Disable scripts choice with the session",
+  "description": "HtmlPreviewSession keeps DocumentTabViewModel.HtmlScriptsOverride for the session only (ADR 0405). Hot exit / session restore loses it. Add it to the session model and restore it; tests in Core session tests and HtmlPreviewSessionTests.",
+  "notes": "Detached from the M4 epic at the M4 gate (2026-12-10): deferred follow-up, not milestone scope; keeps label m4 and discovered-from folio-7kw.6.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T21:14:04Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T21:46:33Z",
+  "labels": [
+   "layer:core",
+   "m4",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-7kw.8",
+    "depends_on_id": "folio-7kw.6",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T15:14:03Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-0tv",
+  "title": "Check that a screen reader's default action reliably toggles a task checkbox right after the preview renders",
+  "description": "folio-6e8: Chromium's UIA Toggle (kDoDefault, simulated click via accessibility) was sometimes dropped when aimed at a task checkbox just inserted by the preview; no click event reached the page. Real mouse and Space do not use that path, but screen readers do. Verify with Narrator/NVDA on a freshly rendered task list; if the action is lost, find a page-side mitigation (e.g. stable checkbox nodes across patches) and an ADR.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T19:16:51Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T19:16:51Z",
+  "labels": [
+   "layer:web",
+   "m4",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-0tv",
+    "depends_on_id": "folio-6e8",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T13:16:50Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-b7t",
+  "title": "UI test harness leaves apps with a second window open; FlaUI Close times out and kills them",
+  "description": "Found 2026-12-10 (folio-6e8 investigation): the 4 'Application failed to exit' lines in full UiTests runs come from tests that end with a second top-level window open (SettingsWindowTests leave Settings open; two tests open a second main window with newWindow). FlaUI Application.Close only calls CloseMainWindow, waits CloseTimeout (5 s), then kills the process; none of those apps logged 'Shutting down'. Not a Folio hang. Fix in the harness: close secondary windows (or invoke the app's Exit command) before Close, and assert a clean exit so a real shutdown hang would be caught.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "bug",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T19:16:49Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T19:16:49Z",
+  "labels": [
+   "layer:uitests",
+   "m3",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-b7t",
+    "depends_on_id": "folio-6e8",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T13:16:49Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-4y5",
+  "title": "Measure map parse/draw cost at the 200k-position limit",
+  "description": "parseMap/drawMap run on the main thread; move to a worker if large maps stall the page.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T14:17:22Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T14:17:22Z",
+  "labels": [
+   "layer:web",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-4y5",
+    "depends_on_id": "folio-7aq.9",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T08:17:21Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-56l",
+  "title": "Map shapes crossing the antimeridian are not split",
+  "description": "ADR 0331: shapes crossing 180 degrees draw across the whole frame. Split them.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T14:17:21Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T14:17:21Z",
+  "labels": [
+   "layer:web",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-56l",
+    "depends_on_id": "folio-7aq.9",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T08:17:20Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-fms",
+  "title": "Offline world outline basemap for maps",
+  "description": "Maps draw on a graticule only (ADR 0330). Consider a bundled low-resolution world outline (Natural Earth, public domain) as the simple basemap.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T14:17:20Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T14:17:20Z",
+  "labels": [
+   "layer:web",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-fms",
+    "depends_on_id": "folio-7aq.9",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T08:17:19Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-xqi",
+  "title": "Decide proxy support for host-fetched remote chart data",
+  "description": "RemoteDataFetcher uses UseProxy=false so ConnectCallback can enforce public-only addresses (ADR 0310). Corporate proxy users cannot load remote chart data. Decide whether to support proxies and how to keep the public-address rule.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T13:20:14Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T13:20:14Z",
+  "labels": [
+   "layer:web",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-xqi",
+    "depends_on_id": "folio-7aq.20",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T07:20:14Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-azv",
+  "title": "Redraw data charts when the content policy changes",
+  "description": "After Save As or Load remote, a chart that is already an error box is not redrawn (ADR 0310). Redraw data-reading blocks on setContentPolicy.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T13:20:13Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T13:20:13Z",
+  "labels": [
+   "layer:web",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-azv",
+    "depends_on_id": "folio-7aq.20",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T07:20:13Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-dw5",
+  "title": "Redraw data charts when a data file next to the document changes",
+  "description": "Data files read by charts are not watched (ADR 0310). An edit to data.csv shows only after the chart redraws (spec change, reopen, theme). Watch the files a preview read and redraw the charts that used them.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T13:20:12Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T13:20:12Z",
+  "labels": [
+   "layer:web",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-dw5",
+    "depends_on_id": "folio-7aq.20",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T07:20:12Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-7aq.21",
+  "title": "Ship full license texts for Mermaid's inlined parser deps",
+  "description": "Mermaid's bundled parser inlines langium, chevrotain-allstar, vscode-languageserver*, path-browserify. Their licenses were identified from package metadata only; full texts are not shipped in licenses/. Add the texts and extend the build check. Also documented limits: journey icons dropped, layout: elk shows an error box, no HTML labels (ADR 0294/0295).",
+  "notes": "Carried over from M2 at the gate (still open, listed under Deferred in PROGRESS M2); must be done before the first public release.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T12:25:40Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T15:16:26Z",
+  "labels": [
+   "layer:web",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-7aq.21",
+    "depends_on_id": "folio-7aq.7",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T06:25:40Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-fh3",
+  "title": "Measure the spare editor in Release and on slower hardware",
+  "description": "folio-72m.27 measured the pre-warmed spare in Debug on a 24-core machine only; measure Release and a slow/2-core machine, and revisit memory thresholds.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T02:07:54Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T02:07:54Z",
+  "labels": [
+   "m8",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-fh3",
+    "depends_on_id": "folio-72m.16",
+    "type": "discovered-from",
+    "created_at": "2026-12-09T20:07:54Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-3ep",
+  "title": "Measure Monaco large-file mode with a 50 MB document",
+  "description": "ARCHITECTURE keeps Monaco large-file mode as intent; measure editing/scroll responsiveness at 50 MB and tune.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T02:07:53Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T02:07:53Z",
+  "labels": [
+   "m8",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-3ep",
+    "depends_on_id": "folio-72m.16",
+    "type": "discovered-from",
+    "created_at": "2026-12-09T20:07:53Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-chl",
+  "title": "Page-side error view for an incompatible bridge version",
+  "description": "When the page and host bridge versions are incompatible, the page should show a clear error view instead of a blank or half-working editor.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T02:07:51Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T02:07:51Z",
+  "labels": [
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-chl",
+    "depends_on_id": "folio-72m.16",
+    "type": "discovered-from",
+    "created_at": "2026-12-09T20:07:50Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-1zp",
+  "title": "hc-light theme and high-contrast/accent rendering check",
+  "description": "Add the hc-light theme and verify high-contrast and accent-colour rendering of the shell and editor (SPEC 5.9 follows Windows theme/accent).",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T02:07:50Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T02:07:50Z",
+  "labels": [
+   "m8",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-1zp",
+    "depends_on_id": "folio-72m.16",
+    "type": "discovered-from",
+    "created_at": "2026-12-09T20:07:49Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-lxc",
+  "title": "Keybinding overrides (ADR 0064, 0165)",
+  "description": "User-editable keybinding overrides promised by ADR 0064; the command palette (ADR 0165) shows registry defaults only.",
+  "status": "open",
+  "priority": 3,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T02:07:48Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T02:07:48Z",
+  "labels": [
+   "m5",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-lxc",
+    "depends_on_id": "folio-72m.16",
+    "type": "discovered-from",
+    "created_at": "2026-12-09T20:07:48Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-7kw.10",
+  "title": "HTML view: draggable splitter between editor and view in Split mode",
+  "description": "EditorHostPanel shows the HTML tab's editor and view in two fixed equal columns in Split (ADR 0406). Add a GridSplitter, keep the ratio per tab, FlaUI smoke test.",
+  "notes": "Detached from the M4 epic at the M4 gate (2026-12-10): deferred follow-up, not milestone scope; keeps label m4 and discovered-from folio-7kw.6.",
+  "status": "open",
+  "priority": 4,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T21:14:06Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T21:46:35Z",
+  "labels": [
+   "layer:wpf",
+   "m4",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-7kw.10",
+    "depends_on_id": "folio-7kw.6",
+    "type": "discovered-from",
+    "created_at": "2026-12-10T15:14:06Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ },
+ {
+  "id": "folio-a3w",
+  "title": "Folio.Snap restore-notice shots show the local user name in temp paths",
+  "description": "The restore-notice screenshots in docs/screenshots/m1 print the Snap inputs folder under %TEMP%, which includes the Windows user name and a random GUID. The repo goes public before M7 (owner q3). Have Folio.Snap seed restore-notice inputs under a neutral, stable folder (e.g. a fixed short path inside the data dir) so shots are reproducible byte-for-byte and carry no personal path; regenerate m1 shots.",
+  "notes": "Looked 2026-12-10: every user-name-free location is outside repo/temp/app data (C:\\Users\\Public, a drive root, a per-session subst drive) or needs a product change (dialog showing shortened paths). Needs an owner pick; until then a stable folder name (no GUID) would at least make the shots byte-reproducible.",
+  "status": "open",
+  "priority": 4,
+  "issue_type": "task",
+  "owner": "owner@example.invalid",
+  "created_at": "2026-12-10T05:45:43Z",
+  "created_by": "Owner",
+  "updated_at": "2026-12-10T05:56:59Z",
+  "started_at": "2026-12-10T05:56:37Z",
+  "labels": [
+   "layer:tools",
+   "m2",
+   "model:sonnet"
+  ],
+  "dependencies": [
+   {
+    "issue_id": "folio-a3w",
+    "depends_on_id": "folio-72m.16",
+    "type": "discovered-from",
+    "created_at": "2026-12-09T23:45:42Z",
+    "created_by": "Owner",
+    "metadata": "{}"
+   }
+  ],
+  "dependency_count": 0,
+  "dependent_count": 0,
+  "comment_count": 0
+ }
+]

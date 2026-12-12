@@ -1,0 +1,54 @@
+{# Read-only: settings change only in config.toml (docs/design.md, Settings page). #}
+{% macro rows(items) %}
+<dl class="settings">
+{% for s in items %}
+  <div class="settings-row">
+    <dt><code>{{ s.name }}</code></dt>
+    <dd><span class="break-all">{{ s.value }}</span>{% if s.is_default %} <span class="pill st-other">default</span>{% endif %}
+      {% if s.note %}<span class="muted block">{{ s.note }}</span>{% endif %}</dd>
+  </div>
+{% endfor %}
+</dl>
+{% endmacro %}
+<div class="mx-auto max-w-4xl space-y-4">
+  <section class="panel">
+    <h2>Settings</h2>
+    <p class="muted mt-1">The settings Minuit is running with. To change one, edit the file below; Minuit picks up the change within a few seconds. Only <code>port</code> needs a restart. Every setting is described in <code>docs/configuration.md</code> in the Minuit repository.</p>
+    {% if settings.error %}
+    <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ settings.error }}
+      {% if settings.loaded_at %}<br>Minuit is still running with the settings it loaded at <time datetime="{{ settings.loaded_at.isoformat() }}">{{ settings.loaded_at.astimezone().strftime("%H:%M:%S on %a %d %b") }}</time>, shown below.{% endif %}</p>
+    {% endif %}
+    <dl class="settings mt-3">
+      <div class="settings-row">
+        <dt>Config file</dt>
+        <dd><span class="break-all">{{ settings.file }}</span>
+          <span class="muted block">{{ settings.file_chosen_by }}{% if not settings.file_found %}; the file does not exist, so Minuit uses the defaults and watches no projects{% endif %}</span></dd>
+      </div>
+      <div class="settings-row">
+        <dt>Loaded</dt>
+        <dd>{% if settings.loaded_at %}<time datetime="{{ settings.loaded_at.isoformat() }}">{{ settings.loaded_at.astimezone().strftime("%H:%M:%S on %a %d %b") }}</time>{% else %}not loaded since Minuit started{% endif %}</dd>
+      </div>
+    </dl>
+  </section>
+  {% for sec in settings.sections %}
+  <section class="panel">
+    <h2>{{ sec.title }}</h2>
+    {% if sec.note %}<p class="muted mt-1">{{ sec.note }}</p>{% endif %}
+    {% if sec.settings %}{{ rows(sec.settings) }}{% endif %}
+  </section>
+  {% endfor %}
+  <section class="panel">
+    <h2>Projects <span class="muted font-normal">· {{ settings.projects | length }}</span></h2>
+    {% for p in settings.projects %}
+    <h3 class="mt-3 font-medium"><a href="{{ url_for('project_page', slug=p.slug) }}">{{ p.name }}</a></h3>
+    {{ rows(p.settings) }}
+    {% else %}
+    <p class="muted mt-1">No projects registered. Add a <code>[[project]]</code> table with a <code>path</code> to the file above, or run <code>/minuit register</code> in Claude Code in a beads repo.</p>
+    {% endfor %}
+  </section>
+  <section class="panel">
+    <h2>Environment variables</h2>
+    <p class="muted mt-1">Read when Minuit starts.</p>
+    {{ rows(settings.environment) }}
+  </section>
+</div>

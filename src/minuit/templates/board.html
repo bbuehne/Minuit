@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} board · Minuit{% endblock %}
+{% block content %}
+<p class="muted mb-3 text-sm"><a href="{{ url_for('overview') }}">Overview</a> › <a href="{{ url_for('project_page', slug=project.slug) }}">{{ project.name }}</a> › Board ·
+  <a href="{{ url_for('search_page') }}?project={{ project.slug }}">Search</a></p>
+<div id="live">{% include "_board.html" %}</div>
+{% endblock %}

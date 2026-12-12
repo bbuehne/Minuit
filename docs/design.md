@@ -1,0 +1,340 @@
+# Minuit: design doc
+
+Started Dec 10, 2026.
+
+## Purpose
+
+Build Minuit (named for Peter Minuit): a read-only, near-real-time view of a project's beads (`bd` issue tracker) so the owner can see status, progress and dependency chains without interrupting the orchestrating agent.
+
+- **Problem today:** the owner asks the orchestrator "where are we?" several times a session. Each check-in costs the orchestrator context and attention, and the answer is mostly already written to beads.
+- **Goal:** anything beads knows (claimed, closed, blocked, ready, notes, close reasons, what a task unblocks) is visible within seconds on the PC, and on the phone as an installable PWA.
+- **Secondary goal:** close the gap beads does not cover today, which is what is happening inside an in-progress task. A companion Claude Code mod writes checkpoints and per-agent identity into beads, and frequent heartbeats into a local file Minuit reads.
+- **Scope:** any repository that uses beads, several at once. Folio, a large beads repo the owner works in, is the reference project and test data (captured in `tests/fixtures/folio-2026-12-10`), not the host and not a hardcoded assumption.
+- **Querying is in scope:** filters and search over issues, labels, status and dependencies. Whether to add a natural-language status agent, and whether the UI ever edits beads, are owner decisions, open in the [decision log](#decision-log). Build read-only until the owner decides.
+
+## Decisions already made
+
+The owner settled these on 2026-12-10. Treat them as requirements; raise a conflict instead of working around one.
+
+| Decision | Detail |
+| --- | --- |
+| Standalone app, not a Claude Code mod | The viewer must work while the orchestrator session is busy, compacting or closed, and must show changes made by any writer (subagents, cloud sessions, Codex, the owner at the terminal). |
+| Local web app, installable as a PWA | Main use is on the PC in a browser or PWA window; the phone is a secondary, nice-to-have view of the same app. |
+| One process on the computer that holds the repos | One process watches the repos, runs `bd`, serves the UI; no separate collector. Built and used on Windows; since 2026-12-12 the tests also run on macOS and Linux in CI (minuit-7kz.2), but Minuit has not been used there. |
+| Remote access through a sign-in in front of Minuit | First decided (2026-12-10) as Cloudflare Tunnel plus Cloudflare Access. Widened 2026-12-12 (epic minuit-j5u): no login of its own; `[auth]` trusts Cloudflare Access, any service that passes a signed token (`jwt`), or none, with `required` as the owner's switch; a `host` setting may open it to the network, with a guard against doing so anonymously. |
+| Read-only by default | Never writes to anyone's beads. Readiness and blocked state come from `bd` itself, never recomputed. The only writes are into team mirrors Minuit made itself (`bd init --remote`, `bd dolt pull`), never pushed; owner's decision 2026-12-11. |
+| Generic across projects | Works on any beads repo; project conventions (gates, label prefixes) are optional, configured layers. |
+| Companion Claude Code mod | Separate deliverable that improves what goes into beads (checkpoints as comments, per-subagent actor names) and writes frequent heartbeats to a local file. |
+| Where progress signals go | Decided 2026-12-10: checkpoints are `bd` comments; frequent heartbeats go to a local file outside beads. Issue notes stay the end-of-task summary, and heartbeat noise stays out of git. |
+| Stack | Python 3.11 or newer (3.11 for `tomllib` and `datetime.UTC`; FastAPI 0.167 needs it too). Every file read and `bd` output is decoded as UTF-8 explicitly, so the default text encoding on Windows does not matter; the suite passes on 3.11 through 3.15 (checked 2026-12-11). Built with FastAPI, Jinja templates, HTMX and TailwindCSS (owner decided FastAPI over Flask on 2026-12-10: async fits the live stream, file watcher and `bd` subprocesses in one process). SQLite for history. The dependency graph uses Cytoscape.js. Front-end libraries are npm dev dependencies with pinned versions; a build script (`npm run build`) writes the Tailwind CSS and copies HTMX and Cytoscape into `src/minuit/static`, and those outputs are committed, so running Minuit needs no Node (owner decided 2026-12-11). |
+
+## Beads facts verified against Folio
+
+All of these were checked on 2026-12-10 against Folio's live data with bd 1.2.2. Re-verify anything version-sensitive before relying on it, and prefer `bd` output over reading internal files.
+
+### Storage and change signals
+
+- `.beads/metadata.json`: `backend: dolt`, `dolt_mode: embedded`. Embedded Dolt is single-process; do not open the database directly, and keep `bd` calls short and infrequent so agents are not starved of the lock. **Tested 2026-12-10:** an agent's `bd` write waits for the lock rather than failing. With a reader looping `ready`, `blocked` and `list` back to back (far more than Minuit does), 40 writes had 0 failures; median write time went from 0.41 s to 0.49 s, worst 0.80 s.
+- `.beads/config.yaml` has `export.auto: true`, so bd rewrites `.beads/issues.jsonl` after writes, but **at most once every 60 seconds** (bd 1.2.2 `bd init --help`; confirmed by test). It is a passive export: not the source of truth and not a timely change signal.
+- `.beads/interactions.jsonl` is an append-only audit log. Every entry seen so far is `kind: field_change` with `extra.field`, `old_value`, `new_value`, and for closes a `reason`. This is the live activity feed.
+- `.beads/last-touched` holds the id of the last changed issue. `.beads/export-state.json` holds the last Dolt commit and an issue count.
+- Agent worktrees under `.claude/worktrees/*/.beads/` contain stale git copies of `issues.jsonl`. Watch only the main repo's `.beads`.
+- Worktree `.beads` folders have no `embeddeddolt` database of their own. **Verified 2026-12-10:** `bd create` run inside a git worktree writes to the main repo's database and is visible from both places. Watching only the main repo is enough.
+- `issues.jsonl` and `bd` can disagree: on 2026-12-10 the file had 176 lines while `bd list --all` returned 178 issues. Never read issue data from the file; it is a change trigger only.
+- `.beads/backup/` is bd's own periodic backup: at most one incremental archive every 15 minutes (bd's default interval), made by whichever `bd` command runs after the interval passes. Folio's grew about 21 MB over 28 hours of heavy agent use. Minuit cannot raise that rate, and because it calls `bd` only after a real write (see change signals below), it adds no backups of its own when nothing changes.
+
+### Change signals (tested 2026-12-10)
+
+| Write | `last-touched` | `interactions.jsonl` | `issues.jsonl` | Dolt `noms/manifest` content |
+| --- | --- | --- | --- | --- |
+| status change, priority change | yes | yes | within 60 s | changes |
+| close | no | yes (with reason) | within 60 s | changes |
+| note, comment, label, dependency | no | no | within 60 s | changes |
+| create | yes | no | within 60 s | changes |
+| any read (`ready`, `blocked`, `list`, `show`) | no | no | no | unchanged |
+
+- The only signal that changes on every write and never on a read is the **content** of `.beads/embeddeddolt/<db>/.dolt/noms/manifest`. Its modification time does change on reads, so compare a hash of its bytes, never the timestamp.
+- `interactions.jsonl` records only `field_change` entries for status and priority (closes carry `reason`). Notes, comments, labels, dependencies and new issues never appear there; the feed gets those from snapshot diffs.
+- bd refuses to add a dependency that would create a cycle, so cycles should not occur through `bd`; Minuit still detects them because data can arrive other ways (imports, merges).
+
+### Shared Dolt server mode (tested 2026-12-11, bd 1.2.2, dolt 2.1.10)
+
+For teams (epic minuit-nk7). Two scratch folders ("alice", "bob") with `bd init --server --external --server-port 3399 --database team`, against one standalone `dolt sql-server`.
+
+- `metadata.json` says `"dolt_mode": "server"`, `dolt_server_port`, `dolt_database`. `.beads/dolt/` holds no data, so the embedded change signal (hashing `noms/manifest`) does not exist in this mode.
+- A folder joining an existing database prints "Adopted project identity from existing database" and gets the same `project_id` as the others, so heartbeats keyed by `project_id` line up across a team.
+- **Gotcha:** if the shared server is not reachable during `bd init`, bd quietly starts a private server for that folder (it wrote port 63064 to `.beads/dolt-server.port`), even with `--external`. That folder then sees none of the team's issues and reports no error. Minuit should warn when a server-mode project's port differs from its teammates' or when its database is empty.
+- `--readonly` reads see another folder's writes at once (no pull step). `bd sql "<select>" --readonly` works; a write through `bd sql` is refused with "operation 'sql' is not allowed in read-only mode".
+- **Change signal:** `bd sql "select dolt_hashof_db() as h" --json --readonly` returns a hash that stays the same when nothing changes and is new after every write (a note, a status change, a close). About 360 ms per check, the same as a `bd list`.
+- **Activity:** `interactions.jsonl` is written only in the folder of the person who made the change (bob's stayed empty while alice worked), so a team feed cannot come from it. The server's `events` table has one row per change with `issue_id`, `event_type` (created, status_changed, updated, closed), `actor`, old and new values. Seen once: its `created_at` read 11:42 +0000 for writes that `dolt_log` dates 17:42 UTC, i.e. local time (UTC−6) labelled as UTC. Confirm before relying on its timestamps. `dolt_log` names the committer as `beads`, not the actor.
+- Server down: a `--readonly` read fails in about 0.3 s with "Dolt server unreachable at 127.0.0.1:3399" (exit 1), and does not start a private server. Minuit's existing stale and retry handling covers it.
+- The schema also has a `federation_peers` table; not looked into yet (relevant to a hub of Minuits).
+
+**Implemented (minuit-wmk, 2026-12-11).** A project whose `metadata.json` says `server` is accepted. Its monitor polls `database_hash()` every `poll_seconds` (default 5) instead of watching a file; a refresh still takes the snapshot twice-hashed so it describes one moment. The feed's actors come from the `events` table: status, close and priority rows become events like `interactions.jsonl` entries, timed by their UUIDv7 ids, and the stored read position is the last id read (`events:<id>`). The first read only marks the position, so history from before Minuit watched is not replayed. A `.beads/dolt-server.port` that differs from the metadata's port gives a warning on the card. `tests/test_server_mode.py` runs real bd against a real `dolt sql-server` (integration).
+
+### Git-synced team mirrors (tested 2026-12-11, bd 1.2.2, dolt 2.1.10)
+
+For teams whose members sync beads through git (`bd dolt push` / `pull`, stored as `refs/dolt/data` on the git remote). Each person's copy is only current after they pull, so a team view needs a copy that pulls by itself.
+
+- `bd init --non-interactive --remote <dolt remote URL>` in an empty folder fetches the team's whole beads database; no git checkout is needed (bd makes its own `.git`). The mirror adopts the team's `project_id`, so heartbeats line up. Its issue prefix is named after the folder, which does not matter as Minuit never creates issues.
+- `bd dolt pull` brings it up to date: about 1.3 s with a change, 0.9 s without. A pull with nothing new still rewrites the embedded manifest, so each pull costs one refresh even when idle.
+- A Dolt remote on git needs the git repo to have a branch: pushing to a bare repo with none fails with "git remote has no branches".
+- Under very long paths on Windows the clone fails with "'$GIT_DIR' too big" (pytest's temp folders hit it). `~/.minuit/mirrors/<name>` is short.
+- **bd sends usage metrics by default** (`metrics.disabled = false`, endpoint `gastownhall-eventsapi.com`) from a detached `bd send-metrics` process after each command, which runs in the command's folder for a few seconds. `BD_DISABLE_METRICS=1` stops it (verified). Minuit sets it on its own bd calls unless `MINUIT_BD_METRICS=1`; nobody else's bd use changes.
+
+**Implemented (minuit-bki).** `[[project]] remote = "<url>"` (instead of `path`) makes a mirror at `~/.minuit/mirrors/<name>`. One loop per mirror sets it up the first time and then pulls every `pull_seconds` (default 60), followed by the usual manifest check; if the remote cannot be reached the last data stays, marked stale, with backoff. A failed first setup removes its half-made folder (git's read-only object files included) so the next try starts clean. bd and git get no input and `GIT_TERMINAL_PROMPT=0`, so a private remote without stored credentials fails instead of waiting for a password; a remote URL containing a user name or token is refused, as credentials belong in git's credential manager. `tests/test_mirrors.py` runs real bd against a local bare git remote and checks that the remote's `refs/dolt/data` is untouched by Minuit.
+
+### Issue shape (from `issues.jsonl` and `bd ... --json`)
+
+- Fields: `id`, `title`, `description`, `notes`, `status` (open, in\_progress, closed, deferred; bd 1.2.2 also documents a stored `blocked` status, unused in Folio today), `priority` (0 to 4), `issue_type` (task, bug, epic, feature, chore), `assignee`, `owner`, `created_by`, `created_at`, `updated_at`, `started_at`, `closed_at`, `close_reason`, `labels`, `dependencies`, `dependency_count`, `dependent_count`, `comment_count`.
+- `dependencies[]` entries: `issue_id` depends on `depends_on_id`, with `type` one of `blocks`, `parent-child`, `discovered-from`, `supersedes` (Folio has 169, 110, 49 and 1). Child ids nest under the epic (`folio-72m.16`).
+- `bd blocked --json` adds `blocked_by` and `blocked_by_count`.
+- `actor`, `assignee` and `created_by` are always the human owner today, so agent identity is not recorded. See the companion mod.
+- Notes are appended by `bd note`, usually once at the end of a task as a summary. In-progress tasks can sit 30+ minutes with no new signal.
+
+### Dependency semantics
+
+1. Only `blocks` means "must be done first". `parent-child` is membership, `discovered-from` is provenance, `supersedes` is replacement. Draw them differently and never treat them as prerequisites.
+2. **Blocking passes down through epics.** If an epic has an open `blocks` dependency, every child is blocked, and `bd blocked` reports the epic itself as the blocker (`folio-u6y.1` shows `blocked_by: [folio-u6y]`). The real cause is the epic's own blocker. Folio has 13 open tasks blocked only this way. Verified with bd 1.2.2 on 2026-12-10: this applies at every level of nesting; bd names the nearest blocked parent only when the issue has no open blocker of its own, and otherwise lists just the direct blockers. Only `blocks` blocks: bd 1.2.2 also has `tracks`, `related`, `until`, `caused-by`, `validates` and `relates-to` links, and none of them made an issue blocked. Deferred blockers still block; `in_progress` and `deferred` issues appear in `bd blocked`, but only `open` issues are ever ready.
+3. A closed blocker satisfies the dependency, whatever its close reason. Beads has no "verified" state. `bd close` refuses to close an issue that still has open blockers unless given `--force` (bd 1.2.2, seen 2026-12-10), so a closed issue with open blockers means someone forced it.
+4. A dependent becomes ready only when all of its open blockers close. Example: `folio-y2u.5` waits on four tasks, so closing any one of them does not make it ready.
+5. Readiness must come from `bd ready --json` and `bd blocked --json`. Counting direct blockers alone gave 36 ready and 14 blocked; bd's answer was 26 ready and 31 blocked.
+6. The graph has no cycles today, but the app must detect and display one rather than loop.
+
+### Conflict already present in the data
+
+`folio-y2u.4` is `in_progress` while bd reports it blocked through its epic (M5 waits on M4). Agents can and do work ahead of beads' blocked state. The app must show this case plainly as "in progress but blocked" and never hide it.
+
+### Gotchas
+
+- PowerShell redirection writes UTF-16. Capture `bd` output from a subprocess pipe in UTF-8, not via shell redirection.
+- `bd` must run with the repo as its working directory.
+- On this PC `bd` is an npm wrapper (`bd.cmd` runs `node bd.js`, which runs `node_modules\@beads\bd\bin\bd.exe`). A Python subprocess cannot start `bd` by name, and killing the wrapper on timeout may leave `bd.exe` running and holding the lock. Minuit resolves and runs `bd.exe` directly (configurable path). On macOS and Linux (2026-12-12, minuit-7kz.2, from the npm package's `bin/bd.js`, not run on those systems): npm links `bin/bd` on PATH to `bin/bd.js`, which starts `bin/bd` beside it; Minuit follows links and, when it lands on a `#!` script, uses the `bd` beside it. Run at login there: `scripts/install-startup.sh` writes a launchd agent or systemd user unit (`--print` for CI's `plutil -lint` / `systemd-analyze verify`).
+- `bd` has a global `--readonly` flag that blocks writes. Minuit passes it on every call, so read-only is enforced by bd, not only by Minuit's code.
+- `bd ready` stops at 100 results unless given `--limit 0`. `bd ready` output has no blocker fields; only `bd blocked` has `blocked_by`.
+- Dependency `created_at` values appear to be local time labelled as UTC (`Z`): an issue created at `01:46:55Z` has its dependencies at `19:46:55Z`, six hours earlier, which matches the PC's UTC-6 offset. Do not use dependency timestamps for ordering.
+
+## Architecture
+
+_(The architecture diagram did not survive this export. "How a change flows" below describes the same path.)_
+
+One process on the PC watches every registered repo, asks `bd` for the truth, and pushes changes to the browser; Cloudflare is the only route in from outside.
+
+### How a change flows
+
+1. An agent runs `bd` (claim, note, close). bd updates its Dolt database, rewrites `issues.jsonl` and appends to `interactions.jsonl`.
+2. The watcher sees the Dolt `noms/manifest` file change in the main repo (worktree copies ignored), debounces it, and compares a hash of the file's bytes with the last one seen. Only a changed hash starts a refresh: reads by `bd` (including Minuit's own) touch the file's timestamp but never its content (see Change signals). As a fallback, Minuit re-hashes the manifest once a minute without calling `bd`.
+3. The bd runner runs, in the repo's directory and with `--readonly`, `bd ready --json --limit 0`, `bd blocked --json` and `bd list --all --limit 0 --flat --json` (without `--all` and `--limit 0`, bd 1.2.2 hides closed issues and stops at 50). On Folio each call takes about 0.5 to 0.8 seconds. The calls (with `bd version`) run at the same time, not one after another (minuit-1oh, 2026-12-12): with bd 1.2.2, concurrent `--readonly` reads of one embedded database all succeeded and matched sequential output in repeated runs, and a snapshot took about 0.45 s instead of 1.0 s on a 30-issue repo; the live test's change-to-browser time fell from about 1.4 s (once 4.7 s) to about 0.8 s, and stayed near 1 s with the full test suite running alongside. A write between the calls is caught by the settle check (the manifest hash before and after the snapshot must match), as before. It reads new `interactions.jsonl` lines from its last offset. If the file is smaller than the offset or its first line has changed (a git checkout, a rewrite), it rereads the file from the start and removes duplicates.
+4. The store saves the snapshot, diffs it against the previous one into events, and rebuilds the graph model. Keep history in SQLite so the feed survives restarts.
+5. The web server pushes the events to open browsers over a live stream (server-sent events or a websocket), with a keepalive at least every 30 seconds.
+
+### Components
+
+- **Project registry:** a config file listing repo paths plus each project's optional layers (gate label, lane prefixes, stale threshold). Adding a repo needs no code change. Minuit polls the file every 2 s (a poll sees every way an editor saves a file) and starts, stops or restarts only the monitors whose project changed; a file that fails to load, or is missing mid-save, changes nothing and the error shows on the overview. `[access]` applies at once; `port` only at the next start. The companion mod's `/minuit register | unregister | list` edits the file from inside a repo, touching only `[[project]]` tables, then checks `/healthz` to report whether Minuit picked it up.
+- **bd runner:** one refresh in flight per project, a timeout, UTF-8 subprocess capture, and the last good snapshot kept on failure. `bd show <id> --json` only on demand.
+- **Graph model:** nodes from issues; edges typed by dependency type; an explicit "blocked through parent epic" step; ready and blocked flags copied from bd.
+- **Startup:** runs as a Task Scheduler task at login under the owner's account, so `bd` sees the owner's PATH, configuration and repos; `cloudflared` runs as its own Windows service. A true Windows service runs under a system account and would need that setup copied, so use one only if login startup proves insufficient.
+
+## Views and interactions
+
+Every view updates live, shows a "last change" time, and links each issue id to the issue detail.
+
+### Overview (home) and project pages
+
+- The overview is a dashboard: one card per project, sorted by name, two across on wide screens and one on a phone. Each card has the share of issues closed; a segmented bar of the open work split into in progress, ready, blocked, deferred and open-not-ready (every open issue in exactly one part; ready and blocked as bd reports them), with a legend naming each part and its count; milestones (the project's epics: how many are done, and the open ones with a progress meter of closed children, "not broken down yet" for an epic with no children, and what blocks it); and a column chart of issues closed per day over the last 14 days (from bd's `closed_at`), with a table view. Colors are fixed per part, chosen separately for light and dark and checked with the dataviz palette validator; identity never rests on color alone. A "Find a project" box (words in the name or folder) and a Show filter (All, Needs attention, In progress, Not updating) narrow it; both live in the URL, sit outside the live-updated part so typing is not interrupted, and appear once there is more than one project. Rows are sorted by name rather than urgency so a row does not move while it is being tapped; the Needs attention filter is the triage view. Recent changes across all projects sit beside the list.
+- **Groups (optional):** a project may have `group = "…"` in the config. When any project has one, the overview shows a section per group (named groups by name, then "Other projects"), each headed by how many projects it has, how many issues are in progress and how many projects need attention, and a Group filter joins Find and Show (also in the URL). A shared-server project carries a "shared server" badge naming its server.
+- Each project's page (`/p/<slug>`) has the full detail below and its own recent changes.
+- Per project: counts of open, ready, blocked, in progress, deferred and closed, all from `bd`.
+- Per epic: progress bar of closed vs total children, and whether the epic itself is blocked and by what.
+- **Gates (optional layer):** when a project marks gate tasks with a configured label (Folio uses `gate`), show each gate's share of closed blockers.
+- **Attention strip:** in progress but blocked; in progress with no update for longer than a configurable threshold (default 30 minutes); recently reopened, meaning a change from `closed` to any other status within the last 24 hours (configurable), taken from `interactions.jsonl`.
+
+### Live feed
+
+- Newest first, from `interactions.jsonl` plus diffs between snapshots: claims, status changes, closes with their reasons, new notes, new issues, new dependencies. `interactions.jsonl` covers only status and priority changes (with actor and close reason); everything else comes from snapshot diffs, which carry no actor. Lists are ordered by event time, not by when Minuit stored the event: times are stored in one form (UTC, microseconds, `+00:00`) so they sort as text, and older rows are rewritten when the store opens. The live stream and `/api/projects/{slug}/events?after=` still page by the stored id, so a change found late is still sent (minuit-6au).
+- One change can show up in both sources. When an `interactions.jsonl` entry and a snapshot diff describe the same issue, field and new value within the same refresh, show the `interactions.jsonl` entry (it carries the actor and close reason) and drop the diff.
+- Filter by project, epic, label, actor and status. Label and status match the issue as it is now (status is bd's own: open, in progress, blocked, deferred, closed), not as it was when the change happened.
+- **How it reads (minuit-7kz.7, 2026-12-11):** `feedview.py` turns events into short sentences ("Closed", "Started work", "Priority raised to P1 (was P2)", "Now waits on p-2") under day headings (Today, Yesterday, Thu 10 Dec). Neighbouring changes to one issue within 15 minutes form one block headed by the issue's title, with its id and project, the time and who made them; inside a block they read oldest first. Today's times are relative ("5 min ago", kept current by `live.js`), earlier ones are clock times, the exact time is on hover; days and times use the PC's time zone. Every block has a bounded height (owner, 2026-12-11): titles and each note or reason are clamped to two lines (cut text ends in "…"), and a block shows its newest three changes with "+ N earlier changes" for the rest. `live.js` marks a block that hides something at the current width as expandable: hover only highlights it (zoom-in cursor); a click or tap anywhere on it except its links, or Enter, opens the whole block in place, and again closes it. Only one block is open at a time, and it stays open when the page re-renders on a change (found again by its key: project, issue and oldest event; else by its issue). Expanding on hover was tried in discussion and dropped: growing in place makes the list jump under the pointer, and a floating card covers the blocks below. On a phone blocks measured 96–292 px tall. A detail repeated within a block (an agent's test summary in each heartbeat) shows once. A dot's colour repeats what the sentence says, never alone. The same layout serves the feed, the overview's and project page's recent changes, and an issue's history (without the issue heading).
+
+### Board
+
+- Columns: Ready, In progress, Blocked, Deferred, Closed (recent). Ready and Blocked come from `bd`.
+- **Lanes by label prefix (optional layer):** group rows by any configured prefix, for example `model:` (Opus vs Sonnet), `layer:`, or milestone `mN`.
+
+### Dependency explorer
+
+Clicking any issue centres it in a graph.
+
+- **Upstream:** everything that must close first, following `blocks` links and the parent-epic step from semantics rule 2, back to the roots. Closed prerequisites are dimmed or hidden by a toggle.
+- **Downstream:** what it feeds. Each dependent is marked "becomes ready" when this is its last open blocker, or "1 of N remaining" otherwise.
+- **Critical path:** highlight the longest open chain behind the selected issue, measured in number of open issues (no time estimates exist in beads). Ties are broken by higher priority, then by issue id.
+- **Other link types:** `parent-child`, `discovered-from` and `supersedes` shown as context with a distinct style, never as chain edges. A `discovered-from` tree shows where scope grew.
+- **Clutter control:** gates and epics collapse to a single node by default, because every task in a milestone converges on its gate.
+
+### Issue detail
+
+- All fields, full description and notes, close reason, every dependency in both directions with status, and the issue's slice of the live feed.
+- Raw `bd show <id> --json` on demand, fetched only when the panel opens.
+
+### Settings
+
+- `/settings` shows the settings Minuit is running with, from `settingsview.py`: the config file and how it was chosen (`MINUIT_CONFIG`, `MINUIT_HOME` or the default), when it was last loaded, any config error (with "still running with the settings loaded at …"), each setting's value with defaults marked, the bd found and its version, the listening port when it differs from `port`, every project's settings and the `MINUIT_` environment variables.
+- Read-only by decision (owner, 2026-12-12; minuit-hlu): `bd` names the program Minuit runs, so a route that wrote settings would let anyone who can reach Minuit, locally or through Access, choose what runs. Settings change only in `config.toml`, by hand or with `/minuit register`.
+- The Access audience tag is shown shortened. Docs are named, not linked, until the repository has a public URL.
+
+### Search and filters
+
+- Free text over title, description and notes; filters on status, type, priority, label, assignee or actor, epic and ready/blocked.
+- Filter state lives in the URL so a view can be bookmarked.
+
+### Mobile
+
+- Overview, attention strip, live feed and issue detail are designed phone-first.
+- The graph stays a PC view; on the phone the selected issue's upstream and downstream show as indented lists with the same "becomes ready / 1 of N" markers.
+- The PWA is optional (`[features] pwa`, off by default; minuit-7kz.3). Off, pages carry no manifest link and `/manifest.webmanifest` is 404, but `/sw.js` still answers, with `sw-retire.js`: a device that installed Minuit earlier checks `/sw.js` on its next visit, gets a worker that deletes the `minuit-` caches, unregisters itself and reloads open pages. A 404 would leave the old worker and its cached pages in place. When a page says PWA is off, `live.js` asks the browser to update any worker rather than unregistering it: unregistering from the page leaves the old worker controlling it, and in a test (Chromium, 2026-12-12) it saved the reloaded page into a fresh cache after the page had cleared them. `live.js` deletes `minuit-` caches itself only when no worker controls the page. Verified end to end in Chromium: with the setting turned off, the next visit fetched `/sw.js`, and the registration and caches were gone.
+- When the PC is unreachable, the PWA shows the last state it cached with a "PC offline since" banner. While the PC sleeps Cloudflare still answers, with its own error page (a 5xx status such as 530), so the service worker must treat any response that is not from Minuit (wrong status or missing an app marker header) as offline, not only network failures.
+
+## Companion Claude Code mod
+
+The mod supplies the in-progress signal the viewer cannot invent. It is a separate deliverable; the viewer must work without it.
+
+- **Checkpoints (in beads):** meaningful steps are added as `bd` comments on the claimed issue (`bd comments add`; confirm the exact syntax for the installed bd version): approach chosen, tests written, tests passing, blocked on X. Comments keep the issue's notes field as the clean end-of-task summary.
+- **Heartbeats (local file, not beads):** hooks on subagent start, subagent stop and every N tool calls (N configurable, default 10) append one JSON line to `heartbeats\<beads project_id>.jsonl` in Minuit's folder (`MINUIT_HOME`, else `%USERPROFILE%\.minuit`; the mod follows `MINUIT_HOME` since 2026-12-12, minuit-dgq): time, actor, issue id, step, last test result if known. The `project_id` comes from `.beads/metadata.json`, which is the same in worktrees, so agents in worktrees report to the right project. If the task id cannot be determined, write nothing.
+- **Why not AppData:** files that the Claude desktop app writes under `%APPDATA%` or `%LOCALAPPDATA%` can be private to that app, so a normal Minuit process might not see them. The home folder avoids that.
+- **Minuit's side:** the watcher also watches the heartbeat folder; heartbeats show in the feed, the issue detail and the stale check, but never count as beads data. Minuit trims heartbeat lines for issues closed more than a day ago (Minuit owns this file; it is not beads).
+  - Built (2026-12-11): line format `{"at": ISO time (the mod writes milliseconds), "actor", "issue_id", "step", "tests"?}`, one JSON object per line; lines without `issue_id` or `at` are ignored, text is clipped to 300 characters and escaped. Each line becomes a feed event of kind `heartbeat` (source `heartbeat`). Because the mod appends while Minuit reads, the file is not rewritten in place: past 256 KB Minuit renames it, reads the rest and deletes it (the mod's next append starts a new file; on Windows a rename that fails because the file is open is retried later). Heartbeats of issues closed more than a day ago are deleted from Minuit's store, checked at most hourly.
+- **Per-agent identity:** set `BEADS_ACTOR` per subagent (beads honours `BEADS_ACTOR` and `--actor`), for example `orchestrator`, `sonnet-subagent-<short id>`. The viewer then shows who is on what. Whether a hook can set an environment variable for one subagent's commands only is **not yet verified**. If it cannot, the brief template tells each subagent to pass `--actor <name>` on every `bd` call, and the hooks check for it.
+  - Built (2026-12-11), in `companion/minuit-companion`: the mod does not set an environment variable. With the `setActor` option on, its `tool.call` hook adds `--actor <agent type>-<last 6 of the agent id>` to each bd command a subagent runs through Bash or PowerShell, and the main conversation's bd commands get the `orchestratorActor` option's name if one is set. Both are off by default (`setActor` false, `orchestratorActor` empty), because they rewrite the commands the user's agents run. The flag goes after the command's own words, so permission rules like `Bash(bd update:*)` still match. Lines the mod's small reader does not follow (`$(...)`, subshells, heredocs) are left unchanged.
+  - Verified with bd 1.2.2 (2026-12-11): `--actor` sets the assignee on `--claim`, the comment `author`, and the `actor` in `interactions.jsonl`. `BEADS_ACTOR=x` does the same for a comment. A real headless session with the mod loaded showed all three under `general-purpose-<id>`, and the issue's notes were unchanged.
+  - Comments: `bd list --json` and the `issues.jsonl` export carry only `comment_count`. Minuit's issue page reads the text with `bd --readonly comments <id> --json` (which works under `--readonly`), and fetches again only when the count changes.
+- **Optional status line:** a compact line such as `M4 3/7 · 1 stale · 2 in progress` with a link that opens the viewer.
+  - Built so far (2026-12-11): an opt-in line (`statusLine`, off by default) naming the issues the conversation and its subagents are on (`minuit: on X · 2 subagents on Y, Z`). Built (2026-12-12, minuit-oik.4): the line also carries Minuit's numbers for the session's project, read from `GET /api/status` on `127.0.0.1` at most every 30 s (1.5 s timeout) and matched by `project_id`: the current milestone (the first epic with children, shortened to its `M<n>` title or id) with closed/total, in progress, quiet (in progress with no update past the stale threshold), blocked, and `not updating` when the project is stale, for example `minuit: Minuit M4 3/7, 2 in progress, 1 quiet · on X`. `/api/status` answers only for projects the caller may see (`readers`). When Minuit doesn't answer or doesn't watch the project, the line keeps only the issues.
+- **Checkpoint rule for briefs:** add to the orchestrator's subagent brief template: add a `bd` comment at approach chosen, tests written, tests passing, and blocked on X. The heartbeat hooks are the safety net when agents forget.
+- **Limits:** follow the repo's existing rules (Folio's CLAUDE.md, the Beads integration block). Comments must be short; never spam, never write outside the claimed issue. The mod never writes heartbeats into beads.
+- The mod must be built and tested in Claude Code (terminal or the Desktop app's Code tab), which is where mods load.
+
+## Proposed: roadmap record (on hold)
+
+The owner likes this and asked to hold off building it (2026-12-11). Recorded so it is not lost. Principles and rules below were agreed with the owner on 2026-12-11.
+
+**Principle:** Minuit gives people insight into their project; it does not change their workflow to Minuit's. Nothing about a roadmap is required, offered unasked, or inferred without being asked.
+
+- **Why:** milestones and features often exist before their beads do. The overview should show them next to the epics that do exist.
+- **No required file:** people keep plans in different ways, so Minuit does not look for a ROADMAP.md. The record is optional and kept by the person's own agent.
+- **Where:** Minuit's folder, `~/.minuit/roadmaps/<project>.toml`, never the repo. A repo copy for teams waits until a team asks for one.
+- **What:** a list of milestones in the record's order, each with a title, status (planned, active, done), an optional linked beads epic, a short note, an optional target date (off by default), and how it is known:
+  - **stated:** written down as a plan somewhere, or said by the person; the record keeps the source (a document, an epic, "told me on <date>").
+  - **inferred:** pieced together by the agent from things that were not a plan (a cluster of issues, a run of commits); always labelled inferred, with a short reason.
+- **Only on request:** the companion mod never offers, suggests or nudges a roadmap. `/minuit roadmap` collects stated items only and creates no features, milestones or epics. The agent infers only when the person asks for it in that request; each inferred item is shown and kept only on the person's yes. `/minuit roadmap update` re-checks the stated sources, adds no new inferred items unless asked, and flags an inferred item whose evidence has gone. Minuit itself never infers anything.
+- **No approval mechanism:** there is no command to promote an inferred item. It becomes stated the ordinary way (someone writes it into a plan or creates the epic) and the next update records it so. Seeing it marked inferred is meant to prompt the person to take it to their orchestrator or architect.
+- **On the card:** a milestone linked to an epic shows the epic's real progress; a stated one without shows "planned, not in beads yet"; an inferred one is visibly marked inferred with its reason. Epics not in the record follow the recorded milestones. When the record and beads disagree (the record says done, the epic has open work) both are shown with a warning; beads is never overridden. An old record says when it was last updated; there are no automatic nudges. No record means the card shows epics only, as now. Minuit only reads the record.
+- **Inferred items show by default** (owner, 2026-12-11), always marked inferred with their reason; there is no "show inferred" toggle. The person asked for them and approved each one, and seeing them is the point.
+
+## Requirements, security and testing
+
+### Performance and freshness
+
+- A beads change appears in an open browser within 5 seconds.
+- Debounce file events (about 1 to 2 seconds) and run at most one `bd` refresh per project at a time; never poll `bd` on a timer faster than once a minute as a fallback.
+- Handles at least 10 projects and 2,000 issues per project without the UI lagging.
+
+### Reliability
+
+- Runs at login or as a Windows service and restarts on crash. As built: a Task Scheduler task (scripts/install-startup.ps1) runs `conhost.exe --headless` → PowerShell → scripts/run-minuit.ps1, under the user's own account. Verified behaviour, 2026-12-11, Windows 11:
+  - Without the headless conhost, Windows 11 opens the task's console in Windows Terminal, which ignores `-WindowStyle Hidden`; closing that window ended Minuit (exit 0xC000013A).
+  - Task Scheduler's restart-on-failure does not restart a program that exits, only a task that fails to start, so run-minuit.ps1 restarts Minuit itself (5 s, doubling to 60 s after quick failures).
+  - Stopping the task ends only its root process (the conhost), so run-minuit.ps1 watches the process that started it and exits when it is gone; a kill-on-close job object it joins first then ends uv, minuit.exe and both python processes.
+- If `bd` fails or times out, keep the last good snapshot, mark it stale with the error, and retry with backoff. Never show a half-parsed state.
+- Tolerates beads schema drift: unknown fields ignored, missing fields shown as absent, and a visible warning when the `bd` version differs from the one last tested.
+
+### Security
+
+- The server binds to `127.0.0.1` unless `host` says otherwise (owner's decision, 2026-12-12, minuit-fil); by default `cloudflared` or another proxy is the only way in from outside. With a non-loopback `host`, local means a loopback client address too, and `required = false` is refused (at load, and while running against the address actually listened on) unless `allow_anonymous_on_network = true`. A config that fails to load at startup means listening on `127.0.0.1`: a mistake never opens the network. Chosen over refusing to start, because the run-at-login watchdog would restart a refusing Minuit forever.
+- Cloudflare Access policy limits access to the owner's identity. Notes and descriptions can contain sensitive project details.
+- Live updates through Cloudflare: send a keepalive at least every 30 seconds, because Cloudflare closes idle proxied connections after about 100 seconds. (Met by FastAPI's SSE response, which sends a `: ping` comment after 15 seconds of silence.)
+- PWA install behind Access: browsers fetch the manifest without cookies, so add `crossorigin="use-credentials"` to the manifest link, or an Access bypass rule for only the manifest and icons.
+- Read-only: no endpoint invokes a mutating `bd` command. The mirror loop's two writing commands run only inside `~/.minuit/mirrors` (checked in `BdRunner`, tested).
+- Defence in depth behind the tunnel: validate the `Cf-Access-Jwt-Assertion` header (signature against the team's Access certificates, and the audience tag) on every request, so a misconfigured tunnel or Access policy does not leave the app open.
+  - Built (2026-12-11, `src/minuit/access.py`): cloudflared connects from 127.0.0.1, so the client address cannot tell local from remote. A request counts as remote when its Host is not a loopback name or it carries any header Cloudflare's edge adds (`Cf-Ray`, `Cf-Connecting-Ip`, ...). Remote requests need a valid RS256 token from `https://<team_domain>/cdn-cgi/access/certs`, issued by the team domain, for the configured audience, unexpired (30 s leeway); with no `[access]` settings they are refused outright. Local requests pass.
+  - `[auth]` (owner's decisions, 2026-12-12; epic minuit-j5u, minuit-3pf): no built-in login; Minuit trusts a sign-in done in front of it. `provider` (`none`, `cloudflare-access` or `jwt`; jwt built 2026-12-12, minuit-tvg: header, jwks_url, issuer, audience, algorithms from a fixed asymmetric list, never HS* or none; Cloudflare Access is that check with its settings filled in, `registry.cloudflare_token`) and `required` (default true, the owner's switch). Not required: a remote request with no sign-in is let in anonymously, one with a present but invalid token is still refused. `provider = "none"` with `required = false` is open. `[access]` stays as shorthand for cloudflare-access + required. Whenever `required` is false, every page shows a banner (`base.html`, outside `#live`) and the log warns at startup and when `[auth]` changes (`access.anonymous_access_warning`, minuit-by4). The guard puts `remote` and `user` (the token's email, else its subject) on `request.state`. Per-project access (built 2026-12-12, minuit-080): `[[project]] readers` lists emails or `*@domain`; `app.visible(request)` is the one filter every route, the event store (`only`), the stream (per message) and settings go through; a project not visible answers 404; a remote request sees projects with no `readers`, local requests see all (owner's decision pending in docket q18, default chosen: no list means visible). Config errors are not spelled out to a limited reader. Groups claims are not read. Every response carries `X-Minuit: 1`, the app marker the service worker checks.
+- Issue titles, descriptions, notes and close reasons are untrusted text written by agents. Escape or sanitize them before display (Markdown rendered through a sanitizer, no raw HTML), so they cannot inject scripts.
+- When the Access session expires, the live stream's reconnect is redirected to the Cloudflare login page. The client must detect a failed or redirected reconnect and reload the page so the owner can sign in again, instead of silently showing a frozen view.
+
+### Testing
+
+- Fixtures: capture Folio's `issues.jsonl`, `interactions.jsonl` and `bd ready/blocked/list --json` output as test data, plus small synthetic graphs for cycles, epic-level blocking and multi-blocker dependents.
+- Unit tests for the graph logic: upstream and downstream closure, parent-epic blocking, "becomes ready / 1 of N", critical path, cycle detection.
+- A check that the app's ready/blocked sets equal bd's output exactly for every fixture.
+- End-to-end test: change a fixture repo with `bd` and assert the browser updates within the freshness target.
+- Mobile layout checked at phone width, and PWA install verified behind Cloudflare Access.
+
+## Milestones and acceptance criteria
+
+The build order, with where each milestone stands. Every milestone is part of the deliverable; the order only sequences the work. The work itself is tracked in beads; each milestone is an epic.
+
+1. **Data core.** Project registry, `.beads` watcher, `bd` runner, snapshot store, graph model with the semantics above.
+   - Done when: for every fixture, ready/blocked sets equal bd's output, and the graph tests pass; a test shows agents' `bd` writes still succeed while Minuit refreshes continuously; the worktree assumption is verified; and backup growth per refresh is measured.
+   - Status: done (epic minuit-9ca, 2026-12-10).
+2. **Server and live updates.** HTTP API plus a live event stream to the browser.
+   - Done when: a `bd` change in a test repo reaches the browser within 5 seconds, and a `bd` failure shows as stale without crashing.
+   - Status: done (epic minuit-32e).
+3. **Overview, live feed, board and issue detail.**
+   - Done when: Folio's counts match `bd`, the feed shows close reasons and notes, and `folio-y2u.4`-style "in progress but blocked" items appear in the attention strip.
+   - Note (2026-12-10): Folio has moved on since these examples were written; `folio-y2u.4`, `folio-y2u.5` and `folio-u6y.1` are now closed. The same shapes are kept in the synthetic fixture (`tests/fixtures/synthetic-graph`, built with real bd): `B2-in-progress` is in progress but blocked through its epic, `target` waits on several blockers, and `Bsub1` is blocked through two levels of epics. Milestones 3 and 4 are checked against those, and against Folio wherever a live equivalent exists.
+   - Status: done (epic minuit-rdo).
+4. **Dependency explorer.**
+   - Done when: clicking `folio-y2u.5` shows its four open blockers, clicking `folio-u6y.1` shows the path through epic `folio-u6y` to its blocker, and downstream markers read correctly.
+   - Status: done (epic minuit-1mi), checked against the synthetic fixture's equivalents.
+5. **Search, filters and optional layers** (gates, label lanes) configured per project.
+   - Done when: a free-text search finds a Folio issue by a word that appears only in its notes; a filtered view reloaded from its URL shows the same results; Folio's gate view lists its 9 `gate`-labelled tasks with closed-blocker shares matching `bd`; and a second test repo with no layers configured shows no gate or lane UI.
+   - Status: done (epic minuit-a08).
+6. **PWA and remote access.** Manifest, service worker with last-state cache, `cloudflared` service, Access policy.
+   - Done when: installed on the owner's phone behind Access, live updates survive 10 idle minutes, and the offline banner shows when the PC sleeps.
+   - Status: done (epic minuit-eji, accepted by the owner on the phone, 2026-12-11). Since 2026-12-12 the installable app is optional and off by default (`[features] pwa`, minuit-7kz.3).
+7. **Companion Claude Code mod.** Heartbeat hooks, per-subagent `BEADS_ACTOR`, optional status line, brief-template rule.
+   - Done when: a Folio subagent run produces checkpoint comments under its own actor name and heartbeat lines in the local file, all visible in the viewer, and the issue's notes field is unchanged by the mod.
+   - Status: accepted (minuit-oik.3). Open: the status line with Minuit's counts (minuit-oik.4).
+
+Added after the first plan:
+
+8. **Teams.** Groups on the overview, projects on a shared Dolt server, and git-synced team mirrors; who sees which project from elsewhere (`readers`).
+   - Status: built and tested with real bd and dolt on one Windows computer (epic minuit-nk7). Open: a people view across projects (minuit-5ou).
+9. **Sign-in and settings.** A read-only settings page (minuit-hlu); `[auth]` with pluggable providers and a required switch, the anonymous-access banner, the `host` guard (epic minuit-j5u).
+   - Status: done 2026-12-12.
+10. **Publishing for others.** Remove personal data, contributor and security docs, install from GitHub, macOS and Linux support, CI, then a fresh squashed public repository (epic minuit-7kz).
+   - Status: in progress. Left: squashing the history with the anonymised Folio fixture (minuit-7kz.9), then making it public (minuit-7kz.6).
+
+## Decision log
+
+Questions the orchestrator should not decide alone. Ask the owner and record the answer here, with its date. The decisions taken when Minuit was started are in [Decisions already made](#decisions-already-made); later ones live beside the design they shaped, and are listed here so they can be found.
+
+### Decided
+
+| Date | Question | Answer | Recorded in |
+|---|---|---|---|
+| 2026-12-10 | Name | Minuit. | Purpose |
+| 2026-12-10 | Stack | FastAPI over Flask; SQLite for history. | Decisions already made |
+| 2026-12-10 | Where progress signals go | Checkpoints as bd comments; heartbeats in a local file. | Companion Claude Code mod |
+| 2026-12-11 | How front-end libraries come in | npm dev dependencies, built output committed; running Minuit needs no Node. | Decisions already made |
+| 2026-12-11 | May Minuit ever write with bd? | Only into team mirrors it made itself (`bd init --remote`, `bd dolt pull`); never pushes. | Decisions already made; Security |
+| 2026-12-12 | Installable app | Optional, off by default (`[features] pwa`). | Security; configuration reference |
+| 2026-12-12 | Settings in the UI, or edit the file? | A read-only settings page; settings change only in `config.toml`. | Settings |
+| 2026-12-12 | Sign-in | No login of Minuit's own: trust a sign-in in front (Cloudflare Access, a signed token, or none), with `required` as an on/off switch; banner and log warning whenever sign-in isn't required; a network `host` with `required = false` needs `allow_anonymous_on_network`. | Security |
+| 2026-12-12 | Publishing | Keep Folio's issue text, anonymised, and publish a fresh squashed repository; copyright under the owner's full name. | epic minuit-7kz |
+
+### Built with a default, owner not asked
+
+| Question | What Minuit does | Where to change it |
+|---|---|---|
+| Stale threshold for in-progress work | 30 minutes, per project. | `stale_minutes` |
+| Who sees a project with no `readers` list (docket q18) | Everyone who gets past `[auth]`, as before `readers` existed. | `app.visible` |
+
+### Open
+
+- [ ] **Natural-language queries:** add a read-only status agent (a separate Claude session or MCP server reading the same data) so the owner can ask "how is M4 going, anything stuck?" without touching the orchestrator?
+- [ ] **Writes from the UI:** ever allow claim, close or note from the viewer? If yes, only through `bd`, with the owner's actor name. Until decided, Minuit stays read-only.
+- [ ] **Verified state:** add a label (for example `verified`) for closes the orchestrator has checked, so the viewer can tell "closed" from "closed and verified"?
+- [ ] **Notifications:** push alerts on the phone (stale task, gate passed, blocked work in progress), or view-only?
+- [ ] **Milestones not in beads** (docket q7, on hold): where Minuit would read them. See [Proposed: roadmap record](#proposed-roadmap-record-on-hold).
+
+Moved out of Minuit: **epic-level blocking in Folio** (keep M5 blocked on all of M4, or link at task level) is a change to Folio's beads data, not to the viewer. It belongs to Folio's own tracker.

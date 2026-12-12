@@ -1,0 +1,214 @@
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from minuit import bd as bdmod
+from minuit.bd import BdError, BdRunner, resolve_bd
+
+PY = Path(sys.executable)
+
+
+def py_runner(tmp_path: Path, code: str, timeout: float = 10) -> BdRunner:
+    """A runner whose 'bd' is Python running `code` (the runner appends --readonly)."""
+    script = tmp_path / "fake_bd.py"
+    script.write_text(code, encoding="utf-8")
+
+    class ScriptRunner(BdRunner):
+        def run(self, *args):  # prepend the script path, keep the real run logic
+            return super().run(str(script), *args)
+
+    return ScriptRunner(tmp_path, bd=PY, timeout_s=timeout)
+
+
+# -- finding bd -------------------------------------------------------------------
+
+
+def test_configured_path_wins(tmp_path, monkeypatch):
+    exe = tmp_path / "bd.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setenv("MINUIT_BD", str(tmp_path / "other.exe"))
+    assert resolve_bd(exe) == exe
+
+
+def test_env_path_used_when_not_configured(tmp_path, monkeypatch):
+    exe = tmp_path / "bd.exe"
+    exe.write_bytes(b"")
+    monkeypatch.setenv("MINUIT_BD", str(exe))
+    assert resolve_bd() == exe
+
+
+def test_missing_configured_path_is_an_error(tmp_path):
+    with pytest.raises(BdError, match="does not exist"):
+        resolve_bd(tmp_path / "nope.exe")
+
+
+def test_npm_wrapper_resolves_to_real_binary(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    wrapper = tmp_path / "bd.CMD"
+    wrapper.write_text("@echo off")
+    real = tmp_path / "node_modules" / "@beads" / "bd" / "bin" / "bd.exe"
+    real.parent.mkdir(parents=True)
+    real.write_bytes(b"")
+    monkeypatch.setattr(shutil, "which", lambda name: str(wrapper))
+    assert resolve_bd(windows=True) == real
+
+
+def test_wrapper_without_binary_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda name: str(tmp_path / "bd.cmd"))
+    with pytest.raises(BdError, match="wrapper"):
+        resolve_bd(windows=True)
+
+
+def test_windows_exe_on_path_is_used(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    exe = tmp_path / "bd.exe"
+    exe.write_bytes(b"MZ")
+    monkeypatch.setattr(shutil, "which", lambda name: str(exe))
+    assert resolve_bd(windows=True) == exe
+
+
+# macOS and Linux: a native bd (Homebrew, the install script, go install) is a compiled
+# program; npm's bd is a link to bin/bd.js, a node script, with the binary bin/bd beside it.
+
+def test_native_bd_on_path_is_used_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    native = tmp_path / "bd"
+    native.write_bytes(b"\x7fELF")
+    monkeypatch.setattr(shutil, "which", lambda name: str(native))
+    assert resolve_bd(windows=False) == native.resolve()
+
+
+def test_npm_script_resolves_to_the_binary_beside_it_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    bin_dir = tmp_path / "lib" / "node_modules" / "@beads" / "bd" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "bd.js").write_text("#!/usr/bin/env node\n", encoding="utf-8")
+    (bin_dir / "bd").write_bytes(b"\xcf\xfa\xed\xfe")  # Mach-O
+    monkeypatch.setattr(shutil, "which", lambda name: str(bin_dir / "bd.js"))
+    assert resolve_bd(windows=False) == (bin_dir / "bd").resolve()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need extra rights on Windows")
+def test_npm_link_on_path_is_followed(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    bin_dir = tmp_path / "lib" / "node_modules" / "@beads" / "bd" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "bd.js").write_text("#!/usr/bin/env node\n", encoding="utf-8")
+    (bin_dir / "bd").write_bytes(b"\x7fELF")
+    link = tmp_path / "bin" / "bd"
+    link.parent.mkdir()
+    link.symlink_to(bin_dir / "bd.js")
+    monkeypatch.setattr(shutil, "which", lambda name: str(link))
+    assert resolve_bd(windows=False) == (bin_dir / "bd").resolve()
+
+
+def test_script_without_binary_is_an_error_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    script = tmp_path / "bd"
+    script.write_text("#!/bin/sh\nexec something\n", encoding="utf-8")
+    monkeypatch.setattr(shutil, "which", lambda name: str(script))
+    with pytest.raises(BdError, match="is a script"):
+        resolve_bd(windows=False)
+
+
+def test_bd_not_on_path_is_an_error(monkeypatch):
+    monkeypatch.delenv("MINUIT_BD", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    with pytest.raises(BdError, match="not found on PATH"):
+        resolve_bd()
+
+
+# -- running bd -------------------------------------------------------------------
+
+
+def test_readonly_is_always_passed(tmp_path):
+    r = py_runner(tmp_path, "import sys; print(sys.argv[1:])")
+    assert r.run("list", "--all").strip() == "['list', '--all', '--readonly']"
+
+
+def test_timeout_kills_and_raises(tmp_path):
+    r = py_runner(tmp_path, "import time; time.sleep(30)", timeout=0.5)
+    with pytest.raises(BdError, match="timed out"):
+        r.run("ready")
+
+
+def test_failure_reports_exit_code_and_stderr(tmp_path):
+    r = py_runner(tmp_path, "import sys; sys.stderr.write('Error: no beads database found'); sys.exit(1)")
+    with pytest.raises(BdError, match=r"exit 1\): Error: no beads database found"):
+        r.run("ready")
+
+
+def test_non_utf8_output_is_an_error(tmp_path):
+    r = py_runner(tmp_path, "import sys; sys.stdout.buffer.write(b'\\xff\\xfe[ ]')")
+    with pytest.raises(BdError, match="not UTF-8"):
+        r.run("ready")
+
+
+def test_utf8_output_is_decoded(tmp_path):
+    r = py_runner(tmp_path, "import sys; sys.stdout.buffer.write('[{\"id\": \"a\", \"title\": \"caf\\u00e9 \\u2014 \\u2713\"}]'.encode())")
+    assert r.run_json_list("list")[0]["title"] == "café — ✓"
+
+
+@pytest.mark.parametrize(("printed", "expected"), [("null", []), ("[]", [])])
+def test_empty_results(tmp_path, printed, expected):
+    assert py_runner(tmp_path, f"print('{printed}')").run_json_list("ready") == expected
+
+
+@pytest.mark.parametrize("printed", ["not json", '{"id": "a"}', '[{"title": "no id"}]'])
+def test_unexpected_json_is_an_error(tmp_path, printed):
+    with pytest.raises(BdError):
+        py_runner(tmp_path, f"print({printed!r})").run_json_list("ready")
+
+
+# -- against the real bd ------------------------------------------------------------
+
+
+def real_bd() -> Path | None:
+    try:
+        return resolve_bd()
+    except BdError:
+        return None
+
+
+@pytest.fixture(scope="module")
+def beads_repo(tmp_path_factory):
+    bd = real_bd()
+    if bd is None:
+        pytest.skip("bd is not installed")
+    repo = tmp_path_factory.mktemp("beads")
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    subprocess.run([str(bd), "init", "--non-interactive", "--prefix", "t"], cwd=repo, check=True,
+                   capture_output=True)
+    subprocess.run([str(bd), "create", "First task", "-t", "task"], cwd=repo, check=True, capture_output=True)
+    return repo
+
+
+@pytest.mark.integration
+def test_snapshot_from_real_bd(beads_repo):
+    snap = BdRunner(beads_repo).snapshot()
+    assert snap.bd_version == bdmod.TESTED_BD_VERSION
+    assert [i["title"] for i in snap.issues] == ["First task"]
+    assert snap.ready_ids == {snap.issues[0]["id"]} and snap.blocked == []
+
+
+@pytest.mark.integration
+def test_readonly_flag_blocks_writes_in_real_bd(beads_repo):
+    runner = BdRunner(beads_repo)
+    with pytest.raises(BdError):
+        runner.run("create", "Should not exist")
+    assert len(runner.snapshot().issues) == 1
+
+
+def test_minuits_bd_sends_no_metrics_unless_asked(monkeypatch):
+    from minuit.bd import bd_environment
+    monkeypatch.delenv("MINUIT_BD_METRICS", raising=False)
+    monkeypatch.delenv("BD_DISABLE_METRICS", raising=False)
+    env = bd_environment()
+    assert env["BD_DISABLE_METRICS"] == "1" and env["GIT_TERMINAL_PROMPT"] == "0"
+    monkeypatch.setenv("MINUIT_BD_METRICS", "1")
+    assert "BD_DISABLE_METRICS" not in bd_environment()

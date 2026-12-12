@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Explore {{ ex.issue.id }} · Minuit{% endblock %}
+{% block crumbs %}{% set crumb = "explore " ~ ex.issue.id %}{% include "_crumbs.html" %}{% endblock %}
+{% block content %}
+<section class="panel mb-4 hidden lg:block" aria-label="Dependency graph">
+  <div id="graph" class="h-[30rem] w-full"
+       data-src="{{ url_for('api_graph', slug=project.slug, issue_id=ex.issue.id) }}{{ ex_query }}"
+       data-explore="{{ url_for('explore_page', slug=project.slug, issue_id='__ID__') }}{{ ex_query }}"
+       data-cytoscape="{{ asset('vendor/cytoscape.min.js') }}"></div>
+  <p class="muted mt-1 text-xs">Left: must close first. Right: waits on it. Solid arrows are <code>blocks</code> links,
+    dashed ones the parent-epic step, dotted grey lines context links; the critical path is thick amber.
+    Click an issue to centre it.</p>
+</section>
+<script src="{{ asset('graph.js') }}" defer></script>
+<div id="live">{% include "_explore.html" %}</div>
+{% endblock %}

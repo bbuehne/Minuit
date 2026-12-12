@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+{% if projects.total > 1 or projects.q or projects.show != "all" or projects.group %}
+{# Outside #live, so typing is not interrupted when a live update redraws the list. #}
+<form class="filters mb-3" method="get" action="{{ url_for('overview') }}" role="search"
+      hx-get="{{ url_for('overview') }}" hx-target="#live" hx-push-url="true"
+      hx-trigger="submit, change from:select, input changed delay:250ms from:input">
+  <label class="grow">Find a project
+    <input type="search" name="q" value="{{ projects.q }}" placeholder="name or folder" autocomplete="off"></label>
+  {% if projects.groups %}
+  <label>Group
+    <select name="group">
+      <option value="">All groups</option>
+    {% for g in projects.groups %}<option value="{{ g }}"{% if projects.group == g %} selected{% endif %}>{{ g }}</option>{% endfor %}
+      <option value="{{ no_group }}"{% if projects.group == no_group %} selected{% endif %}>{{ no_group }}</option>
+    </select></label>
+  {% endif %}
+  <label>Show
+    <select name="show">
+    {% for key, title in shows.items() %}<option value="{{ key }}"{% if projects.show == key %} selected{% endif %}>{{ title }}</option>{% endfor %}
+    </select></label>
+  <noscript><button type="submit">Filter</button></noscript>
+</form>
+{% endif %}
+<div id="live">{% include "_overview.html" %}</div>
+{% endblock %}

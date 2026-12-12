@@ -1,0 +1,84 @@
+{% from "_macros.html" import stale_banner with context %}
+{# One project on the dashboard. Chart rules: docs/design.md, Overview; colors in app.css (.viz). #}
+{% macro project_card(p) -%}
+{% set d = p.dash %}
+<article class="panel viz card-project" data-project="{{ p.slug }}" data-stale="{{ 'true' if p.stale else 'false' }}">
+  <header class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    <h2><a class="text-inherit" href="{{ url_for('project_page', slug=p.slug) }}">{{ p.name }}</a></h2>
+    {% if p.stale %}<span class="pill st-blocked">not updating</span>{% endif %}
+    {% if p.mode == "server" %}<span class="pill st-other" title="Shared Dolt server {{ p.server }}">shared server</span>{% endif %}
+    {% if p.remote %}<span class="pill st-other" title="Minuit's copy, pulled from {{ p.remote }}">team mirror</span>{% endif %}
+    {% if p.attention_count %}<span class="pill st-epic">{{ p.attention_count }} need{{ "s" if p.attention_count == 1 else "" }} attention</span>{% endif %}
+    <nav class="ml-auto flex gap-3 text-sm">
+      <a href="{{ url_for('board_page', slug=p.slug) }}">Board</a>
+      <a href="{{ url_for('feed_page') }}?project={{ p.slug }}">Feed</a>
+    </nav>
+  </header>
+  {% if p.stale %}{{ stale_banner(p) }}{% endif %}
+  {% for w in p.warnings %}<p class="alert" role="alert">Warning: {{ w }}</p>{% endfor %}
+
+  {% if not d %}
+  <p class="muted">No data yet.</p>
+  {% else %}
+  <div>
+    <p><span class="text-3xl font-semibold">{{ (d.done_share * 100) | round | int }}%</span>
+      <span class="muted">done · {{ d.closed }} of {{ d.total }} issues closed</span></p>
+  </div>
+
+  {% set open_total = d.total - d.closed %}
+  {% if open_total %}
+  <div>
+    <h3 class="mt-0">Open work · {{ open_total }}</h3>
+    <div class="seg" role="img" aria-label="Open work: {% for w in d.work if w.count %}{{ w.count }} {{ w.label | lower }}{% if not loop.last %}, {% endif %}{% endfor %}">
+      {% for w in d.work if w.count %}
+      <span style="flex: {{ w.count }} 1 0; background: var(--work-{{ w.key }})" title="{{ w.label }}: {{ w.count }} ({{ (w.share * 100) | round | int }}%)">{% if w.share >= 0.12 %}{{ (w.share * 100) | round | int }}%{% endif %}</span>
+      {% endfor %}
+    </div>
+    <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {% for w in d.work if w.count %}
+      <li><span class="swatch" style="background: var(--work-{{ w.key }})"></span> {{ w.label }} <span class="muted tabular-nums">{{ w.count }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% set ms = d.milestones %}
+  {% if ms.total %}
+  <div>
+    <h3 class="mt-0">Milestones · {{ ms.done }} of {{ ms.total }} done</h3>
+    {% if ms.open %}
+    <ul class="space-y-2">
+      {% for e in ms.open[:4] %}
+      <li class="text-sm">
+        <div class="flex items-baseline gap-2">
+          <a class="min-w-0 flex-1 truncate" href="{{ url_for('issue_page', slug=p.slug, issue_id=e.id) }}" title="{{ e.title }}">{{ e.title }}</a>
+          <span class="muted tabular-nums whitespace-nowrap">{% if e.children_total %}{{ e.children_closed }} of {{ e.children_total }}{% else %}not broken down yet{% endif %}</span>
+        </div>
+        {% if e.children_total %}
+        <div class="meter mt-1" role="img" aria-label="{{ e.children_closed }} of {{ e.children_total }} closed"><span style="width: {{ (100 * e.children_closed / e.children_total) | round(1) }}%"></span></div>
+        {% endif %}
+        {% if e.blocked %}<p class="muted text-xs">blocked{% if e.root_blockers %} by {{ e.root_blockers | map(attribute='id') | join(', ') }}{% endif %}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if ms.open | length > 4 %}<p class="mt-1 text-sm"><a href="{{ url_for('project_page', slug=p.slug) }}">{{ ms.open | length - 4 }} more open</a></p>{% endif %}
+    {% else %}<p class="muted">All milestones closed.</p>{% endif %}
+  </div>
+  {% endif %}
+
+  {% set a = d.activity %}
+  <div>
+    <h3 class="mt-0">Closed in the last {{ a.days | length }} days · {{ a.total }}</h3>
+    <div class="columns" role="img" aria-label="Issues closed per day: {% for day in a.days %}{{ day.label }} {{ day.count }}{% if not loop.last %}, {% endif %}{% endfor %}">
+      {% for day in a.days %}<span title="{{ day.label }}: {{ day.count }} closed"><span style="height: {{ (day.height * 100) | round(1) }}%"></span></span>{% endfor %}
+    </div>
+    <div class="muted mt-1 flex justify-between text-xs"><span>{{ a.days[0].label }}</span>{% if a.peak %}<span>peak {{ a.peak }} a day</span>{% endif %}<span>today</span></div>
+    <details class="mt-1 text-xs"><summary class="muted cursor-pointer">As a table</summary>
+      <table class="mt-1 tabular-nums"><tbody>
+      {% for day in a.days %}<tr><td class="pr-3">{{ day.label }}</td><td class="text-right">{{ day.count }}</td></tr>{% endfor %}
+      </tbody></table>
+    </details>
+  </div>
+  {% endif %}
+</article>
+{%- endmacro %}

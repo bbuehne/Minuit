@@ -1,0 +1,44 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.15"]
+        include:
+          - os: ubuntu-latest
+            python: "3.11"  # the oldest Python pyproject.toml allows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: uv sync --locked
+      # The integration tests run the real bd, which CI does not install.
+      - name: Tests
+        run: uv run pytest -m "not integration" -q -rf
+      - name: Run-at-login file (systemd)
+        if: runner.os == 'Linux'
+        run: |
+          sh scripts/install-startup.sh --print > minuit.service
+          cat minuit.service
+          systemd-analyze verify --user ./minuit.service
+      - name: Run-at-login file (launchd)
+        if: runner.os == 'macOS'
+        run: |
+          sh scripts/install-startup.sh --print > minuit.plist
+          cat minuit.plist
+          plutil -lint minuit.plist

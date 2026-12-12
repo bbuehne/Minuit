@@ -1,0 +1,24 @@
+{% from "_macros.html" import issue_link, stale_banner with context %}
+<div class="mb-3 flex flex-wrap items-baseline gap-x-4">
+  <h2>{{ project.name }}: board</h2>
+  {% if board.lanes %}<p class="muted">Lanes: {{ board.lanes | join(", ") }}</p>{% endif %}
+</div>
+{{ stale_banner(project) }}
+<div class="board">
+{% for key, title in columns %}
+  <section class="column" data-column="{{ key }}">
+    <h3>{{ title }} ({{ board.columns[key] | length }})</h3>
+    {% if board.lanes %}
+      {% for lane in board.lanes + [None] %}
+        {% set cards = board.columns[key] | selectattr("lane", "equalto", lane) | list %}
+        {% if cards %}
+        <h4>{{ lane or "no lane" }}</h4>
+        <ul>{% for c in cards %}<li class="card">{{ issue_link(project.slug, c) }}</li>{% endfor %}</ul>
+        {% endif %}
+      {% endfor %}
+    {% else %}
+      <ul>{% for c in board.columns[key] %}<li class="card">{{ issue_link(project.slug, c) }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+{% endfor %}
+</div>

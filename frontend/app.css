@@ -1,0 +1,134 @@
+/* Minuit's stylesheet. Built by `npm run build` into src/minuit/static/app.css
+   (committed). Templates use Tailwind utilities plus the few named components
+   below, so a status or a card looks the same on every page. */
+@import "tailwindcss";
+
+@source "../src/minuit/templates";
+@source "../src/minuit/static/*.js";
+
+@theme {
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+}
+
+@layer base {
+  html { @apply bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100; }
+  a { @apply text-sky-700 underline-offset-2 hover:underline dark:text-sky-400; }
+  h2 { @apply text-xl font-semibold tracking-tight; }
+  h3 { @apply mt-5 mb-2 text-sm font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400; }
+  h4 { @apply mt-3 mb-1 text-sm font-semibold text-stone-700 dark:text-stone-300; }
+  progress { @apply h-2 w-24 align-middle accent-emerald-600; }
+  input, select { @apply max-w-full rounded-md border border-stone-300 bg-white px-2 py-1 text-sm dark:border-stone-700 dark:bg-stone-900; }
+  button { @apply rounded-md bg-stone-800 px-3 py-1 text-sm font-medium text-white hover:bg-stone-700 dark:bg-stone-200 dark:text-stone-900 dark:hover:bg-stone-300; }
+  code, pre { @apply font-mono text-sm; }
+}
+
+@layer components {
+  .panel { @apply rounded-lg border border-stone-200 bg-white p-4 shadow-sm dark:border-stone-800 dark:bg-stone-900; }
+  .muted { @apply text-sm text-stone-500 dark:text-stone-400; }
+  .text { @apply whitespace-pre-wrap break-words text-sm leading-relaxed; }
+  .issue-id { @apply font-mono text-xs font-medium; }
+  .rows > li { @apply border-b border-stone-100 py-1.5 text-sm last:border-0 dark:border-stone-800; }
+
+  .alert { @apply my-2 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/40; }
+  .alert-bad { @apply border-red-600 bg-red-50 dark:bg-red-950/40; }
+
+  .pill { @apply ml-1 inline-block rounded px-1.5 py-px align-middle text-[0.7rem] font-medium leading-tight whitespace-nowrap; }
+  .st-ready { @apply bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200; }
+  .st-in_progress { @apply bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200; }
+  .st-blocked { @apply bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-200; }
+  .st-deferred { @apply bg-violet-100 text-violet-800 dark:bg-violet-900/60 dark:text-violet-200; }
+  .st-closed { @apply bg-stone-200 text-stone-600 dark:bg-stone-800 dark:text-stone-300; }
+  .st-epic { @apply bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200; }
+  .st-other { @apply bg-stone-100 text-stone-700 dark:bg-stone-800 dark:text-stone-300; }
+  .settings { @apply mt-2 divide-y divide-stone-100 text-sm dark:divide-stone-800; }
+  .settings-row { @apply grid gap-x-4 gap-y-0.5 py-1.5 sm:grid-cols-[12rem_1fr]; }
+  .settings-row dt { @apply font-medium text-stone-600 dark:text-stone-300; }
+  .group-head { @apply mb-2 border-b border-stone-200 pb-1 dark:border-stone-700; }
+  .prio { @apply font-mono text-[0.7rem] text-stone-400; }
+
+  .stat { @apply rounded-md bg-stone-100 px-2.5 py-1 text-sm tabular-nums dark:bg-stone-800; }
+
+  .tree > li { @apply border-l-2 border-stone-200 py-1 pl-2 text-sm dark:border-stone-700; }
+  .tree > li.closed { @apply opacity-60; }
+  .marker-ready { @apply font-semibold text-emerald-700 dark:text-emerald-400; }
+
+  .board { @apply grid auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2; }
+  .column { @apply rounded-lg bg-stone-100 p-2 dark:bg-stone-900; }
+  .column h3 { @apply mt-0 px-1; }
+  .column h4 { @apply px-1; }
+  .card { @apply mb-1.5 rounded-md border border-stone-200 bg-white px-2 py-1.5 text-sm shadow-xs dark:border-stone-800 dark:bg-stone-950; }
+
+  .filters { @apply flex flex-wrap items-end gap-2 text-sm; }
+  .filters label { @apply flex flex-col gap-0.5 text-xs text-stone-500 dark:text-stone-400; }
+
+  /* Dashboard charts (docs/design.md, Overview). Colors by role, light and dark
+     both chosen (not flipped) and checked with the dataviz validator: the four
+     work hues pass in both modes; red/aqua sit at the CVD floor in dark and aqua
+     is under 3:1 in light, so every part is also named with its count in the
+     legend, and touching parts are split by a 2px gap. */
+  .viz {
+    --work-in_progress: #257de0; --work-ready: #00b894; --work-blocked: #ec4647;
+    --work-deferred: #6a4ce2; --work-waiting: #a8a29e;
+    --meter-track: #cce3fd; --meter-fill: #257de0; --column: #257de0; --baseline: #d6d3d1;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz {
+      --work-in_progress: #338ced; --work-ready: #00a888; --work-blocked: #eb6263;
+      --work-deferred: #9887ef; --work-waiting: #57534e;
+      --meter-track: #0e3d7e; --meter-fill: #338ced; --column: #338ced; --baseline: #44403c;
+    }
+  }
+  .seg { @apply flex h-7 gap-[2px]; }
+  .seg > span { @apply flex min-w-[3px] items-center overflow-visible rounded px-1.5 text-xs font-semibold whitespace-nowrap text-white; }
+  .swatch { @apply inline-block size-2.5 shrink-0 rounded-sm align-middle; }
+  .meter { @apply h-2 overflow-hidden rounded-full; background: var(--meter-track); }
+  .meter > span { @apply block h-full rounded-full; background: var(--meter-fill); }
+  .columns { @apply flex h-12 items-end gap-[2px] border-b; border-color: var(--baseline); }
+  .columns > span { @apply flex h-full flex-1 items-end; }
+  .columns > span > span { @apply block w-full rounded-t; background: var(--column); }
+  .card-project { @apply flex min-w-0 flex-col gap-3; }
+
+  /* Change lists (feed, recent changes, issue history): feedview.feed_days rendered
+     by the event_feed macro. One block per issue, sentences inside, the dot's
+     colour repeats what the words say. A block's height is bounded (two-line
+     title and details, newest three changes). live.js marks a block that hides
+     something .expandable; hover only highlights it, a click (tap, Enter)
+     anywhere but its links opens it in place (.open), one at a time. */
+  .ev-day { @apply mt-4 mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500 first:mt-0 dark:text-stone-400; }
+  .ev-list > li { @apply relative border-b border-stone-100 last:border-0 dark:border-stone-800; }
+  .ev-body { @apply -mx-2 rounded-md bg-white px-2 py-2.5 dark:bg-stone-900; }
+  .ev-group.expandable { cursor: zoom-in; }
+  .ev-group.open { cursor: zoom-out; }
+  .ev-group.expandable:hover > .ev-body, .ev-group:focus-visible > .ev-body { @apply bg-stone-50 dark:bg-stone-800; }
+  .ev-group:focus-visible { @apply outline-none; }
+  .ev-group:focus-visible > .ev-body { @apply ring-2 ring-sky-500; }
+  .ev-group.open > .ev-body { @apply bg-sky-50/60 ring-1 ring-sky-200 dark:bg-sky-950/40 dark:ring-sky-900; }
+  .ev-head { @apply flex flex-wrap items-baseline gap-x-2 gap-y-0.5; }
+  .ev-title { @apply line-clamp-2 min-w-0 font-medium break-words text-stone-900 dark:text-stone-100; }
+  .ev-meta { @apply flex items-baseline gap-2 text-stone-500 dark:text-stone-400; }
+  .ev-project { @apply rounded bg-stone-100 px-1.5 text-xs dark:bg-stone-800; }
+  .ev-actions { @apply mt-1.5 space-y-1.5; }
+  .ev-action { @apply flex gap-2 text-sm leading-snug; }
+  .ev-dot { @apply mt-1.5 size-2 shrink-0 rounded-full; }
+  .tone-done { @apply bg-emerald-500; }
+  .tone-new { @apply bg-sky-500; }
+  .tone-active { @apply bg-amber-500; }
+  .tone-bad { @apply bg-red-500; }
+  .tone-link { @apply bg-violet-400; }
+  .tone-quiet { @apply bg-stone-300 dark:bg-stone-600; }
+  .ev-text { @apply text-stone-800 dark:text-stone-200; }
+  .ev-detail { @apply mt-0.5 line-clamp-2 whitespace-pre-line break-words text-stone-600 dark:text-stone-400; }
+  .ev-earlier-note { @apply mt-1.5 text-xs text-stone-500 dark:text-stone-400; }
+  .ev-earlier-note::before { content: "+ "; }
+  .ev-earlier { @apply hidden; }
+  .open .ev-earlier { @apply block; }
+  .open .ev-earlier-note { @apply hidden; }
+  .open :is(.ev-detail, .ev-title) { @apply line-clamp-none; }
+  .ev-foot { @apply mt-1.5 pl-4 text-xs text-stone-500 dark:text-stone-400; }
+  .ev-actor { @apply font-medium text-stone-600 dark:text-stone-300; }
+
+  #live-state[data-state="live"] { @apply text-emerald-700 dark:text-emerald-400; }
+  #live-state[data-state="reconnecting"], #live-state[data-state="error"], #live-state[data-state="offline"] { @apply text-amber-700 dark:text-amber-400; }
+  .htmx-request #live, #live.htmx-request { @apply opacity-60 transition-opacity; }
+}

@@ -1,0 +1,61 @@
+{% from "_macros.html" import issue_link, event_feed, pills, stale_banner with context %}
+{% set i = issue %}
+{{ stale_banner(project) }}
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+<article class="panel lg:col-span-2">
+  <p class="issue-id text-stone-500">{{ i.id }}</p>
+  <h2>{{ i.title }}</h2>
+  <p class="mt-1 text-sm">{{ i.issue_type }} · {{ (i.status or "?") | replace("_", " ") }} · priority {{ i.priority }}
+    {% if i.ready %} · <strong>ready</strong>{% endif %}
+    {% if i.blocked %} · <strong>blocked</strong>{% endif %}
+    {% if i.labels %} · labels: {{ i.labels | join(", ") }}{% endif %}</p>
+  {% if i.in_progress_but_blocked %}
+  <p class="alert" role="alert"><strong>In progress but blocked.</strong> Work has started while bd still reports this issue blocked.</p>
+  {% endif %}
+  {% if i.blocked %}
+  <p class="mt-2 text-sm">bd says it is blocked by: {% for b in i.bd_blocked_by %}<a class="issue-id" href="{{ url_for('issue_page', slug=project.slug, issue_id=b) }}">{{ b }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.
+  {% if i.root_blockers %}Must close first: {% for r in i.root_blockers %}{{ issue_link(project.slug, r) }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+  {% endif %}
+  {% if i.parent %}<p class="mt-1 text-sm">Part of {{ issue_link(project.slug, i.parent) }}</p>{% endif %}
+
+  {% if i.description %}<h3>Description</h3><div class="text">{{ i.description }}</div>{% endif %}
+  {% if i.notes %}<h3>Notes</h3><div class="text">{{ i.notes }}</div>{% endif %}
+  {% if i.close_reason %}<h3>Close reason</h3><div class="text">{{ i.close_reason }}</div>{% endif %}
+
+  {% if i.comment_count %}
+  <h3>Comments</h3>
+  {% if comments is none %}<p class="muted">bd could not give this issue's {{ i.comment_count }} comment{{ "s" if i.comment_count != 1 }} just now.</p>
+  {% else %}<ul class="rows">{% for c in comments %}<li><p class="muted text-xs">{{ c.created_at or "?" }}{% if c.author %} · {{ c.author }}{% endif %}</p><div class="text">{{ c.text }}</div></li>{% endfor %}</ul>{% endif %}
+  {% endif %}
+
+  <h3>History</h3>
+  {% if event_days %}{{ event_feed(event_days, show_project=False, show_issue=False) }}
+  {% else %}<p class="muted">No changes recorded since Minuit started watching.</p>{% endif %}
+</article>
+
+<aside class="panel self-start">
+  <p><a class="font-medium" href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}">Explore dependencies</a></p>
+  <h3>Waits on</h3>
+  {% if i.waits_on %}<ul class="rows">{% for d in i.waits_on %}<li>{{ issue_link(project.slug, d) }}</li>{% endfor %}</ul>{% else %}<p class="muted">Nothing.</p>{% endif %}
+  <h3>Waited on by</h3>
+  {% if i.waited_on_by %}<ul class="rows">{% for d in i.waited_on_by %}<li>{{ issue_link(project.slug, d) }}</li>{% endfor %}</ul>{% else %}<p class="muted">Nothing.</p>{% endif %}
+  {% if i.children %}<h3>Children</h3><ul class="rows">{% for c in i.children %}<li>{{ issue_link(project.slug, c) }}</li>{% endfor %}</ul>{% endif %}
+  {% if i.related_out or i.related_in %}
+  <h3>Other links (context, not prerequisites)</h3>
+  <ul class="rows">
+  {% for d in i.related_out %}<li>{{ d.kind }} → {{ issue_link(project.slug, d) }}</li>{% endfor %}
+  {% for d in i.related_in %}<li>{{ issue_link(project.slug, d) }} → {{ d.kind }} this</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <h3>Details</h3>
+  <ul class="rows">
+    <li>Created {{ i.created_at or "?" }}{% if i.created_by %} by {{ i.created_by }}{% endif %}</li>
+    <li>Updated {{ i.updated_at or "?" }}</li>
+    {% if i.started_at %}<li>Started {{ i.started_at }}</li>{% endif %}
+    {% if i.closed_at %}<li>Closed {{ i.closed_at }}</li>{% endif %}
+    {% if i.owner %}<li>Owner {{ i.owner }}</li>{% endif %}
+    {% if i.assignee %}<li>Assignee {{ i.assignee }}</li>{% endif %}
+    {% if i.comment_count %}<li>{{ i.comment_count }} comment{{ "s" if i.comment_count != 1 }}</li>{% endif %}
+  </ul>
+</aside>
+</div>

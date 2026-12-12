@@ -1,0 +1,48 @@
+{% from "_macros.html" import event_feed, stale_banner, issue_link with context %}
+{% from "_card.html" import project_card with context %}
+{% if config_error %}
+  <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ config_error }}</p>
+{% endif %}
+{% if projects.total %}
+<div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
+  <section class="xl:col-span-2">
+    <p class="muted mb-2" id="project-tally">
+      {% if projects.rows | length < projects.total %}Showing {{ projects.rows | length }} of {{ projects.total }}.{% else %}{{ projects.total }} {{ "project" if projects.total == 1 else "projects" }}.{% endif %}
+      {% if projects.tally.attention %}{{ projects.tally.attention }} {{ "needs" if projects.tally.attention == 1 else "need" }} attention.{% endif %}
+      {% if projects.show != "all" or projects.q or projects.group %}<a href="{{ url_for('overview') }}">Show all</a>{% endif %}
+    </p>
+    {% if projects.sections %}
+    <div id="project-list">
+    {% for sec in projects.sections %}
+      <section class="mb-6" data-group="{{ sec.name }}" aria-labelledby="group-{{ loop.index }}">
+        <h2 id="group-{{ loop.index }}" class="group-head">{{ sec.name }}
+          <span class="muted text-sm font-normal">· {{ sec.rows | length }} {{ "project" if sec.rows | length == 1 else "projects" }}
+          {%- if sec.in_progress %} · {{ sec.in_progress }} in progress{% endif %}
+          {%- if sec.attention %} · {{ sec.attention }} {{ "needs" if sec.attention == 1 else "need" }} attention{% endif %}</span></h2>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {% for p in sec.rows %}{{ project_card(p) }}{% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+    </div>
+    {% elif projects.rows %}
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2" id="project-list">
+    {% for p in projects.rows %}{{ project_card(p) }}{% endfor %}
+    </div>
+    {% else %}
+    <p class="panel muted">No project matches.</p>
+    {% endif %}
+  </section>
+  {% if event_days %}
+  <section class="panel self-start">
+    <h2>Recent changes</h2>
+    <div id="recent-events" class="mt-2">{{ event_feed(event_days) }}</div>
+    <p class="mt-2 text-sm"><a href="{{ url_for('feed_page') }}">Full feed</a></p>
+  </section>
+  {% endif %}
+</div>
+{% elif not config_error %}
+  <p class="panel">No projects registered yet. In a Claude Code session inside a beads repo, run
+  <code>/minuit register</code> (from the companion mod), or add a <code>[[project]]</code> entry to
+  {{ config_source or "%USERPROFILE%\\.minuit\\config.toml" }}. Minuit picks it up within a few seconds.</p>
+{% endif %}

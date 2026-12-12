@@ -1,0 +1,216 @@
+"""What the settings page shows: the settings Minuit is running with, read-only.
+
+A pure function of the running config and a few facts the app gathers (where
+the file is, when it was loaded, which bd was found). The page never changes a
+setting: `bd` names the program Minuit runs, so a route that wrote settings
+would let anyone who can reach Minuit choose what runs (docs/design.md).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from minuit.registry import (
+    DEFAULT_HOST,
+    DEFAULT_POLL_SECONDS,
+    DEFAULT_PORT,
+    DEFAULT_PULL_SECONDS,
+    DEFAULT_STALE_MINUTES,
+    Config,
+    Project,
+    is_loopback,
+)
+
+# Every environment variable Minuit reads (docs/configuration.md, Environment variables).
+ENVIRONMENT = ("MINUIT_HOME", "MINUIT_CONFIG", "MINUIT_PORT", "MINUIT_BD", "MINUIT_BD_METRICS")
+
+
+@dataclass(frozen=True)
+class Setting:
+    name: str
+    value: str
+    is_default: bool = False
+    anchor: str | None = None  # the entry in docs/configuration.md
+    note: str | None = None
+
+
+@dataclass
+class Section:
+    title: str
+    settings: list[Setting]
+    anchor: str | None = None
+    note: str | None = None
+
+
+@dataclass
+class ProjectSettings:
+    name: str
+    slug: str
+    settings: list[Setting]
+
+
+@dataclass
+class SettingsPage:
+    file: Path
+    file_found: bool
+    file_chosen_by: str
+    loaded_at: datetime | None
+    error: str | None
+    sections: list[Section] = field(default_factory=list)
+    projects: list[ProjectSettings] = field(default_factory=list)
+    environment: list[Setting] = field(default_factory=list)
+
+
+def shorten(text: str, keep: int = 6) -> str:
+    """Show the start and end of a long identifier, such as the Access audience tag."""
+    return text if len(text) <= 2 * keep + 3 else f"{text[:keep]}…{text[-4:]}"
+
+
+def _seconds(value: float) -> str:
+    return f"{value:g} s"
+
+
+def _project(p: Project) -> ProjectSettings:
+    rows = []
+    if p.remote:
+        rows.append(Setting("remote", p.remote, anchor="remote",
+                            note=f"Minuit's copy is in {p.path}"))
+        rows.append(Setting("pull_seconds", _seconds(p.pull_seconds), p.pull_seconds == DEFAULT_PULL_SECONDS,
+                            "pull_seconds"))
+    else:
+        rows.append(Setting("path", str(p.path), anchor="path"))
+    rows.append(Setting("name", p.name, anchor="name"))
+    rows.append(Setting("group", p.group or "none", p.group is None, "group"))
+    rows.append(Setting("gate_label", p.gate_label or "none", p.gate_label is None, "gate_label"))
+    rows.append(Setting("lane_prefixes", ", ".join(p.lane_prefixes) or "none", not p.lane_prefixes,
+                        "lane_prefixes"))
+    rows.append(Setting("stale_minutes", f"{p.stale_minutes} min", p.stale_minutes == DEFAULT_STALE_MINUTES,
+                        "stale_minutes"))
+    rows.append(Setting("readers", ", ".join(p.readers) or "everyone who gets in", not p.readers, "readers",
+                        "who sees it from another computer; this computer sees every project"))
+    if p.mode == "server":
+        rows.append(Setting("poll_seconds", _seconds(p.poll_seconds), p.poll_seconds == DEFAULT_POLL_SECONDS,
+                            "poll_seconds", note=f"shared Dolt server {p.server}" if p.server else None))
+    return ProjectSettings(name=p.name, slug=p.slug, settings=rows)
+
+
+def settings_page(
+    config: Config,
+    *,
+    config_path: Path,
+    file_exists: bool,
+    loaded_at: datetime | None,
+    error: str | None,
+    listening_port: int | None,
+    listening_host: str = DEFAULT_HOST,
+    bd_path: Path | None,
+    bd_error: str | None,
+    bd_versions: set[str],
+    tested_bd_version: str,
+    environ: Mapping[str, str],
+) -> SettingsPage:
+    if environ.get("MINUIT_CONFIG"):
+        chosen = "set by MINUIT_CONFIG"
+    elif environ.get("MINUIT_HOME"):
+        chosen = "in the folder MINUIT_HOME names"
+    else:
+        chosen = "the default place"
+
+    port_note = None
+    if environ.get("MINUIT_PORT"):
+        port_note = f"MINUIT_PORT overrides this; Minuit listens on {listening_port}" if listening_port else \
+            "MINUIT_PORT overrides this"
+    elif listening_port and listening_port != config.port:
+        port_note = f"Minuit is listening on {listening_port}; restart it to use this port"
+
+    if listening_host != config.host:
+        host_note = f"Minuit is listening on {listening_host}; restart it to use this address"
+    elif is_loopback(config.host):
+        host_note = "this computer only"
+    else:
+        host_note = "other computers on your network can reach Minuit; [auth] decides what they need"
+
+    if bd_path is not None:
+        found = "the bd setting" if config.bd else ("MINUIT_BD" if environ.get("MINUIT_BD") else "PATH")
+        bd_value, bd_note = str(bd_path), f"found through {found}"
+        if bd_versions:
+            versions = ", ".join(sorted(bd_versions))
+            bd_note += f"; version {versions}"
+            if bd_versions != {tested_bd_version}:
+                bd_note += f" (Minuit was tested with {tested_bd_version})"
+    else:
+        bd_value, bd_note = str(config.bd) if config.bd else "not found", bd_error
+
+    general = Section("General", [
+        Setting("port", str(config.port), config.port == DEFAULT_PORT, "port", port_note),
+        Setting("host", config.host, config.host == DEFAULT_HOST, "host", host_note),
+        Setting("bd", bd_value, config.bd is None, "bd", bd_note),
+        Setting("data folder", str(config.data_dir), not environ.get("MINUIT_HOME"),
+                note="minuit.db (history), heartbeats and mirrors live here"
+                     + ("; set by MINUIT_HOME" if environ.get("MINUIT_HOME") else "")),
+    ], anchor="top-level-settings")
+
+    auth = config.auth
+    rows = [
+        Setting("provider", auth.provider, auth.provider == "none", "provider",
+                {"none": "no sign-in is checked", "cloudflare-access": "Cloudflare Access checks who you are"}
+                .get(auth.provider, "a sign-in service in front of Minuit checks who you are")),
+        Setting("required", "yes" if auth.required else "no", auth.required, "required",
+                "a request from elsewhere with no sign-in is refused" if auth.required else
+                "a request from elsewhere with no sign-in is let in, anonymously"),
+    ]
+    if auth.allow_anonymous_on_network:
+        rows.append(Setting("allow_anonymous_on_network", "yes", False, "allow_anonymous_on_network",
+                            "required = false is allowed while other computers on your network can reach Minuit"))
+    if auth.jwt:
+        t = auth.jwt
+        rows += [
+            Setting("header", t.header, t.header == "Authorization", "header",
+                    "as Authorization: Bearer <token>" if t.header.lower() == "authorization" else None),
+            Setting("jwks_url", t.jwks_url, anchor="jwks_url", note="Minuit fetches the public keys from here"),
+            Setting("issuer", t.issuer, anchor="issuer"),
+            Setting("audience", t.audience, anchor="audience"),
+            Setting("algorithms", ", ".join(t.algorithms), t.algorithms == ("RS256", "ES256"), "algorithms"),
+        ]
+    if auth.access:
+        rows += [
+            Setting("team_domain", auth.access.team_domain, anchor="team_domain"),
+            Setting("audience", shorten(auth.access.audience), anchor="audience",
+                    note="shortened; it is an identifier, not a secret"),
+        ]
+    if auth.provider == "none" and auth.required:
+        auth_note = "Requests from other machines are refused. Minuit works on this computer only."
+    elif auth.required:
+        auth_note = "Requests from other machines need a valid sign-in. Requests on this computer don't."
+    elif auth.provider == "none":
+        auth_note = "Open: anyone who can reach Minuit from another computer can read everything in it."
+    else:
+        auth_note = ("Anyone who can reach Minuit can read everything in it. A valid sign-in only says who someone is; "
+                     "a sign-in that is present but invalid is still refused.")
+    access = Section("Sign-in", rows, anchor="auth-sign-in-optional", note=auth_note)
+
+    features = Section("Features", [
+        Setting("pwa", "on" if config.pwa else "off", not config.pwa, "pwa",
+                "installable app with offline copies on devices" if config.pwa else
+                "not installable; nothing kept on devices"),
+    ], anchor="features-optional-parts-optional")
+
+    environment = [
+        Setting(name, environ[name] if environ.get(name) else "not set", not environ.get(name),
+                note=None)
+        for name in ENVIRONMENT
+    ]
+
+    return SettingsPage(
+        file=config.source or config_path,
+        file_found=file_exists,
+        file_chosen_by=chosen,
+        loaded_at=loaded_at,
+        error=error,
+        sections=[general, access, features],
+        projects=[_project(p) for p in config.projects],
+        environment=environment,
+    )

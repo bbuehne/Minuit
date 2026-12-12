@@ -1,0 +1,4 @@
+{% from "_macros.html" import event_feed with context %}
+{% if event_days %}
+{{ event_feed(event_days, show_project=not filters.project) }}
+{% else %}<p class="muted">No matching changes.</p>{% endif %}

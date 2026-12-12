@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{% if filters.q %}{{ filters.q }} · {% endif %}Search · Minuit{% endblock %}
+{% block content %}
+<div class="panel">
+<h2>Search</h2>
+<form class="filters mt-2" method="get" action="{{ url_for('search_page') }}" role="search"
+      hx-get="{{ url_for('search_page') }}" hx-target="#live" hx-push-url="true"
+      hx-trigger="submit, change from:select, input changed delay:300ms from:input">
+  <label class="grow">Words in title, description or notes
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="for example: printer timeout" autofocus></label>
+  <label>Project
+    <select name="project"><option value="">All</option>
+    {% for p in projects %}<option value="{{ p.slug }}"{% if filters.project == p.slug %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select></label>
+  <label>State
+    <select name="state"><option value="">Any</option>
+    {% for s in ("ready", "blocked") %}<option{% if filters.state == s %} selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select></label>
+  {% for name, title, key in (("status", "Status", "status"), ("type", "Type", "issue_type"), ("label", "Label", "label"), ("assignee", "Assignee", "assignee"), ("epic", "Epic", "epic")) %}
+  <label>{{ title }}
+    <select name="{{ name }}"><option value="">Any</option>
+    {% for v in facets.get(key, []) %}<option{% if filters[name] == v %} selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select></label>
+  {% endfor %}
+  <label>Priority
+    <select name="priority"><option value="">Any</option>
+    {% for n in range(5) %}<option value="{{ n }}"{% if filters.priority == n | string %} selected{% endif %}>P{{ n }}</option>{% endfor %}
+    </select></label>
+  <label>Actor
+    <select name="actor"><option value="">Anyone</option>
+    {% for a in actors %}<option{% if filters.actor == a %} selected{% endif %}>{{ a }}</option>{% endfor %}
+    </select></label>
+  <button type="submit">Search</button>
+</form>
+<div id="live" class="mt-3">{% include "_search.html" %}</div>
+</div>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% from "_macros.html" import issue_link, event_feed, stale_banner with context %}
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+<div class="lg:col-span-2">
+  <section class="panel" data-project="{{ p.slug }}" data-stale="{{ 'true' if p.stale else 'false' }}">
+    <div class="flex flex-wrap items-baseline gap-x-4">
+      <h2>{{ p.name }}</h2>
+      <nav class="flex gap-3 text-sm">
+        <a href="{{ url_for('board_page', slug=p.slug) }}">Board</a>
+        <a href="{{ url_for('feed_page') }}?project={{ p.slug }}">Feed</a>
+        <a href="{{ url_for('search_page') }}?project={{ p.slug }}">Search</a>
+      </nav>
+    </div>
+    {{ stale_banner(p) }}
+    {% for w in p.warnings %}<p class="alert" role="alert">Warning: {{ w }}</p>{% endfor %}
+    {% if p.counts %}
+    <p class="counts mt-2 flex flex-wrap gap-1.5">
+      <span class="stat">{{ p.counts.total }} issues:</span>
+      <span class="stat">{{ p.counts.ready }} ready,</span>
+      <span class="stat">{{ p.counts.blocked }} blocked,</span>
+      <span class="stat">{{ p.counts.get("in_progress", 0) }} in progress,</span>
+      <span class="stat">{{ p.counts.get("open", 0) }} open,</span>
+      <span class="stat">{{ p.counts.get("deferred", 0) }} deferred,</span>
+      <span class="stat">{{ p.counts.get("closed", 0) }} closed.</span>
+    </p>
+    {% else %}
+    <p class="muted">No data yet.</p>
+    {% endif %}
+
+    {% if p.attention %}
+    {% set a = p.attention %}
+    <h3>Needs attention</h3>
+    {% if not (a.in_progress_but_blocked or a.quiet or a.reopened) %}<p class="muted">Nothing right now.</p>{% endif %}
+    {% if a.in_progress_but_blocked %}
+    <h4>In progress but blocked</h4>
+    <ul class="rows">{% for i in a.in_progress_but_blocked %}
+      <li>{{ issue_link(p.slug, i) }} <span class="muted">— waits on</span> {% for r in i.root_blockers %}{{ issue_link(p.slug, r) }}{% if not loop.last %}, {% endif %}{% endfor %}</li>
+    {% endfor %}</ul>
+    {% endif %}
+    {% if a.quiet %}
+    <h4>In progress, no update for more than {{ p.stale_minutes or 30 }} minutes</h4>
+    <ul class="rows">{% for i in a.quiet %}<li>{{ issue_link(p.slug, i) }} <span class="muted">— quiet {{ i.quiet_minutes }} min</span></li>{% endfor %}</ul>
+    {% endif %}
+    {% if a.reopened %}
+    <h4>Reopened in the last day</h4>
+    <ul class="rows">{% for i in a.reopened %}<li>{{ issue_link(p.slug, i) }} <span class="muted">— {{ i.reopened_at }}{% if i.actor %} by {{ i.actor }}{% endif %}</span></li>{% endfor %}</ul>
+    {% endif %}
+    {% endif %}
+
+    {% if p.gates %}
+    <h3>Gates</h3>
+    <ul class="rows">{% for g in p.gates %}
+      <li class="flex flex-wrap items-center gap-x-2">
+        <span class="min-w-0 flex-1">{{ issue_link(p.slug, g) }}</span>
+        <span class="muted whitespace-nowrap">{{ g.blockers_closed }} of {{ g.blockers_total }} prerequisites closed</span>
+        <progress value="{{ g.blockers_closed }}" max="{{ g.blockers_total or 1 }}"></progress></li>
+    {% endfor %}</ul>
+    {% endif %}
+
+    {% if p.epics %}
+    <h3>Epics</h3>
+    <ul class="rows">{% for e in p.epics %}
+      <li>
+        <div class="flex flex-wrap items-center gap-x-2">
+          <span class="min-w-0 flex-1">{{ issue_link(p.slug, e) }}</span>
+          <span class="muted whitespace-nowrap">{{ e.children_closed }} of {{ e.children_total }} closed</span>
+          <progress value="{{ e.children_closed }}" max="{{ e.children_total or 1 }}"></progress>
+        </div>
+        {% if e.root_blockers %}<div class="muted pl-4">waits on {% for r in e.root_blockers %}{{ issue_link(p.slug, r) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+      </li>
+    {% endfor %}</ul>
+    {% endif %}
+
+    <p class="muted mt-3 text-xs">Last refresh: {{ p.refreshed_at or "never" }} · bd {{ p.bd_version or "?" }} · {{ p.path }}</p>
+  </section>
+</div>
+<section class="panel self-start">
+  <h2>Recent changes</h2>
+  {% if event_days %}
+  <div id="recent-events" class="mt-2">{{ event_feed(event_days, show_project=False) }}</div>
+  {% else %}<p class="muted mt-2">None yet.</p>{% endif %}
+  <p class="mt-2 text-sm"><a href="{{ url_for('feed_page') }}?project={{ p.slug }}">Full feed for {{ p.name }}</a></p>
+</section>
+</div>

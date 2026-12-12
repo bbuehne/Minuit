@@ -1,0 +1,338 @@
+# Configuration reference
+
+This page lists every setting Minuit reads: the settings in `config.toml`, then the environment variables. Other pages link here rather than repeat them.
+
+## Where the file is
+
+Minuit reads one TOML file:
+
+- Windows: `%USERPROFILE%\.minuit\config.toml`
+- macOS and Linux: `~/.minuit/config.toml` (untested)
+
+To put it somewhere else, set `MINUIT_CONFIG` or `MINUIT_HOME` (see [Environment variables](#environment-variables)).
+
+If the file is missing, Minuit still starts. It watches no projects and its overview says so. You don't have to edit the file by hand: in Claude Code, the companion mod's `/minuit register` adds the current repo to it (see `companion/minuit-companion/README.md`).
+
+## Changes while Minuit runs
+
+Minuit checks the file every 2 seconds. When the file changes:
+
+- **Applied at once:** projects added, removed or changed, every per-project setting, `bd`, `[auth]` (or `[access]`) and `[features]`. Only the projects that changed restart their monitoring; the others carry on.
+- **Applied at the next restart:** `port` and `host`. While Minuit listens where other computers can reach it, a change that would let them in without signing in is not applied (see [`allow_anonymous_on_network`](#allow_anonymous_on_network)).
+- **A mistake changes nothing.** If the file no longer loads (a TOML error, a path that isn't a beads repo, a duplicate name), Minuit keeps watching what it already watched and shows the error on the overview until the file is fixed. The same happens if the file disappears for a moment while an editor saves it.
+- **History is kept.** Removing a project keeps its history. Registering it again continues where it left off.
+
+To see the settings Minuit is running with, open **Settings** in Minuit's menu (`/settings`). It shows which file Minuit reads and when it last loaded it, each setting's value with defaults marked, the bd it found and its version, and the environment variables. The page is read-only: settings change only in the file. That is deliberate. `bd` names the program Minuit runs, so a page that could change settings would let anyone who can open Minuit choose what runs on your computer.
+
+## A complete example
+
+```toml
+port = 8765
+# bd = "C:/path/to/bd.exe"
+
+[[project]]
+path = "C:/path/to/your-repo"
+name = "Your repo"
+group = "Platform team"
+gate_label = "gate"
+lane_prefixes = ["model:", "layer:"]
+stale_minutes = 30
+
+# A team that syncs beads through git: give the Dolt remote instead of a path.
+[[project]]
+remote = "git+https://github.com/your-org/your-repo.git"
+name = "Team repo"
+pull_seconds = 60
+
+[auth]
+provider = "cloudflare-access"
+required = true
+team_domain = "yourteam.cloudflareaccess.com"
+audience = "the Access application's AUD tag"
+
+[features]
+pwa = true
+```
+
+Only `path` or `remote` is required for each project. Everything else is optional.
+
+## Top-level settings
+
+### `port`
+
+The port Minuit serves on.
+
+- Default: `8765`
+- Allowed: a whole number from 1 to 65535
+- Takes effect at the next restart. `MINUIT_PORT` overrides it.
+
+### `host`
+
+The address Minuit listens on.
+
+- Default: `"127.0.0.1"`, this computer only. Other computers can reach Minuit only through a tunnel or proxy you set up.
+- Allowed: an IP address, such as `"0.0.0.0"` (every IPv4 address this computer has), `"::"` (every address), or one of this computer's addresses such as `"192.168.1.5"`; or a host name.
+- Takes effect at the next restart.
+
+Set it only to reach Minuit from other computers on your network without a tunnel. Then:
+
+- A request counts as local only if it comes from this computer's own loopback address. Every other request is treated as remote, and `[auth]` decides what it needs: with the defaults, every one is refused.
+- With `required = false` under `[auth]`, anyone on your network could read everything in Minuit without signing in. Minuit refuses that config unless you also set [`allow_anonymous_on_network = true`](#allow_anonymous_on_network).
+- If the file has a problem when Minuit starts, Minuit listens on `127.0.0.1` until the file is fixed and Minuit restarts, so a mistake never leaves it open to the network.
+- Windows may ask whether to let Python through the firewall the first time Minuit listens on the network.
+
+Minuit serves plain HTTP. On a network you don't fully trust, use a tunnel or a proxy with HTTPS instead ([remote access](remote-access.md)).
+
+### `bd`
+
+The full path to the `bd` executable.
+
+- Default: none. Minuit uses `MINUIT_BD` if it is set, then `bd` on your `PATH`. If `PATH` finds the npm wrapper, Minuit runs the real bd it would start instead: `bd.exe` beside `bd.cmd` on Windows, `bin/bd` beside `bin/bd.js` on macOS and Linux (where `PATH`'s `bd` is followed through links, as Homebrew and npm make).
+- Set it only when Minuit can't find bd, or when you want a particular copy.
+
+```toml
+bd = "C:/path/to/bd.exe"
+```
+
+## `[[project]]`: one per repo
+
+Each `[[project]]` table is one beads project. Give **either** `path` **or** `remote`, not both.
+
+### `path`
+
+A beads repo on this computer: the folder that contains `.beads`.
+
+- A relative path is taken from the folder that holds `config.toml`.
+- The repo's `.beads/metadata.json` must exist and name a `project_id`.
+- Minuit reads both embedded projects (a local database) and shared-server projects (`dolt_mode` `server`), which it detects from that file. Minuit only reads; it never writes to the repo.
+
+### `remote`
+
+A team's beads, synced through git, for a repo you don't have checked out.
+
+- The value is the Dolt remote, for example `git+https://github.com/your-org/your-repo.git`.
+- Minuit keeps its own copy under `~/.minuit/mirrors` and pulls into it. It never writes to anyone's repo and never pushes.
+- Don't put a password or token in the URL; Minuit refuses one. Let git's credential manager supply it. Over https Minuit refuses any user name too, since a token often stands in for one. Over SSH a user name alone is fine, as in `git+ssh://git@github.com/your-org/your-repo.git`. Remotes that need credentials, SSH ones included, are untested.
+- See [Teams](teams.md) for team setups.
+
+### `name`
+
+What the project is called on every page.
+
+- Default: the folder name for `path`, or the last part of the URL for `remote` (without `.git`).
+- Names must be unique, ignoring case and punctuation, because each one also becomes the project's address in Minuit's URLs.
+
+### `group`
+
+A heading the overview sorts projects under, such as a team or a client.
+
+- Default: none. Projects without a group are listed together.
+- Must be non-empty text.
+
+### `gate_label`
+
+A bd label that marks gate tasks: checkpoints that wait on other work. The project page lists each gate with how many of its blockers are closed, and an issue's page shows the gates it feeds.
+
+- Default: none. With no gate label, the Gates section isn't shown.
+
+### `lane_prefixes`
+
+Label prefixes that split the board into lanes. An issue goes in the lane of its first label that starts with one of these prefixes.
+
+- Default: `[]`, no lanes.
+- Must be a list of text.
+
+```toml
+lane_prefixes = ["model:", "layer:"]
+```
+
+With this, issues labelled `model:sonnet` and `model:opus` sit in separate lanes.
+
+### `stale_minutes`
+
+How long an issue can be in progress with no change before the project page lists it as quiet.
+
+- Default: `30`
+- Must be a positive whole number of minutes.
+
+### `poll_seconds`
+
+For shared Dolt server projects only: how often Minuit asks the server whether anything changed. Embedded projects are watched through their files and don't use it.
+
+- Default: `5`
+- Allowed: 1 to 3600 seconds
+
+### `pull_seconds`
+
+For `remote` projects only: how often Minuit pulls the team's latest beads into its copy.
+
+- Default: `60`
+- Allowed: 10 to 86400 seconds
+
+### `readers`
+
+Who may see this project from another computer, by the email they signed in with. Use it when one Minuit serves several teams, so each person sees only their own team's projects.
+
+```toml
+[[project]]
+path = "C:/path/to/team-a-repo"
+readers = ["alice@example.com", "*@team-a.example.com"]
+```
+
+- A list of emails, or `"*@domain"` for everyone whose email is at that domain (not its subdomains). Case doesn't matter.
+- Default: none, which means everyone who gets past [`[auth]`](#auth-sign-in-optional) sees the project.
+- A request on this computer sees every project.
+- A request from elsewhere sees a project only if its sign-in email is listed. Someone who isn't signed in (with `required = false`), or whose sign-in has no email, sees only projects without `readers`.
+- A project someone may not see is missing from every page for them: the overview, the feed, search, settings, the live updates and the API answer as if it did not exist (404). If the config has a problem, they are told only that there is one, because the message can name another team's folder.
+- Needs a sign-in that says who someone is: `provider = "cloudflare-access"` or `"jwt"` under `[auth]`. With `provider = "none"`, nobody from elsewhere is signed in, so a project with `readers` is seen only on this computer.
+- Applies within a few seconds, like other project settings.
+
+## `[auth]`: sign-in (optional)
+
+This section decides what a request from another machine needs to get in: one that arrives through Cloudflare Tunnel or another proxy in front of Minuit. Requests made on this computer always get in without signing in.
+
+Minuit has no login of its own. It trusts a sign-in done in front of it, such as Cloudflare Access or another sign-in service that passes a signed token, or none at all if you choose.
+
+Without `[auth]` (or the older `[access]`), Minuit can only be used from this computer: requests from elsewhere are refused.
+
+```toml
+[auth]
+provider = "cloudflare-access"
+required = true
+team_domain = "yourteam.cloudflareaccess.com"
+audience = "the Access application's AUD tag"
+```
+
+Changes apply within a few seconds; you don't need to restart.
+
+### `provider`
+
+How someone proves who they are.
+
+- `"none"`: no sign-in is checked.
+- `"cloudflare-access"`: a valid Cloudflare Access token for your Access application. Needs `team_domain` and `audience`. Setting up the tunnel and Access is covered in [remote access](remote-access.md).
+- `"jwt"`: a valid signed token (a JWT) from another sign-in service in front of Minuit, such as a reverse proxy with a single sign-on add-on. Needs `jwks_url`, `issuer` and `audience`; `header` and `algorithms` are optional. See [Another sign-in service](#another-sign-in-service-provider--jwt).
+- Default: `"cloudflare-access"` if `team_domain` and `audience` are given, otherwise `"none"`.
+
+### `required`
+
+Whether a request from elsewhere must be signed in.
+
+- `true` or `false`. Default: `true`.
+- `true`: a request with no sign-in gets **403 Forbidden**. With `provider = "none"`, that means every request from elsewhere is refused.
+- `false`: a request with no sign-in is let in anonymously. A valid sign-in still says who someone is. A sign-in that is present but invalid (expired, or for another application) is still refused, because that usually means a mistake or an attack.
+- `provider = "none"` with `required = false` leaves Minuit **open**: anyone who can reach it through your tunnel or proxy can read everything in it, issue text included. Only do this behind something that already decides who gets through, such as a private network.
+- Whenever `required = false`, every page shows a red banner saying so, with a link to the settings page, and Minuit's log has a warning at startup and whenever `[auth]` changes to it. Set `required = true` to remove them.
+
+| `provider` | `required` | A request from elsewhere with no sign-in |
+|---|---|---|
+| `"none"` | `true` | Refused: Minuit works on this computer only (the default) |
+| `"none"` | `false` | Let in: open |
+| `"cloudflare-access"` | `true` | Refused |
+| `"cloudflare-access"` | `false` | Let in anonymously |
+| `"jwt"` | `true` | Refused |
+| `"jwt"` | `false` | Let in anonymously |
+
+### `allow_anonymous_on_network`
+
+Says that you mean to let other computers on your network in without signing in.
+
+- `true` or `false`. Default: `false`.
+- Matters only when [`host`](#host) is an address other computers can reach and `required = false`. Minuit refuses that config without it, at startup and while running.
+
+### `team_domain`
+
+Your Cloudflare Zero Trust team domain, for example `yourteam.cloudflareaccess.com`. Required with `provider = "cloudflare-access"`.
+
+### `audience`
+
+Who the token is meant for: its `aud` claim. Required with `provider = "cloudflare-access"` or `"jwt"`. It is an identifier, not a secret.
+
+- With Cloudflare Access: the Access application's AUD tag, from the Cloudflare dashboard.
+- With `"jwt"`: the audience your sign-in service puts in its tokens for Minuit, often a client ID or Minuit's address.
+
+### Another sign-in service (`provider = "jwt"`)
+
+Use this when something other than Cloudflare Access signs people in in front of Minuit, and adds a signed token to each request it passes on. Minuit checks the token's signature against the service's public keys, and its issuer, audience and expiry. Minuit learns who someone is from the token's `email` claim, or its `sub` claim when there is no email.
+
+```toml
+[auth]
+provider = "jwt"
+jwks_url = "https://sso.example.com/.well-known/jwks.json"
+issuer = "https://sso.example.com"
+audience = "minuit"
+# header = "Authorization"       # optional; the default reads "Authorization: Bearer <token>"
+# algorithms = ["RS256", "ES256"] # optional
+```
+
+Cloudflare Access works the same way with its settings filled in: the header `Cf-Access-Jwt-Assertion`, keys from `https://<team_domain>/cdn-cgi/access/certs`, issuer `https://<team_domain>`, and RS256.
+
+#### `jwks_url`
+
+Where the service publishes its public keys, as a JSON Web Key Set. Required. Look for "JWKS" or `jwks_uri` in its documentation; services that support OpenID Connect list it at `/.well-known/openid-configuration`.
+
+- Must start with `https://`. `http://` is allowed only for an address on this computer, such as `http://127.0.0.1:9000/keys`.
+- Must not contain a user name or password.
+- Minuit fetches the keys when the first request from elsewhere arrives, keeps them for up to an hour, and fetches again when a token names a key it hasn't seen.
+
+#### `issuer`
+
+The token's `iss` claim, exactly as the service writes it. Required.
+
+#### `header`
+
+The request header the service puts the token in. Default: `"Authorization"`, where only `Bearer <token>` counts. Any other header holds the token on its own. Check your service's documentation for the header it adds; some add the token only when told to.
+
+#### `algorithms`
+
+The signing algorithms Minuit accepts. Default: `["RS256", "ES256"]`. Allowed: `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512`, `ES256`, `ES384`, `ES512`, `EdDSA`. Shared-secret algorithms (`HS256` and the like) and unsigned tokens are not accepted: the keys come from a public address, so only a private-key signature proves anything.
+
+**Make sure only the sign-in service can reach Minuit.** The token proves who someone is only if it came through the service. With the default `host`, that holds when the service runs on this computer or reaches it through a tunnel.
+
+### `[access]`: the older form
+
+Before `[auth]`, Cloudflare Access was set up with an `[access]` section. It still works and means `provider = "cloudflare-access"` with `required = true`:
+
+```toml
+[access]
+team_domain = "yourteam.cloudflareaccess.com"
+audience = "the Access application's AUD tag"
+```
+
+You can add `[auth]` with `required = false` next to it. Give `team_domain` and `audience` in one of the two sections, not both.
+
+## `[features]`: optional parts (optional)
+
+Each setting here turns on an optional part of Minuit. All are off unless you set them. A name Minuit doesn't know is refused, so a typo shows on the overview instead of being ignored.
+
+### `pwa`
+
+Whether Minuit can be installed as an app (a PWA) and shows the last state it saw when your computer can't be reached.
+
+- `true` or `false`. Default: `false`.
+- **On:** pages link the app manifest, so browsers offer **Install app** or **Add to Home screen**, and a service worker keeps copies of the pages each device opens, for when the computer is asleep or off.
+- **Off:** no manifest and nothing kept on devices. A device that installed Minuit while it was on removes its service worker and its copies the next time it opens Minuit.
+- An open page still shows the **PC offline since …** banner when it loses Minuit, either way.
+- It is mostly useful with [remote access](remote-access.md), for a phone. What the copies contain is in [privacy and security](privacy-and-security.md#data-kept-on-your-devices).
+
+## Environment variables
+
+| Variable | What it does | Default |
+|---|---|---|
+| `MINUIT_HOME` | The folder for Minuit's own files: `config.toml`, its history database `minuit.db`, `heartbeats`, and `mirrors`. | `%USERPROFILE%\.minuit` (`~/.minuit`) |
+| `MINUIT_CONFIG` | The config file, if it isn't `config.toml` in `MINUIT_HOME`. | `MINUIT_HOME\config.toml` |
+| `MINUIT_PORT` | The port, overriding `port`. | the `port` setting |
+| `MINUIT_BD` | The bd executable, used when the `bd` setting isn't set. | `bd` on `PATH` |
+| `MINUIT_BD_METRICS` | Set to `1` to let the bd commands Minuit runs send bd's usage metrics. By default they send none, because Minuit's polling isn't anyone's usage. Your own bd use is not affected either way. | off |
+
+Set them before starting Minuit, for example in PowerShell:
+
+```powershell
+$env:MINUIT_PORT = "9000"; uv run minuit
+```
+
+or in a POSIX shell:
+
+```sh
+MINUIT_PORT=9000 uv run minuit
+```

@@ -1,0 +1,39 @@
+{
+  "name": "minuit-companion",
+  "version": "0.1.0",
+  "description": "Writes Minuit heartbeats for beads work and gives each subagent its own bd actor name.",
+  "author": { "name": "Barry Buehne" },
+  "license": "MIT",
+  "userConfig": {
+    "everyN": {
+      "type": "number",
+      "title": "Heartbeat every N tool calls",
+      "description": "An agent working on a claimed issue writes a heartbeat after this many tool calls.",
+      "default": 10
+    },
+    "orchestratorActor": {
+      "type": "string",
+      "title": "Actor name for the main conversation",
+      "description": "Added as --actor to bd commands the main conversation runs. Leave empty to leave them alone.",
+      "default": ""
+    },
+    "setActor": {
+      "type": "boolean",
+      "title": "Add --actor to bd commands",
+      "description": "Off by default. Give each subagent's bd commands its own actor name (<agent type>-<short id>). This changes the commands your agents run and who beads records as the author.",
+      "default": false
+    },
+    "statusLine": {
+      "type": "boolean",
+      "title": "Show a status line",
+      "description": "Show which issue the main conversation and its subagents are on, and, while Minuit runs and watches this repo, its current milestone, work in progress, and quiet or blocked work.",
+      "default": false
+    },
+    "heartbeatDir": {
+      "type": "string",
+      "title": "Heartbeat folder",
+      "description": "Where heartbeat files go. Empty means %USERPROFILE%\\.minuit\\heartbeats, the folder Minuit reads.",
+      "default": ""
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{% from "_macros.html" import issue_link, pills with context %}
+{# Dependency explorer as indented lists: the phone view from the design doc,
+   and the text form of the graph above it on a PC. Every id re-centres it. #}
+{% macro explore_link(c) -%}
+<a class="issue-id" href="{{ url_for('explore_page', slug=project.slug, issue_id=c.id) }}{{ ex_query }}">{{ c.id }}</a>
+{%- if c.title %} {{ c.title }}{% endif %}
+{%- if c.missing %} <span class="muted">(not in the data)</span>{% endif %}
+{{- pills(c) }}
+{%- endmacro %}
+{% set i = ex.issue %}
+<div class="panel">
+<h2>Dependencies of {{ issue_link(project.slug, i) }}</h2>
+<p class="mt-1 flex flex-wrap gap-x-4 text-sm">
+  {% if ex.include_closed %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}{% if ex.expand %}?expand=1{% endif %}">Hide closed prerequisites</a>
+  {% else %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}?closed=1{% if ex.expand %}&amp;expand=1{% endif %}">Show closed prerequisites</a>{% endif %}
+  {% if ex.expand %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}{% if ex.include_closed %}?closed=1{% endif %}">Collapse gates and epics</a>
+  {% else %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}?expand=1{% if ex.include_closed %}&amp;closed=1{% endif %}">Expand gates and epics</a>{% endif %}
+</p>
+{% if i.blocked %}
+<p class="mt-2 text-sm">bd says it is blocked by: {{ ex.bd_blocked_by | join(", ") }}.
+{% if ex.root_blockers %}Must close first: {% for r in ex.root_blockers %}{{ explore_link(r) }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+{% endif %}
+</div>
+
+<div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+<section class="panel">
+  <h3 class="mt-0">Upstream: must close first ({{ ex.open_upstream }} open)</h3>
+  {% if ex.upstream %}
+  <ul class="tree">
+  {% for r in ex.upstream %}
+    <li style="margin-left: {{ r.depth * 1.25 }}rem"{% if not r.open %} class="closed"{% endif %}>
+      <span class="muted">{{ "via parent epic" if r.via == "parent" else "waits on" }}</span> {{ explore_link(r) }}
+      {%- if r.repeat %} <span class="muted">(shown above)</span>{% endif %}
+      {%- if r.cycle %} <span class="pill st-blocked">cycle</span>{% endif %}
+      {%- if r.collapsed %} <span class="muted">(+{{ r.collapsed }} more behind it, collapsed)</span>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Nothing open.</p>{% endif %}
+
+  {% if ex.critical_path | length > 1 %}
+  <h3>Critical path ({{ ex.critical_path | length }} open issues)</h3>
+  <ol class="tree">{% for c in ex.critical_path %}<li>{{ explore_link(c) }}</li>{% endfor %}</ol>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h3 class="mt-0">Downstream: waits on this ({{ ex.becomes_ready | length }} would become ready)</h3>
+  {% if ex.downstream %}
+  <ul class="tree">
+  {% for r in ex.downstream %}
+    <li style="margin-left: {{ r.depth * 1.25 }}rem">
+      {% if r.via == "parent" %}<span class="muted">child</span> {% endif %}{{ explore_link(r) }}
+      {%- if r.repeat %} <span class="muted">(shown above)</span>
+      {%- elif r.becomes_ready %} — <span class="marker-ready">becomes ready</span>
+      {%- elif r.direct %} — 1 of {{ r.remaining | length + 1 }} remaining
+      {%- else %} — <span class="muted">still waits on {% for x in r.remaining[:3] %}{{ x.id }}{% if not loop.last %}, {% endif %}{% endfor %}{% if r.remaining | length > 3 %} and {{ r.remaining | length - 3 }} more{% endif %}</span>
+      {%- endif %}
+      {%- if r.cycle %} <span class="pill st-blocked">cycle</span>{% endif %}
+      {%- if r.collapsed %} <span class="muted">(+{{ r.collapsed }} more wait through it, collapsed)</span>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Nothing waits on it.</p>{% endif %}
+
+  {% if ex.parent or ex.children or ex.related_out or ex.related_in or ex.discovered %}
+  <h3>Context (not prerequisites)</h3>
+  <ul class="rows">
+  {% if ex.parent %}<li><span class="muted">part of</span> {{ explore_link(ex.parent) }}</li>{% endif %}
+  {% for c in ex.children %}<li><span class="muted">has part</span> {{ explore_link(c) }}</li>{% endfor %}
+  {% for d in ex.related_out %}<li><span class="muted">{{ d.kind }} →</span> {{ explore_link(d) }}</li>{% endfor %}
+  {% for d in ex.related_in %}<li>{{ explore_link(d) }} <span class="muted">→ {{ d.kind }} this</span></li>{% endfor %}
+  </ul>
+  {% if ex.discovered %}
+  <h4>Discovered while working on it</h4>
+  <ul class="tree">{% for r in ex.discovered %}<li style="margin-left: {{ r.depth * 1.25 }}rem">{{ explore_link(r) }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% endif %}
+</section>
+</div>

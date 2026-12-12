@@ -1,0 +1,35 @@
+"""Minuit: a live, read-only monitor for beads (bd) issue trackers."""
+
+import logging
+import os
+
+import uvicorn
+
+from minuit.app import create_app
+from minuit.registry import DEFAULT_HOST, DEFAULT_PORT, RegistryError, default_config_path, load_config
+
+__all__ = ["create_app", "main"]
+
+
+def main() -> None:
+    """Run the Minuit server.
+
+    It listens on 127.0.0.1 unless config.toml sets `host` (docs/configuration.md#host).
+    A config Minuit cannot load means 127.0.0.1: the page then shows the problem,
+    and nothing is open to the network by mistake. The port comes from MINUIT_PORT,
+    then the config file, then the default.
+    """
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # watchfiles logs every notification at INFO; bd reads touch the manifest's
+    # timestamp constantly, and the monitor already ignores those by content hash.
+    logging.getLogger("watchfiles").setLevel(logging.WARNING)
+    try:
+        config = load_config()
+        port, host = config.port, config.host
+    except RegistryError as exc:
+        config = None  # the app starts anyway and shows the error on its page
+        port, host = DEFAULT_PORT, DEFAULT_HOST
+        logging.getLogger("minuit").error("%s; listening on %s only until it is fixed and Minuit restarts",
+                                          exc, DEFAULT_HOST)
+    port = int(os.environ.get("MINUIT_PORT", port))
+    uvicorn.run(create_app(config, watch_config=default_config_path(), listen_host=host), host=host, port=port)

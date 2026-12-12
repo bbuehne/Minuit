@@ -1,0 +1,18 @@
+{% from "_macros.html" import issue_link with context %}
+{% if query.empty %}
+<p class="muted">Type a word or choose a filter. The address bar keeps the search, so it can be bookmarked.</p>
+{% else %}
+  {% for g in groups %}
+  <section class="mt-2">
+    <h3>{{ g.project.name }}: {{ g.total }} {{ "match" if g.total == 1 else "matches" }}{% if g.total > g.results | length %} (first {{ g.results | length }} shown){% endif %}</h3>
+    {% if g.results %}
+    <ul class="rows">{% for r in g.results %}
+      <li>{{ issue_link(g.project.slug, r) }}
+        {% if r.matched and r.matched != ["title"] %}<span class="muted text-xs">· in {{ r.matched | join(", ") }}</span>{% endif %}
+        {% if r.snippet %}<div class="muted pl-4 text-xs">{{ r.snippet }}</div>{% endif %}</li>
+    {% endfor %}</ul>
+    {% else %}<p class="muted">No matches.</p>{% endif %}
+  </section>
+  {% else %}<p class="muted">No project has data yet.</p>
+  {% endfor %}
+{% endif %}

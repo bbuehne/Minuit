@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-pwa="{{ 1 if pwa() else 0 }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Minuit{% endblock %}</title>
+  <meta name="theme-color" content="#0f172a">
+  {% if pwa() %}
+  {# Browsers fetch the manifest without cookies unless told to; behind Access it needs them. #}
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+  {% endif %}
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('icons/icon-192.png') }}">
+  <link rel="stylesheet" href="{{ asset('app.css') }}">
+  <script src="{{ asset('vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ asset('live.js') }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="min-h-screen">
+  <header class="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2">
+      <h1 class="text-lg font-bold tracking-tight"><a class="text-inherit no-underline" href="{{ url_for('overview') }}">Minuit</a></h1>
+      <nav class="flex gap-4 text-sm">
+        <a href="{{ url_for('overview') }}">Overview</a>
+        <a href="{{ url_for('feed_page') }}">Feed</a>
+        <a href="{{ url_for('search_page') }}">Search</a>
+        <a href="{{ url_for('settings') }}">Settings</a>
+      </nav>
+      <p class="muted ml-auto text-xs">Live: <span id="live-state" data-state="connecting">connecting</span>
+        · last change <span id="last-change">none yet</span></p>
+    </div>
+  </header>
+  {% set open_warning = anonymous_access() %}
+  {% if open_warning %}
+  {# Outside #live: a config change reloads open pages (resync), so this follows config.toml. #}
+  <div id="anonymous-access" class="alert alert-bad mx-auto mt-2 max-w-7xl" role="status">
+    <strong>{{ open_warning }}</strong>
+    Set <code>required = true</code> under <code>[auth]</code> in config.toml to require a sign-in.
+    <a href="{{ url_for('settings') }}">Settings</a>
+  </div>
+  {% endif %}
+  <div id="offline" hidden class="alert alert-bad mx-auto mt-2 max-w-7xl" role="status">
+    <strong>PC offline since <span data-since>unknown</span>.</strong>
+    Showing the last state this device saw. Live updates resume when the PC is back.
+  </div>
+  <main class="mx-auto max-w-7xl px-4 py-4">
+    {% block crumbs %}{% endblock %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

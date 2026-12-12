@@ -1,0 +1,5 @@
+{"id":"int-6531dcde85d241aab3e90ea068c05049","kind":"field_change","created_at":"2026-12-11T02:09:55.9849223Z","actor":"Fixture","issue_id":"syn-qng.2","extra":{"field":"status","new_value":"closed","old_value":"open","reason":"done"}}
+{"id":"int-c1d36388308d88487c38c754f3c8ab14","kind":"field_change","created_at":"2026-12-11T02:09:58.7108071Z","actor":"Fixture","issue_id":"syn-shb.2","extra":{"field":"status","new_value":"in_progress","old_value":"open"}}
+{"id":"int-34fcc51b05f9504c8c2a55ea34db8cee","kind":"field_change","created_at":"2026-12-11T02:09:59.7309816Z","actor":"Fixture","issue_id":"syn-shb.3","extra":{"field":"status","new_value":"deferred","old_value":"open"}}
+{"id":"int-37feaee7f85ff9f8b1bd155717d58af9","kind":"field_change","created_at":"2026-12-11T02:10:05.7668202Z","actor":"Fixture","issue_id":"syn-rez","extra":{"field":"status","new_value":"closed","old_value":"open","reason":"done"}}
+{"id":"int-8074fc59bb60f7a6b272e1210104a48a","kind":"field_change","created_at":"2026-12-11T02:10:12.9417973Z","actor":"Fixture","issue_id":"syn-5dp","extra":{"field":"status","new_value":"deferred","old_value":"open"}}

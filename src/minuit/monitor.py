@@ -1,0 +1,542 @@
+"""Keep one project's view of beads current.
+
+Flow (docs/design.md, How a change flows): the Dolt manifest changes -> wait for
+writes to settle -> compare its hash with the last one seen -> ask bd for a
+snapshot -> diff it and read new interactions -> store -> publish events.
+
+- Only a changed manifest hash starts a refresh; bd reads (including ours)
+  change its timestamp but never its content.
+- One refresh at a time per project.
+- If the manifest changes while bd is being asked, the snapshot is retaken, so
+  ready, blocked and the issue list describe the same moment.
+- On failure the last good snapshot stays, marked stale with the error, and the
+  refresh is retried with backoff. Nothing half-parsed is ever shown.
+- A fallback re-hashes the manifest every minute without calling bd, in case a
+  file notification is missed.
+- A project on a shared Dolt server (beads' server mode) has no local file to
+  watch. Its signal is the database hash, asked of bd every poll_seconds, and
+  actors come from the server's events table instead of interactions.jsonl,
+  which only the writer's own folder has (docs/design.md, Shared Dolt server mode).
+- A team mirror (a project given by its Dolt remote) is a copy Minuit made
+  itself under its mirrors folder. One loop sets it up the first time
+  (`bd init --remote`), then pulls every pull_seconds and checks the manifest;
+  if the remote cannot be reached, the last data stays, marked stale. Minuit
+  never pushes (docs/design.md, Git-synced team mirrors).
+- Heartbeats from the companion mod (a local file, never beads data) are
+  tailed separately: %USERPROFILE%\\.minuit\\heartbeats\\<project_id>.jsonl.
+  The file is rotated when it grows (rename, read the rest, delete), which is
+  safe while the mod appends, and heartbeats of issues closed more than a day
+  ago are dropped from the store.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from watchfiles import awatch
+
+from minuit.bd import TESTED_BD_VERSION, BdError, BdRunner, RawSnapshot
+from minuit.events import HEARTBEAT, Event, diff, from_heartbeat, from_interaction, from_server_event, merge
+from minuit.model import Graph, Issue
+from minuit.registry import SERVER, Project
+from minuit.signals import SignalError, manifest_hash, manifest_path
+from minuit.store import Store, event_dict, read_new_interactions
+
+log = logging.getLogger("minuit.monitor")
+
+HEARTBEAT_ROTATE_BYTES = 256 * 1024
+HEARTBEAT_KEEP_AFTER_CLOSE = timedelta(days=1)
+HEARTBEAT_TRIM_EVERY_S = 3600.0
+SERVER_EVENTS_BATCH = 500
+SERVER_EVENTS_MAX_BATCHES = 20  # per refresh; the rest is read on the next one
+EVENTS_CURSOR = "events:"  # marks the stored read position as an events-table id
+
+Publish = Callable[[dict[str, Any]], None]
+"""Receives {"type": "events", "project", "events"} and {"type": "status", "project", "status"}."""
+
+
+@dataclass
+class Status:
+    refreshed_at: datetime | None = None
+    error: str | None = None
+    error_at: datetime | None = None
+    failures: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def stale(self) -> bool:
+        return self.error is not None
+
+
+class ProjectMonitor:
+    def __init__(
+        self,
+        project: Project,
+        store: Store,
+        runner: BdRunner,
+        publish: Publish | None = None,
+        debounce_ms: int = 1500,
+        fallback_s: float = 60.0,
+        max_backoff_s: float = 300.0,
+        settle_attempts: int = 3,
+        heartbeat_dir: Path | None = None,
+    ):
+        self.project = project
+        self.store = store
+        self.runner = runner
+        self._comments: dict[str, tuple[int, list[dict[str, Any]]]] = {}
+        self.publish = publish or (lambda message: None)
+        self.debounce_ms = debounce_ms
+        self.fallback_s = fallback_s
+        self.max_backoff_s = max_backoff_s
+        self.settle_attempts = settle_attempts
+
+        self.status = Status()
+        self.snapshot: RawSnapshot | None = None
+        self.graph: Graph | None = None
+        self._hash: str | None = None  # manifest hash of the snapshot we hold
+        self._lock = asyncio.Lock()
+        self._stop = asyncio.Event()
+        self._tasks: list[asyncio.Task] = []
+        self._retry_at: float | None = None
+        self.heartbeat_dir = heartbeat_dir
+        self._hb_lock = asyncio.Lock()
+        self._last_trim: float | None = None
+        self.project_id = project.project_id  # a new mirror learns it once it is set up
+
+    @property
+    def slug(self) -> str:
+        return self.project.slug
+
+    @property
+    def on_server(self) -> bool:
+        return self.project.mode == SERVER
+
+    @property
+    def is_mirror(self) -> bool:
+        return self.project.remote is not None
+
+    def _mirror_ready(self) -> bool:
+        return (self.project.path / ".beads" / "metadata.json").is_file()
+
+    def _learn_project_id(self) -> None:
+        if self.project_id:
+            return
+        try:
+            meta = json.loads((self.project.path / ".beads" / "metadata.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        self.project_id = str(meta.get("project_id") or "")
+
+    # -- lifecycle -------------------------------------------------------------
+
+    async def start(self) -> None:
+        stored = await asyncio.to_thread(self.store.load_snapshot, self.slug)
+        if stored is not None:
+            self._adopt(stored.snapshot)
+            self._hash = stored.manifest_hash
+        if self.is_mirror:
+            if self._mirror_ready():
+                self._learn_project_id()
+                await self.refresh("start")
+                await self.read_heartbeats()
+                self._watch_heartbeats_once()
+            self._tasks.append(asyncio.create_task(self._mirror_loop(), name=f"mirror:{self.slug}"))
+            return
+        await self.refresh("start")
+        await self.read_heartbeats()
+        # A shared server has no file to watch: polling is its only signal.
+        self._tasks = [asyncio.create_task(self._fallback(), name=f"fallback:{self.slug}")]
+        if not self.on_server:
+            self._tasks.append(asyncio.create_task(self._watch(), name=f"watch:{self.slug}"))
+        self._watch_heartbeats_once()
+
+    def _watch_heartbeats_once(self) -> None:
+        if self.heartbeat_file is not None and not any(t.get_name() == f"heartbeats:{self.slug}" for t in self._tasks):
+            self._tasks.append(asyncio.create_task(self._watch_heartbeats(), name=f"heartbeats:{self.slug}"))
+
+    async def _mirror_loop(self) -> None:
+        """Set the mirror up if it is not there yet, then pull and refresh on a timer."""
+        wait = 0.0 if not self._mirror_ready() else self.project.pull_seconds
+        while not self._stop.is_set():
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=wait)
+                return
+            except TimeoutError:
+                pass
+            wait = self.project.pull_seconds
+            try:
+                if self._mirror_ready():
+                    await asyncio.to_thread(self.runner.mirror_pull)
+                else:
+                    log.info("%s: setting up the team mirror from %s", self.slug, self.project.remote)
+                    await asyncio.to_thread(self.runner.mirror_init, self.project.remote)
+                    self._learn_project_id()
+                    self._watch_heartbeats_once()
+            except BdError as exc:
+                self._fail(f"cannot update the team mirror from {self.project.remote}: {exc}")
+                if self._retry_at is not None:
+                    wait = max(1.0, min(wait, self._retry_at - time.monotonic()))
+                continue
+            if self.snapshot is None or self.status.error is not None:
+                await self.refresh("pull")
+            else:
+                await self.check("pull")  # a pull with nothing new still rewrites the manifest
+            await self.read_heartbeats()
+
+    async def stop(self) -> None:
+        self._stop.set()
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks = []
+
+    # -- change detection ---------------------------------------------------------
+
+    async def _current_hash(self) -> str:
+        if self.on_server:
+            return await asyncio.to_thread(self.runner.database_hash)
+        return await asyncio.to_thread(manifest_hash, self.project.path)
+
+    async def check(self, reason: str) -> bool:
+        """Refresh if the data's hash differs from the snapshot we hold."""
+        try:
+            current = await self._current_hash()
+        except BdError as exc:
+            self._fail(f"cannot reach the shared Dolt server: {exc}")
+            return False
+        except (OSError, SignalError) as exc:
+            self._fail(f"cannot read the Dolt manifest: {exc}")
+            return False
+        if current != self._hash:
+            return await self.refresh(reason)
+        return False
+
+    async def _watch(self) -> None:
+        try:
+            noms = manifest_path(self.project.path).parent
+        except SignalError as exc:
+            self._fail(str(exc))
+            return
+        while not self._stop.is_set():
+            try:
+                async for _ in awatch(
+                    noms,
+                    watch_filter=lambda change, path: Path(path).name == "manifest",
+                    debounce=self.debounce_ms,
+                    stop_event=self._stop,
+                    recursive=False,
+                ):
+                    await self.check("watch")
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # the watcher itself failed; the fallback still runs
+                log.warning("%s: file watcher stopped (%s); restarting in 5 s", self.slug, exc)
+                await asyncio.sleep(5)
+
+    async def _fallback(self) -> None:
+        while not self._stop.is_set():
+            wait = self.project.poll_seconds if self.on_server else self.fallback_s
+            if self._retry_at is not None:
+                wait = max(0.0, min(wait, self._retry_at - time.monotonic()))
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=wait)
+                return
+            except TimeoutError:
+                pass
+            if self._retry_at is not None and time.monotonic() >= self._retry_at:
+                await self.refresh("retry")
+            else:
+                await self.check("fallback")
+            await self.read_heartbeats()  # in case a heartbeat notification was missed
+
+    # -- refresh -----------------------------------------------------------------
+
+    async def refresh(self, reason: str) -> bool:
+        """Take a snapshot from bd and record what changed. Returns True on success."""
+        async with self._lock:
+            try:
+                snap, settled_hash = await self._settled_snapshot()
+            except (BdError, OSError, SignalError) as exc:
+                self._fail(str(exc))
+                return False
+
+            previous = self.snapshot
+            now = snap.taken_at.isoformat()
+            diff_events: list[Event] = []
+            if previous is not None:
+                prev_issues = {i["id"]: Issue.from_bd(i) for i in previous.issues}
+                curr_issues = {i["id"]: Issue.from_bd(i) for i in snap.issues}
+                diff_events = diff(prev_issues, curr_issues, now,
+                                   previous.ready_ids, snap.ready_ids,
+                                   previous.blocked_ids, snap.blocked_ids)
+            interaction_events = await asyncio.to_thread(self._new_interactions)
+            events = merge(interaction_events, diff_events)
+
+            added = await asyncio.to_thread(self.store.add_events, self.slug, events)
+            await asyncio.to_thread(self.store.save_snapshot, self.slug, snap, settled_hash)
+            self._adopt(snap)
+            self._hash = settled_hash
+            await asyncio.to_thread(self._trim_heartbeats)
+            self.status.refreshed_at = datetime.now(UTC)
+            self.status.error = None
+            self.status.error_at = None
+            self.status.failures = 0
+            self._retry_at = None
+            log.info("%s: refreshed (%s), %d new events", self.slug, reason, len(added))
+            if added:
+                self.publish({"type": "events", "project": self.slug,
+                              "events": [event_dict(i, e) for i, e in added]})
+            self.publish({"type": "status", "project": self.slug, "status": self.summary()})
+            return True
+
+    async def _settled_snapshot(self) -> tuple[RawSnapshot, str]:
+        """A snapshot during which the manifest did not change."""
+        for _ in range(self.settle_attempts):
+            before = await self._current_hash()
+            snap = await asyncio.to_thread(self.runner.snapshot)
+            after = await self._current_hash()
+            if before == after:
+                return snap, after
+        # Still changing: keep the last snapshot but remember the older hash, so
+        # the next check sees a difference and refreshes again.
+        log.info("%s: data kept changing during refresh; will refresh again", self.slug)
+        return snap, before
+
+    def _new_interactions(self) -> list[Event]:
+        if self.on_server:
+            return self._new_server_events()
+        offset, head = self.store.interactions_position(self.slug)
+        path = self.project.path / ".beads" / "interactions.jsonl"
+        entries, offset, head = read_new_interactions(path, offset, head)
+        self.store.set_interactions_position(self.slug, offset, head)
+        return [e for e in (from_interaction(x) for x in entries) if e is not None]
+
+    def _new_server_events(self) -> list[Event]:
+        """Rows of the server's events table since the last read. The first read
+        only marks where to start: the rows' own dates are not reliable, so
+        history from before Minuit watched is not replayed."""
+        _, head = self.store.interactions_position(self.slug)
+        if not (head or "").startswith(EVENTS_CURSOR):
+            latest = self.runner.latest_event_id()
+            self.store.set_interactions_position(self.slug, 0, EVENTS_CURSOR + (latest or ""))
+            return []
+        last = head[len(EVENTS_CURSOR):] or None
+        events: list[Event] = []
+        for _ in range(SERVER_EVENTS_MAX_BATCHES):
+            rows = self.runner.events_after(last, SERVER_EVENTS_BATCH)
+            if not rows:
+                break
+            last = str(rows[-1]["id"])
+            events += [e for e in (from_server_event(r) for r in rows) if e is not None]
+            if len(rows) < SERVER_EVENTS_BATCH:
+                break
+        self.store.set_interactions_position(self.slug, 0, EVENTS_CURSOR + (last or ""))
+        return events
+
+    def server_warnings(self) -> list[str]:
+        """A folder whose own bd started a private server reads none of the team's
+        issues and reports no error (docs/design.md, Shared Dolt server mode)."""
+        if not self.on_server or self.project.server_port is None:
+            return []
+        try:
+            used = (self.project.path / ".beads" / "dolt-server.port").read_text(encoding="utf-8").strip()
+        except OSError:
+            return []
+        if used.isdigit() and int(used) != self.project.server_port:
+            return [f"this folder's bd is using its own Dolt server on port {used}, not the shared one on "
+                    f"port {self.project.server_port}, so teammates' issues will not appear. "
+                    "Stop it with 'bd dolt stop' in that folder once the shared server is running."]
+        return []
+
+    # -- comments ---------------------------------------------------------------------
+
+    async def comments(self, issue_id: str) -> list[dict[str, Any]] | None:
+        """An issue's comments (checkpoints are comments). bd's list gives only a
+        count, so they are fetched by id, again only when the count changes.
+        None when bd could not give them."""
+        issue = self.graph.issues.get(issue_id) if self.graph is not None else None
+        if issue is None or not issue.comment_count:
+            return []
+        cached = self._comments.get(issue_id)
+        if cached is not None and cached[0] == issue.comment_count:
+            return cached[1]
+        try:
+            found = await asyncio.to_thread(self.runner.comments, issue_id)
+        except BdError as exc:
+            log.warning("%s: could not read comments of %s: %s", self.slug, issue_id, exc)
+            return None
+        self._comments[issue_id] = (issue.comment_count, found)
+        return found
+
+    # -- heartbeats (companion mod) ---------------------------------------------------
+
+    @property
+    def heartbeat_file(self) -> Path | None:
+        if self.heartbeat_dir is None:
+            return None
+        if not self.project_id:
+            return None
+        return self.heartbeat_dir / f"{self.project_id}.jsonl"
+
+    async def _watch_heartbeats(self) -> None:
+        path = self.heartbeat_file
+        assert path is not None
+        while not self._stop.is_set():
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)  # Minuit owns this folder
+                async for _ in awatch(
+                    path.parent,
+                    watch_filter=lambda change, p: Path(p).name == path.name,
+                    debounce=300,
+                    stop_event=self._stop,
+                    recursive=False,
+                ):
+                    await self.read_heartbeats()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.warning("%s: heartbeat watcher stopped (%s); restarting in 5 s", self.slug, exc)
+                await asyncio.sleep(5)
+
+    async def read_heartbeats(self) -> int:
+        """Store and publish heartbeat lines added since the last read. Returns how many were new."""
+        if self.heartbeat_file is None:
+            return 0
+        async with self._hb_lock:
+            try:
+                added = await asyncio.to_thread(self._ingest_heartbeats)
+            except OSError as exc:
+                log.warning("%s: cannot read heartbeats: %s", self.slug, exc)
+                return 0
+        if added:
+            self.publish({"type": "events", "project": self.slug, "events": [event_dict(i, e) for i, e in added]})
+            self.publish({"type": "status", "project": self.slug, "status": self.summary()})
+        return len(added)
+
+    def _ingest_heartbeats(self) -> list[tuple[int, Event]]:
+        path = self.heartbeat_file
+        assert path is not None
+        rotating = path.with_name(path.name + ".rotating")
+        added: list[tuple[int, Event]] = []
+        if rotating.exists():  # left by an interrupted rotation; duplicates are dropped by source_id
+            added += self._store_heartbeats(read_new_interactions(rotating, 0, None)[0])
+            rotating.unlink(missing_ok=True)
+        offset, head = self.store.file_position(self.slug, "heartbeats")
+        entries, offset, head = read_new_interactions(path, offset, head)
+        added += self._store_heartbeats(entries)
+        self.store.set_file_position(self.slug, "heartbeats", offset, head)
+        try:
+            big = path.stat().st_size > HEARTBEAT_ROTATE_BYTES
+        except FileNotFoundError:
+            big = False
+        if big:
+            try:
+                os.replace(path, rotating)  # the mod's next append starts a new file
+            except OSError:
+                return added  # open in the mod right now (Windows); rotate next time
+            rest, _, _ = read_new_interactions(rotating, offset, None)
+            added += self._store_heartbeats(rest)
+            self.store.set_file_position(self.slug, "heartbeats", 0, None)
+            rotating.unlink(missing_ok=True)
+        return added
+
+    def _store_heartbeats(self, entries: list[dict]) -> list[tuple[int, Event]]:
+        events = [e for e in (from_heartbeat(x) for x in entries) if e is not None]
+        return self.store.add_events(self.slug, events) if events else []
+
+    def _trim_heartbeats(self) -> None:
+        """Drop heartbeats of issues closed more than a day ago, at most once an hour."""
+        now = time.monotonic()
+        if self.graph is None or (self._last_trim is not None and now - self._last_trim < HEARTBEAT_TRIM_EVERY_S):
+            return
+        self._last_trim = now
+        cutoff = datetime.now(UTC) - HEARTBEAT_KEEP_AFTER_CLOSE
+        old = []
+        for issue in self.graph.issues.values():
+            if not issue.is_closed or not issue.closed_at:
+                continue
+            try:
+                closed = datetime.fromisoformat(issue.closed_at)
+            except ValueError:
+                continue
+            if (closed if closed.tzinfo else closed.replace(tzinfo=UTC)) < cutoff:
+                old.append(issue.id)
+        removed = self.store.delete_events(self.slug, HEARTBEAT, old)
+        if removed:
+            log.info("%s: dropped %d heartbeats of issues closed over a day ago", self.slug, removed)
+
+    def _adopt(self, snap: RawSnapshot) -> None:
+        self.snapshot = snap
+        self.graph = Graph.from_bd(snap.issues, snap.ready, snap.blocked)
+        warnings = []
+        if snap.bd_version != TESTED_BD_VERSION:
+            warnings.append(
+                f"bd is version {snap.bd_version}; Minuit was tested with {TESTED_BD_VERSION}. "
+                "Check that counts still match bd."
+            )
+        disagreements = {k: v for k, v in self.graph.disagreements().items() if v}
+        if disagreements:
+            warnings.append(f"Minuit's reading of blocked/ready differs from bd's: {disagreements}")
+        cycles = self.graph.cycles()
+        if cycles:
+            warnings.append(f"Dependency cycles found: {cycles}")
+        self.status.warnings = warnings + self.server_warnings()
+
+    def _fail(self, message: str) -> None:
+        self.status.error = message
+        self.status.error_at = datetime.now(UTC)
+        self.status.failures += 1
+        delay = min(self.max_backoff_s, 5.0 * 2 ** (self.status.failures - 1))
+        self._retry_at = time.monotonic() + delay
+        log.warning("%s: refresh failed (%s); retrying in %.0f s", self.slug, message, delay)
+        self.publish({"type": "status", "project": self.slug, "status": self.summary()})
+
+    # -- summary for views ----------------------------------------------------------
+
+    def counts(self) -> dict[str, int]:
+        if self.snapshot is None:
+            return {}
+        statuses: dict[str, int] = {}
+        for issue in self.snapshot.issues:
+            s = issue.get("status") or "unknown"
+            statuses[s] = statuses.get(s, 0) + 1
+        return {
+            "total": len(self.snapshot.issues),
+            "ready": len(self.snapshot.ready),
+            "blocked": len(self.snapshot.blocked),
+            **statuses,
+        }
+
+    def summary(self) -> dict[str, Any]:
+        """What the views and the live stream show about this project."""
+        s = self.status
+        return {
+            "slug": self.slug,
+            "name": self.project.name,
+            "project_id": self.project.project_id,
+            "stale_minutes": self.project.stale_minutes,
+            "path": str(self.project.path),
+            "group": self.project.group,
+            "mode": self.project.mode,
+            "server": self.project.server,
+            "remote": self.project.remote,
+            "counts": self.counts(),
+            "refreshed_at": s.refreshed_at.isoformat() if s.refreshed_at else None,
+            "snapshot_taken_at": self.snapshot.taken_at.isoformat() if self.snapshot else None,
+            "bd_version": self.snapshot.bd_version if self.snapshot else None,
+            "stale": s.stale,
+            "error": s.error,
+            "error_at": s.error_at.isoformat() if s.error_at else None,
+            "warnings": list(s.warnings),
+            "in_progress_but_blocked": self.graph.in_progress_but_blocked() if self.graph else [],
+        }

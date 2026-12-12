@@ -1,0 +1,157 @@
+"""The watched project set follows config.toml while Minuit runs (minuit.projects)."""
+
+import asyncio
+from pathlib import Path
+
+from test_registry import fake_repo
+
+from minuit.projects import Projects, watch_config
+from minuit.registry import Config, load_config
+
+
+class FakeMonitor:
+    def __init__(self, project, bd):
+        self.project, self.bd = project, bd
+        self.started = self.stopped = False
+
+    @property
+    def slug(self):
+        return self.project.slug
+
+    async def start(self):
+        self.started = True
+
+    async def stop(self):
+        self.stopped = True
+
+
+def fake_bd(tmp_path: Path) -> Path:
+    bd = tmp_path / "bd.exe"
+    bd.write_bytes(b"")
+    return bd
+
+
+def config_text(bd: Path, *entries: str) -> str:
+    return f"bd = '{bd}'\n" + "".join(f"[[project]]\n{e}\n" for e in entries)
+
+
+def projects(made: list) -> Projects:
+    def make(project, bd):
+        m = FakeMonitor(project, bd)
+        made.append(m)
+        return m
+    return Projects(store=None, publish=lambda m: None, heartbeat_dir=Path("hb"), make_monitor=make)
+
+
+async def test_apply_adds_removes_and_restarts_only_what_changed(tmp_path):
+    bd = fake_bd(tmp_path)
+    a, b, c = (fake_repo(tmp_path, n, project_id=f"pid-{n}") for n in "abc")
+    cfg_file = tmp_path / "config.toml"
+    made: list[FakeMonitor] = []
+    ps = projects(made)
+
+    cfg_file.write_text(config_text(bd, f"path = '{a}'", f"path = '{b}'"))
+    assert await ps.apply(load_config(cfg_file)) is None
+    assert list(ps.monitors) == ["a", "b"] and all(m.started for m in made)
+    first_a, first_b = ps.monitors["a"], ps.monitors["b"]
+
+    # b removed, c added, a's layers changed: a restarts, b stops, c starts.
+    cfg_file.write_text(config_text(bd, f"path = '{c}'", f"path = '{a}'\nstale_minutes = 5"))
+    assert await ps.apply(load_config(cfg_file)) is None
+    assert list(ps.monitors) == ["c", "a"]  # the file's order
+    assert first_a.stopped and first_b.stopped
+    assert ps.monitors["a"] is not first_a and ps.monitors["a"].project.stale_minutes == 5
+
+    # Nothing changed: nothing restarts.
+    kept = dict(ps.monitors)
+    await ps.apply(load_config(cfg_file))
+    assert all(ps.monitors[s] is kept[s] for s in kept) and not any(m.stopped for m in kept.values())
+
+
+async def test_apply_reports_a_missing_bd_and_watches_nothing(tmp_path):
+    a = fake_repo(tmp_path, "a")
+    made: list[FakeMonitor] = []
+    ps = projects(made)
+    error = await ps.apply(Config(projects=load_config(_write(tmp_path, f"[[project]]\npath = '{a}'\n")).projects,
+                                  bd=tmp_path / "missing-bd.exe"))
+    assert "bd path does not exist" in error and ps.monitors == {}
+
+
+def _write(tmp_path: Path, text: str) -> Path:
+    f = tmp_path / "c.toml"
+    f.write_text(text)
+    return f
+
+
+async def test_watch_config_reports_changes_and_errors_and_ignores_a_missing_file(tmp_path):
+    bd = fake_bd(tmp_path)
+    a = fake_repo(tmp_path, "a")
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text(config_text(bd))
+    seen: list[tuple] = []
+    got = asyncio.Event()
+
+    async def on_change(config, error):
+        seen.append((config, error))
+        got.set()
+
+    async def next_change():
+        got.clear()
+        await asyncio.wait_for(got.wait(), timeout=5)
+        return seen[-1]
+
+    stop = asyncio.Event()
+    task = asyncio.create_task(watch_config(cfg_file, on_change, stop, poll_s=0.05))
+    try:
+        await asyncio.sleep(0.2)
+        assert seen == []  # unchanged file: no call
+
+        cfg_file.write_text(config_text(bd, f"path = '{a}'"))
+        config, error = await next_change()
+        assert error is None and [p.slug for p in config.projects] == ["a"]
+
+        cfg_file.write_text("[[project]]\npath = 'C:/no/such/repo'\n")
+        config, error = await next_change()
+        assert config is None and "not a beads repo" in error
+
+        calls = len(seen)
+        cfg_file.unlink()
+        await asyncio.sleep(0.3)
+        assert len(seen) == calls  # a vanished file changes nothing
+
+        cfg_file.write_text(config_text(bd))
+        config, error = await next_change()
+        assert error is None and config.projects == ()
+    finally:
+        stop.set()
+        await asyncio.wait_for(task, timeout=5)
+
+
+def test_running_app_shows_and_clears_a_config_error(tmp_path, monkeypatch):
+    import time
+
+    from fastapi.testclient import TestClient
+
+    import minuit.projects
+    from minuit.app import create_app
+
+    monkeypatch.setattr(minuit.projects, "CONFIG_POLL_S", 0.05)
+    monkeypatch.setenv("MINUIT_HOME", str(tmp_path / "home"))
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("port = 8765\n")
+
+    def wait_for(client, check):
+        deadline = time.monotonic() + 5
+        while True:
+            health = client.get("/healthz").json()
+            if check(health):
+                return health
+            assert time.monotonic() < deadline, health
+            time.sleep(0.05)
+
+    with TestClient(create_app(watch_config=cfg_file), base_url="http://127.0.0.1") as client:
+        assert client.get("/healthz").json()["config_error"] is None
+        cfg_file.write_text("[[project]]\npath = 'C:/no/such/repo'\n")
+        wait_for(client, lambda h: h["config_error"] and "not a beads repo" in h["config_error"])
+        cfg_file.write_text("port = 8765\n")
+        wait_for(client, lambda h: h["config_error"] is None)

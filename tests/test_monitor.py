@@ -1,0 +1,187 @@
+"""The refresh loop, with a fake bd (fast, deterministic) and with the real bd."""
+
+import asyncio
+import json
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+from minuit.bd import BdError, BdRunner, RawSnapshot, resolve_bd
+from minuit.monitor import ProjectMonitor
+from minuit.registry import Project
+from minuit.store import Store
+
+
+def make_repo(root: Path) -> Path:
+    """Just enough of a beads repo for the monitor: a manifest and interactions.jsonl."""
+    noms = root / ".beads" / "embeddeddolt" / "db" / ".dolt" / "noms"
+    noms.mkdir(parents=True)
+    (noms / "manifest").write_bytes(b"v1")
+    (root / ".beads" / "interactions.jsonl").write_text("")
+    return root
+
+
+class FakeRunner:
+    def __init__(self):
+        self.issues = [{"id": "a", "status": "open", "title": "A"}]
+        self.fail: str | None = None
+        self.calls = 0
+
+    def snapshot(self) -> RawSnapshot:
+        self.calls += 1
+        if self.fail:
+            raise BdError(self.fail)
+        ready = [i for i in self.issues if i["status"] == "open"]
+        return RawSnapshot(issues=[dict(i) for i in self.issues], ready=ready, blocked=[], bd_version="1.2.2")
+
+
+def monitor(tmp_path, runner, published=None, **kw) -> ProjectMonitor:
+    repo = make_repo(tmp_path / "repo")
+    project = Project(name="Test", path=repo, project_id="pid")
+    publish = (lambda msg: published.extend(msg.get("events", []))) if published is not None else None
+    return ProjectMonitor(project, Store(tmp_path / "m.db"), runner, publish, **kw)
+
+
+def write_manifest(m: ProjectMonitor, content: bytes) -> None:
+    next((m.project.path / ".beads" / "embeddeddolt").glob("*/.dolt/noms/manifest")).write_bytes(content)
+
+
+async def test_refreshes_only_when_manifest_content_changes(tmp_path):
+    runner = FakeRunner()
+    m = monitor(tmp_path, runner)
+    assert await m.refresh("start")
+    assert await m.check("poll") is False  # same content: no bd call
+    assert runner.calls == 1
+    path = next((m.project.path / ".beads").rglob("manifest"))
+    path.touch()  # timestamp only, like a bd read
+    assert await m.check("poll") is False and runner.calls == 1
+    write_manifest(m, b"v2")
+    assert await m.check("poll") is True and runner.calls == 2
+
+
+async def test_changes_become_events_and_are_published(tmp_path):
+    runner, published = FakeRunner(), []
+    m = monitor(tmp_path, runner, published)
+    await m.refresh("start")
+    runner.issues[0].update(status="closed", close_reason="done")
+    runner.issues.append({"id": "b", "status": "open", "title": "B"})
+    (m.project.path / ".beads" / "interactions.jsonl").write_text(json.dumps({
+        "id": "int-1", "kind": "field_change", "created_at": "2026-12-10T00:00:00Z", "actor": "agent-1",
+        "issue_id": "a", "extra": {"field": "status", "old_value": "open", "new_value": "closed"},
+    }) + "\n")
+    write_manifest(m, b"v2")
+    await m.check("poll")
+    kinds = {(e["kind"], e["issue_id"], e["source"]) for e in published}
+    assert ("closed", "a", "interactions") in kinds  # kept, with actor
+    assert ("created", "b", "diff") in kinds
+    assert not any(k == ("closed", "a", "diff") for k in kinds)  # duplicate dropped
+    closed = next(e for e in published if e["kind"] == "closed")
+    assert closed["actor"] == "agent-1" and closed["reason"] == "done"
+
+
+async def test_failure_keeps_last_good_snapshot_and_marks_stale(tmp_path):
+    runner = FakeRunner()
+    m = monitor(tmp_path, runner)
+    await m.refresh("start")
+    good = m.snapshot
+    runner.fail = "bd blocked failed (exit 1): boom"
+    write_manifest(m, b"v2")
+    assert await m.check("poll") is False
+    assert m.snapshot is good and m.status.stale and "boom" in m.status.error
+    assert m._retry_at is not None
+    runner.fail = None
+    assert await m.refresh("retry") and not m.status.stale and m.status.failures == 0
+
+
+async def test_backoff_grows_and_is_capped(tmp_path):
+    runner = FakeRunner()
+    runner.fail = "down"
+    m = monitor(tmp_path, runner, max_backoff_s=20)
+    delays = []
+    for _ in range(5):
+        await m.refresh("x")
+        delays.append(round(m._retry_at - time.monotonic()))
+    assert delays == [5, 10, 20, 20, 20]
+
+
+async def test_snapshot_retaken_when_data_changes_mid_refresh(tmp_path):
+    runner = FakeRunner()
+    m = monitor(tmp_path, runner)
+    versions = iter([b"v2", b"v3"])
+    original = runner.snapshot
+
+    def changing_snapshot():
+        snap = original()
+        content = next(versions, None)
+        if content:
+            write_manifest(m, content)
+        return snap
+
+    runner.snapshot = changing_snapshot
+    await m.refresh("start")
+    assert runner.calls == 3  # two unsettled attempts, then a settled one
+
+
+async def test_restart_resumes_from_stored_snapshot(tmp_path):
+    runner, published = FakeRunner(), []
+    m = monitor(tmp_path, runner)
+    await m.refresh("start")
+    m.store.close()
+    m2 = ProjectMonitor(m.project, Store(tmp_path / "m.db"), runner, lambda msg: published.extend(msg.get("events", [])))
+    await m2.start()
+    try:
+        assert published == []  # nothing changed while stopped: no replayed events
+        assert m2.snapshot is not None
+    finally:
+        await m2.stop()
+
+
+# -- the real thing ----------------------------------------------------------------
+
+
+@pytest.fixture
+def beads_repo(tmp_path):
+    try:
+        bd = resolve_bd()
+    except BdError:
+        pytest.skip("bd is not installed")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    subprocess.run([str(bd), "init", "--non-interactive", "--prefix", "t"], cwd=repo, check=True, capture_output=True)
+    subprocess.run([str(bd), "create", "First", "-t", "task"], cwd=repo, check=True, capture_output=True)
+    return repo, bd
+
+
+@pytest.mark.integration
+async def test_real_bd_write_is_seen_within_five_seconds(tmp_path, beads_repo):
+    repo, bd = beads_repo
+    published: list[dict] = []
+    project = Project(name="Real", path=repo, project_id="pid")
+    m = ProjectMonitor(project, Store(tmp_path / "m.db"), BdRunner(repo, bd),
+                       lambda msg: published.extend(msg.get("events", [])))
+    await m.start()
+    try:
+        issue_id = m.snapshot.issues[0]["id"]
+        started = time.monotonic()
+        await asyncio.to_thread(subprocess.run, [str(bd), "update", issue_id, "--status", "in_progress"],
+                                cwd=repo, check=True, capture_output=True)
+        while not any(e["kind"] == "status" for e in published):
+            assert time.monotonic() - started < 5, f"no event within 5 s; got {published}"
+            await asyncio.sleep(0.1)
+        elapsed = time.monotonic() - started
+        event = next(e for e in published if e["kind"] == "status")
+        assert (event["issue_id"], event["new"], event["source"]) == (issue_id, "in_progress", "interactions")
+        print(f"bd write reached Minuit in {elapsed:.2f}s")
+
+        # A note leaves no interactions entry; the diff must still catch it.
+        await asyncio.to_thread(subprocess.run, [str(bd), "note", issue_id, "checkpoint"],
+                                cwd=repo, check=True, capture_output=True)
+        started = time.monotonic()
+        while not any(e["kind"] == "note" for e in published):
+            assert time.monotonic() - started < 5, "note not seen within 5 s"
+            await asyncio.sleep(0.1)
+    finally:
+        await m.stop()

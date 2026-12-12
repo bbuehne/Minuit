@@ -1,0 +1,509 @@
+"""The project registry: which beads repos Minuit watches, and their optional layers.
+
+The registry is a TOML file, by default %USERPROFILE%\\.minuit\\config.toml
+(override with MINUIT_CONFIG). It lives in the home folder, not AppData,
+because files the Claude desktop app writes under AppData can be private to
+that app (docs/design.md, Companion Claude Code mod). Example:
+
+    # bd = "C:/path/to/bd.exe"     # optional; found automatically otherwise
+    port = 8765
+    # host = "0.0.0.0"             # optional; 127.0.0.1 (this computer only) unless set
+
+    [[project]]
+    path = "C:/path/to/your-repo"
+    name = "Your repo"             # optional; defaults to the folder name
+    group = "Platform team"        # optional; the overview sections projects by group
+    gate_label = "gate"            # optional layer
+    lane_prefixes = ["model:", "layer:"]
+    stale_minutes = 30
+    poll_seconds = 5               # shared Dolt server projects only: how often to check for changes
+
+    # A team that syncs beads through git: give the Dolt remote instead of a path.
+    # Minuit keeps its own copy under %USERPROFILE%\\.minuit\\mirrors and pulls into
+    # it; it never writes to anyone's repo and never pushes.
+    [[project]]
+    remote = "git+https://github.com/your-org/your-repo.git"
+    name = "Team repo"
+    pull_seconds = 60
+
+    # Remote access through Cloudflare Tunnel (docs/design.md, Security).
+    # Requests that arrive through the tunnel are refused unless they carry
+    # a valid Cloudflare Access token for this application.
+    [access]
+    team_domain = "yourteam.cloudflareaccess.com"
+    audience = "the Access application's AUD tag"
+
+Adding a repo needs no code change.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+DEFAULT_PORT = 8765
+DEFAULT_HOST = "127.0.0.1"  # this computer only; docs/configuration.md#host
+DEFAULT_STALE_MINUTES = 30
+DEFAULT_POLL_SECONDS = 5.0
+DEFAULT_PULL_SECONDS = 60.0
+EMBEDDED, SERVER = "embedded", "server"
+
+
+class RegistryError(Exception):
+    """The config file is missing, unreadable or describes an unusable project."""
+
+
+@dataclass(frozen=True)
+class Project:
+    name: str
+    path: Path
+    project_id: str
+    gate_label: str | None = None
+    lane_prefixes: tuple[str, ...] = ()
+    stale_minutes: int = DEFAULT_STALE_MINUTES
+    group: str | None = None
+    mode: str = EMBEDDED  # beads' dolt_mode: embedded (a local database) or server (a shared Dolt server)
+    server: str | None = None  # server mode: "host:port/database", for display
+    server_port: int | None = None
+    poll_seconds: float = DEFAULT_POLL_SECONDS
+    remote: str | None = None  # a team mirror: the Dolt remote Minuit pulls from into `path`
+    pull_seconds: float = DEFAULT_PULL_SECONDS
+    # Who may read it from elsewhere: emails, or "*@domain" for everyone at a domain.
+    # Empty: everyone who gets past [auth]. Requests on this computer always may.
+    readers: tuple[str, ...] = ()
+
+    def readable_by(self, user: str | None) -> bool:
+        """Whether a request from elsewhere, signed in as user (None: anonymous), may see this project."""
+        if not self.readers:
+            return True
+        if not user:
+            return False
+        user = user.strip().lower()
+        local, at, domain = user.rpartition("@")
+        if not (local and at and domain):
+            return False  # not an email (a token's subject, say); readers lists emails only
+        return user in self.readers or f"*@{domain}" in self.readers
+
+    @property
+    def slug(self) -> str:
+        """A URL-safe identifier for routes."""
+        return "".join(c if c.isalnum() or c in "-_" else "-" for c in self.name.lower())
+
+
+@dataclass(frozen=True)
+class Access:
+    team_domain: str
+    audience: str
+
+
+NO_SIGN_IN = "none"
+CLOUDFLARE_ACCESS = "cloudflare-access"
+JWT = "jwt"
+PROVIDERS = (NO_SIGN_IN, CLOUDFLARE_ACCESS, JWT)
+
+# Signed with a private key and checked with the public one. No HS* (a shared secret)
+# and never "none": the keys come from a public URL, so only these mean anything.
+ALGORITHMS = ("RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA")
+DEFAULT_ALGORITHMS = ("RS256", "ES256")
+DEFAULT_TOKEN_HEADER = "Authorization"
+CLOUDFLARE_TOKEN_HEADER = "Cf-Access-Jwt-Assertion"
+
+
+@dataclass(frozen=True)
+class Token:
+    """A signed token (JWT) that a sign-in service in front of Minuit adds to each request."""
+
+    jwks_url: str  # where the service publishes its public keys
+    issuer: str
+    audience: str
+    header: str = DEFAULT_TOKEN_HEADER  # "Authorization" means "Authorization: Bearer <token>"
+    algorithms: tuple[str, ...] = DEFAULT_ALGORITHMS
+
+
+def cloudflare_token(access: Access) -> Token:
+    """Cloudflare Access is the jwt provider with its settings filled in."""
+    team = f"https://{access.team_domain}"
+    return Token(jwks_url=f"{team}/cdn-cgi/access/certs", issuer=team, audience=access.audience,
+                 header=CLOUDFLARE_TOKEN_HEADER, algorithms=("RS256",))
+
+
+@dataclass(frozen=True)
+class Auth:
+    """[auth]: how requests from other machines prove who they are (docs/design.md, Security).
+
+    Minuit has no login of its own; it trusts a sign-in done in front of it.
+    `required` is the owner's switch: off, a request with no sign-in is let in
+    anonymously (a sign-in that is present but invalid is still refused).
+    """
+
+    provider: str = NO_SIGN_IN
+    required: bool = True
+    access: Access | None = None  # the cloudflare-access provider's settings
+    jwt: Token | None = None  # the jwt provider's settings
+    # Owner's decision (minuit-j5u): with a host other computers can reach, required = false
+    # is refused unless this says it is meant.
+    allow_anonymous_on_network: bool = False
+
+    @property
+    def anonymous_allowed(self) -> bool:
+        return not self.required
+
+    @property
+    def token(self) -> Token | None:
+        """The token a request from elsewhere signs in with, or None for provider "none"."""
+        if self.jwt:
+            return self.jwt
+        return cloudflare_token(self.access) if self.access else None
+
+
+@dataclass(frozen=True)
+class Config:
+    projects: tuple[Project, ...] = ()
+    bd: Path | None = None
+    port: int = DEFAULT_PORT
+    host: str = DEFAULT_HOST  # the address Minuit listens on; read at startup
+    source: Path | None = None
+    data_dir: Path = field(default_factory=lambda: default_home())
+    auth: Auth = Auth()
+    pwa: bool = False  # [features] pwa: the installable app and its offline copy
+
+    @property
+    def access(self) -> Access | None:
+        return self.auth.access
+
+
+def default_home() -> Path:
+    return Path(os.environ.get("MINUIT_HOME") or Path.home() / ".minuit")
+
+
+def mirrors_root() -> Path:
+    """Where Minuit keeps its own copies of teams' beads. The only place bd may write."""
+    return default_home() / "mirrors"
+
+
+def default_config_path() -> Path:
+    return Path(os.environ.get("MINUIT_CONFIG") or default_home() / "config.toml")
+
+
+def read_beads_metadata(repo: Path) -> dict:
+    meta_file = repo / ".beads" / "metadata.json"
+    if not meta_file.is_file():
+        raise RegistryError(f"{repo} is not a beads repo: {meta_file} not found")
+    try:
+        return json.loads(meta_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RegistryError(f"cannot read {meta_file}: {exc}") from exc
+
+
+def _seconds(entry: dict, key: str, default: float, low: float, high: float, where: str) -> float:
+    value = entry.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise RegistryError(f"{where}: {key} must be a number from {low:g} to {high:g}")
+    return float(value)
+
+
+URL_USERINFO = re.compile(r"^([a-z][a-z0-9+.-]*)://([^/@]+)@", re.IGNORECASE)
+
+
+def has_credentials(remote: str) -> bool:
+    """True if the URL carries a secret: a password anywhere, or any user name outside SSH.
+
+    Over SSH a user name alone (git+ssh://git@host/...) is the standard login and holds
+    no secret: the key stays with the SSH agent. Over https a user name is often a token.
+    """
+    match = URL_USERINFO.match(remote)
+    if not match:
+        return False
+    scheme, userinfo = match.group(1).lower(), match.group(2)
+    if ":" in userinfo:
+        return True
+    return "ssh" not in scheme.split("+")
+
+
+def _remote(entry: dict, where: str) -> str | None:
+    remote = entry.get("remote")
+    if remote is None:
+        return None
+    if not isinstance(remote, str) or not remote.strip():
+        raise RegistryError(f"{where}: remote must be the team's Dolt remote URL, e.g. git+https://host/org/repo.git")
+    remote = remote.strip()
+    if has_credentials(remote):
+        raise RegistryError(f"{where}: remote must not contain a user name or token; "
+                            "let git's credential manager supply them")
+    if "path" in entry:
+        raise RegistryError(f"{where}: give either path (a repo on this computer) or remote (a team mirror), not both")
+    return remote
+
+
+def _remote_name(remote: str) -> str:
+    tail = remote.rstrip("/").rsplit("/", 1)[-1]
+    return tail[:-4] if tail.endswith(".git") else tail
+
+
+def _project(entry: dict, index: int, base: Path) -> Project:
+    where = f"project #{index + 1}"
+    remote = _remote(entry, where)
+    if remote is not None:
+        name = str(entry.get("name") or _remote_name(remote))
+        path = mirrors_root() / Project(name=name, path=Path(), project_id="").slug
+        meta_file = path / ".beads" / "metadata.json"
+        # Before the first clone the mirror has no metadata; the monitor makes it.
+        meta = read_beads_metadata(path) if meta_file.is_file() else {"dolt_mode": EMBEDDED}
+        project_id = meta.get("project_id") or ""
+        mode = meta.get("dolt_mode")
+        if mode != EMBEDDED:
+            raise RegistryError(f"{where} ({path}): a mirror should be embedded mode, found {mode!r}")
+    else:
+        raw_path = entry.get("path")
+        if not isinstance(raw_path, str) or not raw_path:
+            raise RegistryError(f"{where}: 'path' (a repo on this computer) or 'remote' (a team mirror) is required")
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = (base / path).resolve()
+        meta = read_beads_metadata(path)
+        mode = meta.get("dolt_mode")
+        if mode not in (EMBEDDED, SERVER):
+            raise RegistryError(
+                f"{where} ({path}): dolt_mode is {mode!r}; Minuit reads embedded and server modes"
+            )
+        project_id = meta.get("project_id")
+        if not project_id:
+            raise RegistryError(f"{where} ({path}): .beads/metadata.json has no project_id")
+        name = str(entry.get("name") or path.name)
+
+    lanes = entry.get("lane_prefixes", [])
+    if not isinstance(lanes, list) or not all(isinstance(x, str) for x in lanes):
+        raise RegistryError(f"{where}: lane_prefixes must be a list of strings")
+    stale = entry.get("stale_minutes", DEFAULT_STALE_MINUTES)
+    if not isinstance(stale, int) or stale <= 0:
+        raise RegistryError(f"{where}: stale_minutes must be a positive whole number")
+    gate = entry.get("gate_label")
+    if gate is not None and not isinstance(gate, str):
+        raise RegistryError(f"{where}: gate_label must be text")
+    group = entry.get("group")
+    if group is not None and (not isinstance(group, str) or not group.strip()):
+        raise RegistryError(f"{where}: group must be non-empty text")
+    poll = _seconds(entry, "poll_seconds", DEFAULT_POLL_SECONDS, 1, 3600, where)
+    readers = _readers(entry.get("readers", []), where)
+    pull = _seconds(entry, "pull_seconds", DEFAULT_PULL_SECONDS, 10, 86400, where)
+
+    server = port = None
+    if mode == SERVER:
+        port = meta.get("dolt_server_port")
+        port = port if isinstance(port, int) else None
+        host = meta.get("dolt_server_host") or "127.0.0.1"
+        server = f"{host}:{port or '?'}/{meta.get('dolt_database') or '?'}"
+
+    return Project(
+        name=name,
+        path=path,
+        project_id=project_id,
+        gate_label=gate,
+        lane_prefixes=tuple(lanes),
+        stale_minutes=stale,
+        group=group.strip() if group else None,
+        mode=mode,
+        server=server,
+        server_port=port,
+        poll_seconds=poll,
+        remote=remote,
+        pull_seconds=pull,
+        readers=readers,
+    )
+
+
+def load_config(path: Path | None = None) -> Config:
+    """Read and validate the registry. A missing file means no projects yet."""
+    path = Path(path) if path else default_config_path()
+    if not path.exists():
+        return Config(source=None)
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise RegistryError(f"cannot read {path}: {exc}") from exc
+
+    entries = data.get("project", [])
+    if not isinstance(entries, list):
+        raise RegistryError(f"{path}: use [[project]] tables for projects")
+    projects = [_project(e, i, path.parent) for i, e in enumerate(entries)]
+
+    names = [p.slug for p in projects]
+    dupes = sorted({n for n in names if names.count(n) > 1})
+    if dupes:
+        raise RegistryError(f"{path}: project names must be unique; repeated: {', '.join(dupes)}")
+
+    bd = data.get("bd")
+    port = data.get("port", DEFAULT_PORT)
+    if not isinstance(port, int) or not 0 < port < 65536:
+        raise RegistryError(f"{path}: port must be a number from 1 to 65535")
+    host = data.get("host", DEFAULT_HOST)
+    if not isinstance(host, str) or not _valid_host(host.strip()):
+        raise RegistryError(f"{path}: host must be an IP address such as 127.0.0.1 or 0.0.0.0, or a host name")
+    host = host.strip()
+    auth = _auth(data.get("auth"), data.get("access"), path)
+    problem = network_anonymity_problem(auth, host)
+    if problem:
+        raise RegistryError(f"{path}: {problem}")
+    return Config(projects=tuple(projects), bd=Path(bd) if bd else None, port=port, host=host, source=path,
+                  auth=auth, pwa=_features(data.get("features"), path))
+
+
+def is_loopback(host: str) -> bool:
+    """Whether an address (or the name localhost) is this computer only."""
+    host = host.strip().lower().strip("[]")
+    if host == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
+def _valid_host(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return host.lower() == "localhost" or bool(HOSTNAME.match(host.lower())) or bool(LABEL.match(host.lower()))
+
+
+def network_anonymity_problem(auth: Auth, host: str) -> str | None:
+    """Why listening on host with these [auth] settings is refused, or None.
+
+    A host other computers can reach, with required = false, lets anyone on the
+    network read everything without signing in. That needs saying on purpose.
+    """
+    if is_loopback(host) or auth.required or auth.allow_anonymous_on_network:
+        return None
+    return (f"host is {host}, so other computers on your network can reach Minuit, and [auth] required = false "
+            "would let them in without signing in. Set required = true, or set allow_anonymous_on_network = true "
+            "under [auth] if that is what you want")
+
+
+HOSTNAME = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")  # a single name, such as a computer's
+
+
+def _features(raw: object, path: Path) -> bool:
+    """[features]: optional parts, each off unless turned on. Returns pwa."""
+    if raw is None:
+        return False
+    if not isinstance(raw, dict):
+        raise RegistryError(f"{path}: [features] must be a table")
+    unknown = sorted(set(raw) - {"pwa"})
+    if unknown:
+        raise RegistryError(f"{path}: [features] has no setting {', '.join(unknown)}; the one setting is pwa")
+    pwa = raw.get("pwa", False)
+    if not isinstance(pwa, bool):
+        raise RegistryError(f"{path}: [features] pwa must be true or false")
+    return pwa
+
+
+CLOUDFLARE_KEYS = {"team_domain"}
+JWT_KEYS = {"jwks_url", "issuer", "header", "algorithms"}
+AUTH_KEYS = {"provider", "required", "audience", "allow_anonymous_on_network"} | CLOUDFLARE_KEYS | JWT_KEYS
+HEADER_NAME = re.compile(r"^[A-Za-z0-9-]+$")
+
+
+def _auth(raw: object, access_raw: object, path: Path) -> Auth:
+    """[auth], with the older [access] as shorthand for provider = "cloudflare-access", required."""
+    if raw is not None and not isinstance(raw, dict):
+        raise RegistryError(f"{path}: [auth] must be a table")
+    if access_raw is not None and not isinstance(access_raw, dict):
+        raise RegistryError(f"{path}: [access] must be a table")
+    raw = raw or {}
+    unknown = sorted(set(raw) - AUTH_KEYS)
+    if unknown:
+        raise RegistryError(f"{path}: [auth] has no setting {', '.join(unknown)}; "
+                            f"the settings are {', '.join(sorted(AUTH_KEYS))}")
+    required = raw.get("required", True)
+    if not isinstance(required, bool):
+        raise RegistryError(f"{path}: [auth] required must be true or false")
+    allow = raw.get("allow_anonymous_on_network", False)
+    if not isinstance(allow, bool):
+        raise RegistryError(f"{path}: [auth] allow_anonymous_on_network must be true or false")
+    in_auth = {"team_domain", "audience"} & set(raw)
+    if in_auth and access_raw is not None:
+        raise RegistryError(f"{path}: give team_domain and audience in [auth] or in [access], not both")
+    provider = raw.get("provider", CLOUDFLARE_ACCESS if access_raw is not None or in_auth else NO_SIGN_IN)
+    if provider not in PROVIDERS:
+        raise RegistryError(f"{path}: [auth] provider must be one of {', '.join(PROVIDERS)}")
+    jwt_given = sorted(JWT_KEYS & set(raw))
+    if provider != JWT and jwt_given:
+        raise RegistryError(f'{path}: [auth] {", ".join(jwt_given)} only apply with provider = "jwt"')
+    if provider == JWT:
+        if access_raw is not None or "team_domain" in raw:
+            raise RegistryError(f'{path}: [auth] provider is "jwt", but Cloudflare Access settings are given; '
+                                'set provider = "cloudflare-access", or remove team_domain and [access]')
+        return Auth(provider=JWT, required=required, jwt=_token(raw, path), allow_anonymous_on_network=allow)
+    if provider == NO_SIGN_IN:
+        if access_raw is not None or in_auth:
+            raise RegistryError(f'{path}: [auth] provider is "none", but Cloudflare Access settings are given; '
+                                'set provider = "cloudflare-access" or remove them')
+        return Auth(provider=NO_SIGN_IN, required=required, allow_anonymous_on_network=allow)
+    where = "[access]" if access_raw is not None else "[auth]"
+    return Auth(provider=CLOUDFLARE_ACCESS, required=required, access=_access(access_raw or raw, path, where),
+                allow_anonymous_on_network=allow)
+
+
+READER = re.compile(r"^(\*|[^@\s*]+)@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+
+
+def _readers(raw: object, where: str) -> tuple[str, ...]:
+    if not isinstance(raw, list) or not all(isinstance(x, str) for x in raw):
+        raise RegistryError(f"{where}: readers must be a list of emails, such as [\"alice@example.com\", \"*@example.com\"]")
+    readers = [x.strip().lower() for x in raw]
+    bad = [x for x in readers if not READER.match(x)]
+    if bad:
+        raise RegistryError(f"{where}: readers: {bad[0]!r} is not an email or *@domain")
+    return tuple(dict.fromkeys(readers))
+
+
+def _token(raw: dict, path: Path) -> Token:
+    """[auth] with provider = "jwt"."""
+    url = raw.get("jwks_url")
+    if not isinstance(url, str) or not _keys_url(url.strip()):
+        raise RegistryError(f"{path}: [auth] jwks_url must be the https:// address where your sign-in service "
+                            "publishes its public keys (http:// only for this computer)")
+    issuer, audience = raw.get("issuer"), raw.get("audience")
+    if not isinstance(issuer, str) or not issuer.strip():
+        raise RegistryError(f"{path}: [auth] issuer must be the iss your sign-in service puts in its tokens")
+    if not isinstance(audience, str) or not audience.strip():
+        raise RegistryError(f"{path}: [auth] audience must be the aud your sign-in service puts in its tokens")
+    header = raw.get("header", DEFAULT_TOKEN_HEADER)
+    if not isinstance(header, str) or not HEADER_NAME.match(header.strip()):
+        raise RegistryError(f"{path}: [auth] header must be a header name such as Authorization")
+    algorithms = raw.get("algorithms", list(DEFAULT_ALGORITHMS))
+    if (not isinstance(algorithms, list) or not algorithms
+            or not all(isinstance(a, str) and a in ALGORITHMS for a in algorithms)):
+        raise RegistryError(f"{path}: [auth] algorithms must be a list from {', '.join(ALGORITHMS)}")
+    return Token(jwks_url=url.strip(), issuer=issuer.strip(), audience=audience.strip(), header=header.strip(),
+                 algorithms=tuple(dict.fromkeys(algorithms)))
+
+
+def _keys_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if not parts.hostname or parts.username or parts.password:
+        return False
+    return parts.scheme == "https" or (parts.scheme == "http" and is_loopback(parts.hostname))
+
+
+def _access(raw: dict, path: Path, where: str) -> Access:
+    team, audience = raw.get("team_domain"), raw.get("audience")
+    if not isinstance(team, str) or not HOSTNAME.match(team.strip().lower()):
+        raise RegistryError(f"{path}: {where} team_domain must be a host name such as yourteam.cloudflareaccess.com")
+    if not isinstance(audience, str) or not audience.strip():
+        raise RegistryError(f"{path}: {where} audience must be the Access application's AUD tag")
+    return Access(team_domain=team.strip().lower(), audience=audience.strip())
