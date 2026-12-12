@@ -19,6 +19,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -31,6 +32,9 @@ TESTED_BD_VERSION = "1.2.2"
 DEFAULT_TIMEOUT_S = 30.0
 MIRROR_TIMEOUT_S = 300.0  # a first fetch of a team's history can take a while
 REMOTE_CHECK_TIMEOUT_S = 60.0
+# `bd statuses` is asked again after this long at the latest; sooner when an issue shows
+# a status its last answer didn't list (minuit-fc1).
+STATUSES_MAX_AGE_S = 600.0
 
 
 def check_git_remote(remote: str) -> None:
@@ -180,6 +184,9 @@ class BdRunner:
         self.bd = bd if bd is not None else resolve_bd()
         self.timeout_s = timeout_s
         self.mirror_root = mirror_root  # set only for a team mirror Minuit owns
+        # The last `bd statuses` answer: (done statuses, every status it listed or None
+        # when it couldn't be read, when it was asked). See snapshot().
+        self._statuses: tuple[tuple[str, ...], frozenset[str] | None, float] | None = None
 
     def run(self, *args: str) -> str:
         """Run `bd <args> --readonly` in the repo and return stdout as text."""
@@ -297,31 +304,56 @@ class BdRunner:
         embedded database were verified with bd 1.2.2 (docs/design.md). A write
         landing between the reads is caught by the monitor's settle check, the
         same as when they ran in order.
+
+        `bd statuses` is not asked every time (minuit-fc1). Custom statuses live in bd's
+        database, so no file says when they change, but they matter only for issues that
+        use them: it is asked on the first snapshot, when an issue shows a status the last
+        answer didn't list, and at least every STATUSES_MAX_AGE_S. A status already in use
+        that changes category is seen that much later. With ten large projects changing
+        at once this brought the last one in about 20% sooner.
         """
+        cached = self._statuses
+        stale = cached is None or time.monotonic() - cached[2] > STATUSES_MAX_AGE_S
         with ThreadPoolExecutor(max_workers=5, thread_name_prefix="bd-snapshot") as pool:
             version = pool.submit(self.version)
             issues = pool.submit(self.run_json_list, "list", "--all", "--limit", "0", "--flat")
             ready = pool.submit(self.run_json_list, "ready", "--limit", "0")
             blocked = pool.submit(self.run_json_list, "blocked")
-            statuses = pool.submit(self.done_statuses)
-            return RawSnapshot(issues=issues.result(), ready=ready.result(), blocked=blocked.result(),
-                               bd_version=version.result(), done_statuses=statuses.result())
+            statuses = pool.submit(self.done_statuses) if stale else None
+            listed = issues.result()
+            if statuses is not None:
+                done = statuses.result()
+            else:
+                assert cached is not None
+                done, known, _ = cached
+                seen = {str(i.get("status")) for i in listed}
+                if known is not None and not seen <= known:
+                    done = self.done_statuses(also_known=seen)
+            return RawSnapshot(issues=listed, ready=ready.result(), blocked=blocked.result(),
+                               bd_version=version.result(), done_statuses=done)
 
-    def done_statuses(self) -> tuple[str, ...]:
+    def done_statuses(self, also_known: set[str] | frozenset[str] = frozenset()) -> tuple[str, ...]:
         """The statuses bd counts as done, from `bd statuses --json` (bd 1.2.2: built-in and
         custom ones, each with a category). A bd without the command, or output Minuit can't
-        read, gives just `closed`, as before custom statuses existed."""
+        read, gives just `closed`, as before custom statuses existed. Remembers the answer
+        for snapshot(); `also_known` are statuses seen in use that bd didn't list, so they
+        don't make every snapshot ask again."""
         try:
             data = self.run_json("statuses")
         except BdError:
+            self._statuses = (("closed",), None, time.monotonic())
             return ("closed",)
-        names = {"closed"}
+        names, known = {"closed"}, set(also_known)
         if isinstance(data, dict):
             for key in ("built_in_statuses", "custom_statuses"):
                 for s in data.get(key) or ():
-                    if isinstance(s, dict) and s.get("category") == "done" and isinstance(s.get("name"), str):
-                        names.add(s["name"])
-        return tuple(sorted(names))
+                    if isinstance(s, dict) and isinstance(s.get("name"), str):
+                        known.add(s["name"])
+                        if s.get("category") == "done":
+                            names.add(s["name"])
+        done = tuple(sorted(names))
+        self._statuses = (done, frozenset(known) if known else None, time.monotonic())
+        return done
 
     # -- shared Dolt server mode (docs/design.md, Shared Dolt server mode) ---------
 

@@ -255,3 +255,43 @@ print("bd version 9.9.9 (test)")
     assert count.read_text() == "1"
     bdmod._VERSIONS.clear()  # as when bd.exe changes: its size or modified time is a new key
     assert runner.version() == "9.9.9" and count.read_text() == "2"
+
+
+def test_statuses_are_asked_again_only_when_needed(tmp_path, monkeypatch):
+    """minuit-fc1: first snapshot, a status the last answer didn't list, or after
+    STATUSES_MAX_AGE_S; otherwise the last answer is reused."""
+    runner = BdRunner(tmp_path, tmp_path / "bd.exe")
+    issues = [{"id": "a", "status": "open"}, {"id": "b", "status": "closed"}]
+    custom = []
+    asked = []
+
+    def run_json(*args):
+        assert args == ("statuses",)
+        asked.append(1)
+        return {"built_in_statuses": [{"name": n, "category": c} for n, c in
+                                      (("open", "active"), ("closed", "done"))],
+                **({"custom_statuses": custom} if custom else {})}
+
+    monkeypatch.setattr(runner, "run_json", run_json)
+    monkeypatch.setattr(runner, "run_json_list", lambda *a: issues if a[0] == "list" else [])
+    monkeypatch.setattr(runner, "version", lambda: "1.2.2")
+    clock = [1000.0]
+    monkeypatch.setattr(bdmod.time, "monotonic", lambda: clock[0])
+
+    assert runner.snapshot().done_statuses == ("closed",) and len(asked) == 1
+    assert runner.snapshot().done_statuses == ("closed",) and len(asked) == 1  # reused
+
+    custom.append({"name": "wontfix", "category": "done"})
+    issues.append({"id": "c", "status": "wontfix"})  # a status the last answer didn't list
+    assert runner.snapshot().done_statuses == ("closed", "wontfix") and len(asked) == 2
+    runner.snapshot()
+    assert len(asked) == 2
+
+    issues.append({"id": "d", "status": "odd"})  # in use but never listed by bd: asked once, then known
+    runner.snapshot()
+    runner.snapshot()
+    assert len(asked) == 3
+
+    custom[0]["category"] = "frozen"  # a category change is seen at the latest after the max age
+    clock[0] += bdmod.STATUSES_MAX_AGE_S + 1
+    assert runner.snapshot().done_statuses == ("closed",) and len(asked) == 4
