@@ -82,7 +82,7 @@ Run the build and commit its output after changing templates (Tailwind scans the
 
 The design, decisions and verified bd behaviour are in `docs/design.md`; read it before changing semantics.
 
-- `bd.py`: runs bd.exe (never the npm wrapper) with `--readonly`, UTF-8, timeout, and bd's usage metrics off (`bd_environment`); `RawSnapshot`; the guarded mirror commands.
+- `bd.py`: runs bd.exe (never the npm wrapper) with `--readonly`, UTF-8, timeout, and bd's usage metrics off (`bd_environment`); `RawSnapshot`; the guarded mirror commands (and `mirror_sql_rows`, `dolt sql` SELECTs on a mirror's own database for who made each change); `check_git_remote` before a mirror's first setup.
 - `signals.py`: the change signal, a hash of the embedded Dolt `noms/manifest` bytes. Shared-server projects (`dolt_mode: server`) use bd's database hash instead, polled by `monitor.py`, and read actors from the server's `events` table (`events.from_server_event`).
 - `model.py`: `Issue` parsing (tolerant) and `Graph` (blocking through parent epics, upstream/downstream, critical path, cycles). Ready/blocked shown to users always comes from bd.
 - `events.py` / `store.py`: feed events from `interactions.jsonl` plus snapshot diffs; SQLite history.
@@ -98,7 +98,7 @@ The design, decisions and verified bd behaviour are in `docs/design.md`; read it
 
 ## Conventions & Patterns
 
-- Minuit never writes to anyone's beads. Every bd call passes `--readonly`; no route may run a mutating bd command. The one exception (owner's decision, 2026-12-11): a team mirror Minuit made itself under `~/.minuit/mirrors`, which `BdRunner.mirror_init` sets up with `bd init --remote` and `mirror_pull` updates with `bd dolt pull`. Both refuse any folder outside the mirrors folder. Minuit never pushes.
+- Minuit never writes to anyone's beads. Every bd call passes `--readonly`; no route may run a mutating bd command. The one exception (owner's decision, 2026-12-11): a team mirror Minuit made itself under `~/.minuit/mirrors`, which `BdRunner.mirror_init` sets up with `bd init --remote` and `mirror_pull` updates with `bd dolt pull`. Both refuse any folder outside the mirrors folder, as does `mirror_sql_rows`, which reads the mirror's events table with `dolt sql` (SELECT only; dolt keeps lock and stats files there). Minuit never pushes.
 - Do not recompute ready/blocked for display; `Graph.disagreements()` exists only to warn when Minuit's reading differs from bd.
 - Agent-written text (titles, descriptions, notes, close reasons) is untrusted: Jinja autoescape stays on.
 - Docs are part of done: a change a user or contributor can see updates the pages listed in `docs/documentation-plan.md` in the same commit or the one before, and the bead's close reason names them.

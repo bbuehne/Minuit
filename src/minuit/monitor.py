@@ -181,13 +181,16 @@ class ProjectMonitor:
                 pass
             wait = self.project.pull_seconds
             try:
-                if self._mirror_ready():
-                    await asyncio.to_thread(self.runner.mirror_pull)
-                else:
-                    log.info("%s: setting up the team mirror from %s", self.slug, self.project.remote)
-                    await asyncio.to_thread(self.runner.mirror_init, self.project.remote)
-                    self._learn_project_id()
-                    self._watch_heartbeats_once()
+                # Under the refresh lock, so a pull never overlaps Minuit's own reads
+                # of the mirror (bd's snapshot, dolt's events read).
+                async with self._lock:
+                    if self._mirror_ready():
+                        await asyncio.to_thread(self.runner.mirror_pull)
+                    else:
+                        log.info("%s: setting up the team mirror from %s", self.slug, self.project.remote)
+                        await asyncio.to_thread(self.runner.mirror_init, self.project.remote)
+                        self._learn_project_id()
+                        self._watch_heartbeats_once()
             except BdError as exc:
                 self._fail(f"cannot update the team mirror from {self.project.remote}: {exc}")
                 if self._retry_at is not None:
@@ -322,6 +325,17 @@ class ProjectMonitor:
     def _new_interactions(self) -> list[Event]:
         if self.on_server:
             return self._new_server_events()
+        if self.is_mirror:
+            # A pull doesn't bring interactions.jsonl; the names are in the pulled
+            # database's events table (minuit-cvy). Without dolt the feed stays unnamed,
+            # and no starting point is marked, so nothing old is replayed later.
+            if not self.runner.can_read_events():
+                return []
+            try:
+                return self._new_server_events()
+            except BdError as exc:
+                log.warning("%s: cannot read who made the mirror's changes: %s", self.slug, exc)
+                return []
         offset, head = self.store.interactions_position(self.slug)
         path = self.project.path / ".beads" / "interactions.jsonl"
         entries, offset, head = read_new_interactions(path, offset, head)

@@ -342,18 +342,71 @@ class BdRunner:
             raise BdError("bd sql did not return the database hash")
         return value
 
+    # -- beads' events table: who made each change ---------------------------------
+    # On a shared server it is read with `bd sql`. In a team mirror, bd 1.2.2 refuses
+    # `bd sql` in embedded mode, so Minuit reads its own mirror's database with
+    # `dolt sql` (minuit-cvy, minuit-tbg; docs/design.md, Git-synced team mirrors).
+
+    def can_read_events(self) -> bool:
+        """False only for a mirror on a computer without dolt: its feed is then unnamed."""
+        return self.mirror_root is None or shutil.which("dolt") is not None
+
+    def _event_rows(self, query: str) -> list[dict[str, Any]]:
+        return self.sql_rows(query) if self.mirror_root is None else self.mirror_sql_rows(query)
+
+    def mirror_sql_rows(self, query: str) -> list[dict[str, Any]]:
+        """Rows of a SELECT on the mirror's embedded database, with dolt. dolt has no
+        read-only mode and keeps lock, journal and statistics files in the database
+        folder, so this runs only in a mirror Minuit made itself, never in anyone's
+        repo. A read leaves the manifest's bytes, Minuit's change signal, as they were."""
+        self._mirror_guard()
+        if not query.lstrip().lower().startswith("select "):
+            raise BdError("only SELECT queries are read from a mirror")
+        dolt = shutil.which("dolt")
+        if dolt is None:
+            raise BdError("dolt is not installed")
+        try:
+            meta = json.loads((self.repo / ".beads" / "metadata.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise BdError(f"cannot read the mirror's .beads/metadata.json: {exc}") from exc
+        name = str(meta.get("dolt_database") or "")
+        folder = self.repo / ".beads" / "embeddeddolt" / name
+        if not name or "/" in name or "\\" in name or name.startswith(".") or not folder.is_dir():
+            raise BdError(f"the mirror has no embedded database folder for {name!r}")
+        try:
+            proc = subprocess.run([dolt, "sql", "-r", "json", "-q", query], cwd=folder, capture_output=True,
+                                  timeout=self.timeout_s, stdin=subprocess.DEVNULL, env=bd_environment(),
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired as exc:
+            raise BdError(f"dolt sql timed out after {self.timeout_s:g}s") from exc
+        except OSError as exc:
+            raise BdError(f"could not start dolt: {exc}") from exc
+        if proc.returncode != 0:
+            raise BdError(f"dolt sql failed (exit {proc.returncode}): "
+                          f"{proc.stderr.decode('utf-8', errors='replace').strip()[:500]}")
+        out = proc.stdout.decode("utf-8", errors="replace").strip()
+        if not out:
+            return []
+        try:
+            rows = json.loads(out).get("rows", [])
+        except (json.JSONDecodeError, AttributeError) as exc:
+            raise BdError("dolt sql -r json did not print rows") from exc
+        if not isinstance(rows, list) or not all(isinstance(x, dict) for x in rows):
+            raise BdError("dolt sql -r json did not print a list of rows")
+        return rows
+
     def latest_event_id(self) -> str | None:
-        rows = self.sql_rows("select max(id) as id from events")
+        rows = self._event_rows("select max(id) as id from events")
         value = rows[0].get("id") if rows else None
         return value if isinstance(value, str) and EVENT_ID.match(value) else None
 
     def events_after(self, last_id: str | None, limit: int = 500) -> list[dict[str, Any]]:
-        """The server's events table after `last_id`, oldest first. Ids are UUIDv7,
-        so their order is the order of writing."""
+        """The events table after `last_id`, oldest first. Ids are UUIDv7, so their
+        order is the order of writing (also in a mirror, verified 2026-12-12)."""
         if last_id is not None and not EVENT_ID.match(last_id):
             raise BdError(f"not an event id: {last_id[:40]!r}")
         where = f"where id > '{last_id}' " if last_id else ""
-        return self.sql_rows("select id, issue_id, event_type, actor, old_value, new_value from events "
+        return self._event_rows("select id, issue_id, event_type, actor, old_value, new_value from events "
                              f"{where}order by id limit {int(limit)}")
 
     def show(self, issue_id: str) -> Any:

@@ -91,7 +91,7 @@ To find the remote's URL, run this in a teammate's checkout, or in your own:
 bd dolt remote list
 ```
 
-It lists the folder's Dolt remotes. The exact layout of its output hasn't been recorded here.
+It lists the folder's Dolt remotes, one per line: the remote's name, then its URL, such as `origin   git+https://github.com/your-org/your-repo.git` (bd 1.2.2). Use the URL as `remote`.
 
 The companion mod's `/minuit register` doesn't add `remote` projects; edit `config.toml` for these.
 
@@ -102,8 +102,10 @@ The companion mod's `/minuit register` doesn't add `remote` projects; edit `conf
   - macOS and Linux: `~/.minuit/mirrors/<name>` (untested)
 
   `<name>` is the project's name in lower case, with any character other than a letter, digit, `-` or `_` turned into `-`. `MINUIT_HOME` moves the whole folder (see the [configuration reference](configuration.md#environment-variables)).
+- **Before the first setup, it checks the remote** with `git ls-remote`, which only reads: whether git can reach it and sign in, and whether it holds beads data. If not, the card says why straight away.
 - **The first time, it fetches the whole team database** with `bd init --remote`. You don't need a git checkout of the repo; bd fetches only the beads. Until this first setup finishes, the card shows no issues. A large team's history can take a few minutes; Minuit allows 5.
 - **Then it pulls every `pull_seconds`** with `bd dolt pull`, and shows what changed. A pull with nothing new still costs one refresh.
+- **It names who made each status and priority change** if the `dolt` command is installed. See [Who the feed credits](#who-the-feed-credits).
 - **The mirror carries the team's project id**, so it is the same project as the teammates' own checkouts, as far as beads is concerned.
 - **If the remote can't be reached**, the card shows "not updating" with "cannot update the team mirror from `<remote>`: …", keeps the last data it pulled, and Minuit tries again by itself.
 - **A first setup that fails cleans up after itself**: Minuit removes the half-made folder so the next try starts clean.
@@ -165,14 +167,14 @@ The feed shows what changed, and, where Minuit can tell, who changed it. Some ch
 
 | Change | Shared Dolt server | Team mirror |
 |---|---|---|
-| Status changes, claims, closes (with their reason), priority changes | Credited to the person or agent who made them, from the server's own record of changes | Shown without a name (see below) |
+| Status changes, claims, closes (with their reason), priority changes | Credited to the person or agent who made them, from the server's own record of changes | Credited the same way, from the record of changes that comes with each pull, if [Dolt](https://github.com/dolthub/dolt) is installed (see below) |
 | New issues, notes, comments, labels, dependencies, title and assignee changes | Shown without a name | Shown without a name |
 
 How this works:
 
 - **On a shared server**, beads keeps a table of changes on the server itself, with the actor for each. Minuit reads it after each change. When Minuit first starts watching a project, it only marks its place in that table; changes made before then aren't replayed into the feed.
 - **Everything else** comes from comparing what bd listed before a change with what it lists after. That comparison can see what changed but not who changed it, so those entries carry no name. This is the same for projects on your own computer.
-- **In a mirror**, changes are shown without a name. Names normally come from `.beads/interactions.jsonl`, and bd writes that file only in the folder of the person who made the change; a pull doesn't bring it (checked 2026-12-12). The pulled database does record who made each change, but Minuit can't read that yet ([`minuit-tbg`](#limits-and-what-is-untested)).
+- **In a mirror**, the same record of changes comes with each pull, and Minuit reads it from its own copy with the `dolt` command. bd can't read it there, and `.beads/interactions.jsonl` is written only in the folder of the person who made the change. Without `dolt` on the PATH, a mirror's changes are shown without a name. As on a server, changes from before Minuit made the mirror aren't replayed. Reading the record makes `dolt` keep a few files of its own in the mirror's database folder, which is Minuit's own copy; Minuit never runs `dolt` in anyone's repo.
 - **The name is whatever the writer's bd recorded**: their `--actor` or `BEADS_ACTOR`, otherwise their git user name or system user name. The [companion mod](../companion/minuit-companion/README.md) can give each Claude Code subagent its own name.
 - **Heartbeats** from the companion mod are files on the computer where the agent runs. Minuit shows heartbeats only from agents on your own computer, not teammates'.
 
@@ -226,7 +228,7 @@ The [troubleshooting page's team section](troubleshooting.md#team-projects) has 
 
 - **Tested setups.** Shared-server mode was tested with bd 1.2.2 and dolt 2.1.10, with the server on the same computer as Minuit. Mirrors were tested with bd 1.2.2 against a local bare git repository. Both on Windows, on 2026-12-11. The tested bd behaviour is recorded in the [design doc](design.md), sections "Shared Dolt server mode" and "Git-synced team mirrors".
 - **Untested:** a Dolt server on another machine; pulling beads from a remote that needs credentials, from GitHub or another host, or over SSH; macOS and Linux. Against GitHub, only the checks before a mirror's first pull have been tested.
-- **A mirror's feed doesn't name who made a change** (checked 2026-12-12 with real bd and a bare git remote). The pulled database has the names, in beads' table of changes and on comments, but bd can't query it in embedded mode and `bd history` shows only "root". Reading it is planned (bead `minuit-tbg`).
+- **A mirror's feed names who made a change only if `dolt` is installed** on the computer running Minuit (tested 2026-12-12 with bd 1.2.2 and dolt 2.8.3). bd 1.2.2 can't read the record of changes in a mirror.
 - **The private-server warning** compares ports only. An empty or wrong database is not flagged.
 - **Registering the same team project twice** (for example your own checkout and a mirror of it) works, but shows everything twice: each registration is a project of its own, so the overview's recent changes and the feed list each change and each agent update under both. Both project pages say "This beads project is also registered as …". Both read the same companion-mod heartbeat file, and neither loses an update when the file is rotated. Tested with two folders of one embedded project on 2026-12-12; two folders on one shared Dolt server read heartbeats the same way but were not tried. To see a project once, register it once.
 - **The People page looks back 7 days**, and reads at most the latest 5,000 changes per project for it; a project with more says so on the page. Who sees which project is set per project with [`readers`](configuration.md#readers); a project without it is seen by everyone who can open your Minuit.

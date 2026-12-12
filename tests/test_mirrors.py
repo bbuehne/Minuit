@@ -103,6 +103,9 @@ class FakeMirrorRunner:
         self.pulls += 1
         self._manifest(f"v{self.pulls + 1}".encode())
 
+    def can_read_events(self):
+        return False  # as on a computer without dolt: the feed stays unnamed
+
     def snapshot(self) -> RawSnapshot:
         ready = [i for i in self.issues if i["status"] == "open"]
         return RawSnapshot(issues=[dict(i) for i in self.issues], ready=ready, blocked=[], bd_version="1.2.2")
@@ -310,6 +313,19 @@ async def test_real_mirror_pulls_a_teammates_push(short_tmp, monkeypatch, team_r
             await asyncio.sleep(0.25)
         assert new_id in m.graph.issues, m.status.error
         assert any(e["kind"] == "created" and e["issue_id"] == new_id for e in published)
+
+        # Who made a change comes from the mirror's events table (read with dolt, minuit-tbg).
+        run("update", new_id, "--status", "in_progress", "--actor", "carol-agent")
+        run("dolt", "push")
+        for _ in range(240):
+            if any(e["issue_id"] == new_id and e.get("new") == "in_progress" for e in published):
+                break
+            await asyncio.sleep(0.25)
+        started = [e for e in published if e["issue_id"] == new_id and e.get("new") == "in_progress"]
+        assert started, m.status.error
+        if shutil.which("dolt"):
+            assert [e["actor"] for e in started] == ["carol-agent"]
+        pushed = dolt_ref(remote_dir)
         # Minuit never pushes: after several more pulls the remote is exactly as alice left it.
         pulls = m.status.refreshed_at
         await asyncio.sleep(2.0)
