@@ -240,3 +240,18 @@ def test_custom_done_status_from_real_bd(tmp_path):
     run("config", "set", "status.custom", "wontfix:done")
     snap = BdRunner(tmp_path).snapshot()
     assert snap.done_statuses == ("closed", "wontfix")
+
+
+def test_the_version_is_asked_once_per_bd_exe(tmp_path, monkeypatch):
+    monkeypatch.setattr(bdmod, "_VERSIONS", {})
+    count = tmp_path / "count"
+    runner = py_runner(tmp_path, f"""
+import pathlib
+p = pathlib.Path({str(count)!r})
+p.write_text(str(int(p.read_text()) + 1 if p.exists() else 1))
+print("bd version 9.9.9 (test)")
+""")
+    assert runner.version() == "9.9.9" and runner.version() == "9.9.9"
+    assert count.read_text() == "1"
+    bdmod._VERSIONS.clear()  # as when bd.exe changes: its size or modified time is a new key
+    assert runner.version() == "9.9.9" and count.read_text() == "2"

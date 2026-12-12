@@ -68,6 +68,7 @@ uv run pytest                # all tests; -m "not integration" skips the ones th
 uv run minuit                # serve http://127.0.0.1:8765 using %USERPROFILE%\.minuit\config.toml
 uv run python scripts/capture_fixture.py <repo> tests/fixtures/<name>     # capture a repo as a fixture
 uv run python scripts/make_synthetic.py <scratch-dir> tests/fixtures       # rebuild the synthetic fixture with real bd
+uv run python scripts/make_perf.py <scratch-dir>                           # 10 x 2,000-issue projects; then measure_perf.py (docs/contributing.md)
 claude plugin validate companion/minuit-companion                         # the companion mod (TypeScript, no Node needed)
 claude plugin test companion/minuit-companion
 ```

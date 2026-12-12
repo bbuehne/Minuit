@@ -128,6 +128,17 @@ class RawSnapshot:
         return {i["id"] for i in self.blocked}
 
 
+_VERSIONS: dict[tuple[str, int, int], str] = {}  # bd.exe (path, mtime, size) -> its version
+
+
+def _exe_key(bd: Path) -> tuple[str, int, int] | None:
+    try:
+        st = Path(bd).stat()
+    except OSError:
+        return None
+    return str(Path(bd).resolve()), st.st_mtime_ns, st.st_size
+
+
 class BdRunner:
     """Runs read-only bd commands in one repository."""
 
@@ -230,16 +241,24 @@ class BdRunner:
         return data
 
     def version(self) -> str:
+        """bd's version. Asked once per bd.exe (path, size and modified time), not on every
+        refresh: at 10 projects changing at once that is 10 fewer bd processes competing
+        for the CPU (minuit-51c). An updated bd.exe is a new key, so it is asked again."""
+        key = _exe_key(self.bd)
+        if key is not None and key in _VERSIONS:
+            return _VERSIONS[key]
         out = self.run("version")
         match = re.search(r"bd version (\S+)", out)
         if not match:
             raise BdError(f"could not read the bd version from: {out.strip()[:100]}")
+        if key is not None:
+            _VERSIONS[key] = match.group(1)
         return match.group(1)
 
     def snapshot(self) -> RawSnapshot:
         """Ask bd for everything a refresh needs. Raises BdError; never returns half a snapshot.
 
-        The four reads run at the same time: about twice as fast as one after
+        The reads run at the same time: about twice as fast as one after
         another, which keeps a change's trip to the browser short when the
         computer is busy (minuit-1oh). Concurrent --readonly reads of one
         embedded database were verified with bd 1.2.2 (docs/design.md). A write

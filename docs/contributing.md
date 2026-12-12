@@ -68,6 +68,14 @@ Templates come in pairs: `name.html` is the full page, and `_name.html` is the f
   uv run python scripts/capture_fixture.py <repo> tests/fixtures/<name>
   ```
 
+- To check the performance target (10 projects of 2,000 issues; numbers in [design.md](design.md#performance-and-freshness)): build the projects, start a scratch Minuit over them on port 8799, then measure. The measuring script changes issues in those scratch projects, so never point it at your own beads.
+
+  ```sh
+  uv run python scripts/make_perf.py <scratch-folder>          # about 50 s per project
+  MINUIT_HOME=<scratch-folder> uv run minuit                   # in another terminal
+  uv run python scripts/measure_perf.py http://127.0.0.1:8799 <scratch-folder>
+  ```
+
   Only capture a repo whose issue text may be published with the code.
 
 ## Rules a change must keep

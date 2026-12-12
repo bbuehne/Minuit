@@ -271,6 +271,25 @@ The owner asked to hold off building it (2026-12-11), then took it off hold (202
 - Debounce file events (about 1 to 2 seconds) and run at most one `bd` refresh per project at a time; never poll `bd` on a timer faster than once a minute as a fallback.
 - Handles at least 10 projects and 2,000 issues per project without the UI lagging.
 
+Measured 2026-12-12 (bead minuit-51c) on a 24-core Windows 11 PC with bd 1.2.2: 10 projects of 2,000 issues each, built with real bd by `scripts/make_perf.py` and measured by `scripts/measure_perf.py` against a scratch Minuit (five loads per page):
+
+| Page | Median | Slowest | Size |
+| --- | --- | --- | --- |
+| Overview (10 projects) | 48-59 ms | 86 ms | 70-83 KB |
+| Project | 22-33 ms | 43 ms | 40-45 KB |
+| Board | 27-46 ms | 51 ms | 114 KB |
+| Insights | 24-29 ms | 60 ms | 59 KB |
+| Issue | 15-16 ms | 41 ms | 4 KB |
+| Explorer (an epic) | 16-17 ms | 39 ms | 15 KB |
+| Search (two words, every project) | 188-214 ms | 325 ms | 714 KB |
+| People | 56-63 ms | 71 ms | 329 KB |
+| Feed, settings, /api/status | 16-31 ms | 43 ms | 2-55 KB |
+
+- One bd refresh of a 2,000-issue project takes 1.1-1.7 s; Minuit's own work on it (parsing, diff, graph, saving the snapshot) about 35 ms. Memory: about 255 MB with all 20,000 issues loaded.
+- **A change in one project** reaches an open browser 1.3-1.8 s after bd finishes writing (bd's own `update` took 0.5 s). Within target.
+- **All ten projects changing in the same second**: 3.4-6.5 s (median 4.0 and 5.4 s in two runs). Ten snapshots at once take 2.4-4.3 s each against 1.2 s alone: the bd processes compete for the CPU. Over target in this extreme case; bead minuit-fc1 holds what to try.
+- Found and fixed while measuring: on Windows, reading the manifest while Dolt replaces it can fail with "Permission denied" for a moment, which counted as a failed refresh (project marked stale, retried after 5 s). The read now retries for up to half a second first (`signals.BUSY_RETRIES`). And `bd version` is asked once per bd.exe rather than on every refresh.
+
 ### Reliability
 
 - Runs at login or as a Windows service and restarts on crash. As built: a Task Scheduler task (scripts/install-startup.ps1) runs `conhost.exe --headless` → PowerShell → scripts/run-minuit.ps1, under the user's own account. Verified behaviour, 2026-12-11, Windows 11:
