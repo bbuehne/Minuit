@@ -1,0 +1,38 @@
+{# The feature tour (tour.py): shown only when someone opens it. Read-only. #}
+{% macro lines(items) %}
+<ul class="mt-2 space-y-3">
+{% for x in items %}
+  <li>
+    <a href="{{ x.doc }}" rel="noopener" target="_blank" class="font-medium">{{ x.title }}</a>
+    {% if x.projects %}<span class="muted text-sm"> · {{ x.projects | join(", ") }}</span>{% endif %}
+    <p class="muted text-sm">{{ x.text }}</p>
+  </li>
+{% endfor %}
+</ul>
+{% endmacro %}
+<div class="mx-auto max-w-4xl space-y-4">
+  <section class="panel">
+    <h2>Feature tour</h2>
+    <p class="muted mt-1">Which of Minuit's optional features you use, and which others fit what Minuit sees in your projects. It is worked out from what Minuit already holds (its settings, your issues and the changes it has recorded); nothing new is tracked. Each name links to its documentation. In Claude Code, the companion mod's <code>/minuit tour</code> gives the same for the repo you are in.</p>
+  </section>
+  {% if tour.suggested %}
+  <section class="panel">
+    <h2>Might help <span class="muted font-normal">· {{ tour.suggested | length }}</span></h2>
+    {{ lines(tour.suggested) }}
+  </section>
+  {% endif %}
+  <section class="panel">
+    <h2>In use <span class="muted font-normal">· {{ tour.in_use | length }}</span></h2>
+    {% if tour.in_use %}{{ lines(tour.in_use) }}{% else %}<p class="muted mt-1">None of the optional features yet.</p>{% endif %}
+  </section>
+  {% if tour.available %}
+  <section class="panel">
+    <h2>Also available</h2>
+    {{ lines(tour.available) }}
+  </section>
+  {% endif %}
+  <section class="panel">
+    <h2>Always there</h2>
+    {{ lines(tour.unknown) }}
+  </section>
+</div>

@@ -478,6 +478,47 @@ test('/minuit roadmap hands the agent the agreed rules and writes nothing itself
   expect(await run($, 'roadmap')).toContain('not in a beads repo')
 })
 
+test('/minuit tour asks Minuit for this project and writes what fits as text', async ($, on) => {
+  const line = (key: string, title: string, text: string) => ({ key, title, text, doc: `https://docs/${key}`, projects: ['app'] })
+  let answer: unknown = {
+    projects: ['app'],
+    in_use: [line('heartbeats', 'Agent updates (companion mod heartbeats)', 'x')],
+    suggested: [line('verified', 'Verified closes (verified_label)', "Closed issues already carry 'verified'."),
+                line('actor_names', 'One name per subagent on bd changes', 'setActor would credit each one.')],
+    available: [line('roadmap', 'Roadmap record', 'Only if you want one.')],
+    unknown: [line('connector', 'Ask Claude about your projects (the connector)', 'y')],
+  }
+  const { fetched } = minuitWorld(on, () => answer)
+  const reply = await $.command.run({ command: 'minuit', args: 'tour' })
+  const text = reply.text as string
+  expect(fetched.at(-1)).toBe(`http://127.0.0.1:8765/api/tour?project_id=${PROJECT_ID}`)
+  expect(text).toContain('Minuit feature tour for app.')
+  expect(text).toContain("Might help:\n- Verified closes (verified_label): Closed issues already carry 'verified'.\n  https://docs/verified")
+  expect(text).toContain('One name per subagent') // setActor is off, so Minuit's suggestion stands
+  expect(text).toContain('In use: Agent updates (companion mod heartbeats).')
+  expect(text).toContain("- Status line (the mod's statusLine option)")
+  expect(text).toContain('- Roadmap record: Only if you want one.')
+  expect(text).toContain('Always there: Ask Claude about your projects (the connector).')
+  expect(text).toContain('http://127.0.0.1:8765/tour')
+  expect(reply.context?.[0]).toContain('The person ran /minuit tour.')
+
+  answer = undefined // Minuit not running
+  const alone = await run($, 'tour')
+  expect(alone).toContain('Minuit is not answering on port 8765, so this covers only the companion mod.')
+  expect(alone).toContain("Status line (the mod's statusLine option)")
+  expect(alone).not.toContain('/tour')
+})
+
+test('/minuit tour leaves out the setActor suggestion once the option is on', { options: { ...OPTIONS, setActor: true, statusLine: true } }, async ($, on) => {
+  const line = (key: string, title: string) => ({ key, title, text: 't', doc: 'd', projects: ['app'] })
+  minuitWorld(on, () => ({ projects: ['app'], in_use: [], suggested: [line('actor_names', 'One name per subagent on bd changes')],
+    available: [], unknown: [] }))
+  const text = await run($, 'tour')
+  expect(text).not.toContain('Might help')
+  expect(text).toContain('In use: One name per subagent on bd changes (setActor); Status line (statusLine).')
+  expect(text).not.toContain('Also available')
+})
+
 test('heartbeats go where Minuit reads them when MINUIT_HOME moves its folder', { options: OPTIONS }, async ($, on) => {
   const w = world(on, { USERPROFILE: 'C:/Users/T', MINUIT_HOME: 'D:/minuit-data/' })
   await $.classic.SubagentStart({ agent_id: 'agent-0011aabbcc', agent_type: 'general-purpose' })

@@ -107,8 +107,8 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'minuit',
-      description: 'Add this beads repo to Minuit, remove it, list what Minuit watches, or keep its roadmap record',
-      argumentHint: 'register [name] | unregister | list | roadmap [update]',
+      description: 'Add this beads repo to Minuit, remove it, list what Minuit watches, keep its roadmap record, or see which features fit',
+      argumentHint: 'register [name] | unregister | list | roadmap [update] | tour',
     }).catch(error => $.ui.log(`minuit-companion: ${String(error)}`))
     return next(e)
   })
@@ -116,7 +116,7 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'minuit' }, async ($, e) => {
     const cwd = await $.session.cwd()
     const here = await lookUp($, cwd.replace(/\\/g, '/').replace(/\/+$/, '')).catch(() => undefined)
-    const answer = await minuitCommand($, e.args, here)
+    const answer = await minuitCommand($, e.args, here, { setActor: c.setActor, statusLine: c.statusLine })
     return typeof answer === 'string' ? { text: answer } : answer
   })
 

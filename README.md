@@ -58,7 +58,7 @@ Windows is the tested platform. The automated tests also pass on macOS and Linux
 | [Privacy and security](docs/privacy-and-security.md) | What Minuit reads, what it writes, and what leaves your computer |
 | [Security policy](SECURITY.md) | How to report a security problem privately, and what Minuit promises |
 | [Troubleshooting](docs/troubleshooting.md) | The messages Minuit shows and what to do about each |
-| [Companion mod](companion/minuit-companion/README.md) | The Claude Code mod: `/minuit register`, heartbeats, actor names for subagents, `/minuit roadmap` |
+| [Companion mod](companion/minuit-companion/README.md) | The Claude Code mod: `/minuit register`, heartbeats, actor names for subagents, `/minuit roadmap`, `/minuit tour` |
 | [Changelog](CHANGELOG.md) | What has changed, release by release |
 | [Contributing](docs/contributing.md) | Setting up, running the tests, building the front end, and the rules a change must keep |
 | [Design](docs/design.md) | For contributors: decisions, architecture and verified bd behaviour |

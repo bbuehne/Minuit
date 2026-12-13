@@ -13,7 +13,7 @@
 <div class="mx-auto max-w-4xl space-y-4">
   <section class="panel">
     <h2>Settings</h2>
-    <p class="muted mt-1">The settings Minuit is running with. To change one, edit the file below; Minuit picks up the change within a few seconds. Only <code>port</code> needs a restart. Every setting is described in <code>docs/configuration.md</code> in the Minuit repository.</p>
+    <p class="muted mt-1">The settings Minuit is running with. To change one, edit the file below; Minuit picks up the change within a few seconds. Only <code>port</code> needs a restart. Every setting is described in <code>docs/configuration.md</code> in the Minuit repository. The <a href="{{ url_for('tour_page') }}">feature tour</a> shows which optional features are in use and which others fit.</p>
     {% if settings.error %}
     <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ settings.error }}
       {% if settings.loaded_at %}<br>Minuit is still running with the settings it loaded at <time datetime="{{ settings.loaded_at.isoformat() }}">{{ settings.loaded_at.astimezone().strftime("%H:%M:%S on %a %d %b") }}</time>, shown below.{% endif %}</p>

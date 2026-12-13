@@ -96,6 +96,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Configure Minuit in one file, `config.toml`. Every setting and environment variable is listed in [docs/configuration.md](docs/configuration.md).
 - Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only a change of port needs a restart.
+- **Feature tour**, only when you ask: the companion mod's `/minuit tour`, and a Feature tour page linked from Settings, list the optional features a project uses, the ones that might help with what Minuit saw that suggests them, and the rest. Worked out from what Minuit already holds; nothing new is tracked.
 - **Roadmap record**, only if you ask for one: the companion mod's `/minuit roadmap` has Claude collect a project's stated milestones (and inferred ones only if you ask, each marked) into a record in Minuit's folder. The project card shows them next to the epics, with each linked epic's real progress and a warning where the record and beads disagree. See the [companion mod](companion/minuit-companion/README.md).
 - A team mirror's feed names who changed a status or priority, as a shared server's does, when `dolt` is installed.
 - A team mirror pointed at a repo with no beads data, or one git can't sign in to, now says so at once instead of waiting 5 minutes and reporting a timeout. Minuit never opens a git sign-in window.

@@ -75,6 +75,9 @@ def test_each_reader_sees_only_their_projects(client, who, expected):
     assert {p["slug"] for p in client.get("/api/projects", headers=who).json()} == expected
     assert set(client.get("/healthz", headers=who).json()["projects"]) == expected
     assert {p["slug"] for p in client.get("/api/status", headers=who).json()} == expected
+    assert {n.lower() for n in client.get("/api/tour", headers=who).json()["projects"]} == expected
+    tour_page = client.get("/tour", headers=who).text
+    assert {n for n in ("Alpha", "Beta") if n in tour_page} == {n for n in ("Alpha", "Beta") if n.lower() in expected}
     search = client.get("/search", params={"q": "a"}, headers=who).text
     assert {s for s in ("alpha", "beta", "open") if f'value="{s}"' in search} == expected  # the project filter
     for slug in ("alpha", "beta", "open"):

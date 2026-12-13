@@ -167,4 +167,5 @@ The steps are in [remote access](remote-access.md).
 - **Start Minuit when you log in**, so it is always running. On Windows, a script registers a Task Scheduler task; on macOS and Linux (untested), a script installs a launchd agent or systemd user unit. Both run Minuit from a clone. See [run at login](run-at-login.md).
 - **Watch a team's projects**, on a shared Dolt server or synced through git. See [teams](teams.md).
 - **Change what Minuit shows**: names, groups on the overview, board lanes, gates. See the [configuration reference](configuration.md).
+- **See which optional features fit your projects** on the **Feature tour** page (linked from Settings), or with the companion mod's `/minuit tour`. It shows only when you open it.
 - **See which agent is on which issue** with the companion mod's heartbeats. See its [README](../companion/minuit-companion/README.md).

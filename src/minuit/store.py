@@ -128,6 +128,12 @@ class Store:
         with self._lock:
             return [dict(r) for r in self._db.execute(sql, (project, *self.STATUS_KINDS, limit)).fetchall()]
 
+    def actor_counts(self, project: str) -> dict[tuple[str, str], int]:
+        """How many stored events each (source, actor) has, for the feature tour (tour.py)."""
+        sql = "SELECT source, actor, COUNT(*) AS n FROM events WHERE project = ? GROUP BY source, actor"
+        with self._lock:
+            return {(r["source"], r["actor"] or ""): r["n"] for r in self._db.execute(sql, (project,)).fetchall()}
+
     def add_events(self, project: str, events: Iterable[Event]) -> list[tuple[int, Event]]:
         """Insert events; ones whose source_id was already stored are skipped. Returns (id, event) added."""
         added = []

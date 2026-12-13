@@ -127,7 +127,7 @@ The companion mod is optional. Minuit works without it. It runs inside Claude Co
 - **Minuit's `config.toml`.** Only when you run `/minuit register` or `/minuit unregister`. It edits only the `[[project]]` tables and leaves the rest of the file as it was. It then asks Minuit, at `http://127.0.0.1:<port>/healthz`, whether the change was picked up.
 - **Your agents' bd commands, only if you turn it on.** With the `setActor` option (off by default), it adds `--actor <agent type>-<short id>` to bd commands that subagents run. With `orchestratorActor` set (empty by default), it adds that actor to the main conversation's bd commands. beads then records that name as the assignee on a claim, the author of a comment, and the actor in `interactions.jsonl`. With both options off, it leaves your commands alone.
 
-It reads, but doesn't change, one more thing: with the `statusLine` option on (off by default), it asks the local Minuit at `http://127.0.0.1:<port>/api/status` at most every 30 seconds for the numbers it shows. Only the local Minuit is asked; nothing leaves your computer.
+It reads, but doesn't change, one more thing: with the `statusLine` option on (off by default), it asks the local Minuit at `http://127.0.0.1:<port>/api/status` at most every 30 seconds for the numbers it shows. Only the local Minuit is asked; nothing leaves your computer. `/minuit tour` likewise asks the local Minuit, at `http://127.0.0.1:<port>/api/tour`, once each time you run it.
 
 The mod never runs bd and never writes into beads.
 

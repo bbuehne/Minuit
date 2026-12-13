@@ -6,16 +6,19 @@ import type { EngineInterface } from 'claude-code'
 import {
   NEW_FILE, addProject, displayName, entries, folderName, port, removeProject, samePath, slug,
 } from './registry'
+import { type ModOptions, type TourAnswer, tourText } from './tour'
 
 export type Here = { id: string; dir: string; doltMode?: unknown }
 
-const USAGE = 'Usage: /minuit register [name] | /minuit unregister | /minuit list | /minuit roadmap [update] [what you want]'
+const USAGE = 'Usage: /minuit register [name] | /minuit unregister | /minuit list | /minuit roadmap [update] [what you want] | /minuit tour'
 const RELOAD_WAIT_MS = 8000 // Minuit checks the file every 2 s, then starts the project
 const RELOAD_POLL_MS = 500
 
 export type Answer = { text: string; context?: string[] }
 
-export async function minuitCommand($: EngineInterface, args: string, here: Here | undefined): Promise<string | Answer> {
+export async function minuitCommand(
+  $: EngineInterface, args: string, here: Here | undefined, mod: ModOptions = { setActor: false, statusLine: false },
+): Promise<string | Answer> {
   const [verb = 'list', ...rest] = args.trim().split(/\s+/).filter(Boolean)
   if (verb.toLowerCase() === 'roadmap') return roadmap($, rest, here)
   const file = await configPath($)
@@ -36,6 +39,8 @@ export async function minuitCommand($: EngineInterface, args: string, here: Here
     case 'unregister':
     case 'remove':
       return unregister($, file, text, stat?.version, here, at)
+    case 'tour':
+      return tour($, text, here, at, mod)
     default:
       return USAGE
   }
@@ -87,6 +92,23 @@ async function list($: EngineInterface, file: string, text: string, here: Here |
     ? `Minuit is not answering on port ${at}.`
     : health.config_error ? `Minuit reports a configuration problem: ${health.config_error}` : `Minuit is running on port ${at}.`)
   return lines.join('\n')
+}
+
+// ---- /minuit tour: optional features in use, and others that fit (hooks/tour.ts) ----
+
+async function tour($: EngineInterface, text: string, here: Here | undefined, at: number, mod: ModOptions): Promise<Answer> {
+  let answer: TourAnswer | undefined
+  try {
+    const query = here === undefined ? '' : `?project_id=${encodeURIComponent(here.id)}`
+    const reply = await $.http.fetch(`http://127.0.0.1:${at}/api/tour${query}`, { timeoutMs: 3000 })
+    answer = reply.ok ? JSON.parse(reply.text) as TourAnswer : undefined
+  } catch {
+    answer = undefined
+  }
+  const registered = here !== undefined && entries(text).some(e => samePath(e.path, here.dir))
+  const shown = tourText(answer, mod, at, registered)
+  // Also given to Claude, so it can answer questions about the tour.
+  return { text: shown, context: [`The person ran /minuit tour. Minuit's companion mod answered:\n${shown}`] }
 }
 
 type Health = { config_error?: string | null; projects?: Record<string, unknown> }

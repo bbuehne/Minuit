@@ -22,7 +22,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from minuit import charts, connector, feedview, insights, roadmap, settingsview, views
+from minuit import charts, connector, feedview, insights, roadmap, settingsview, tour, views
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
 from minuit.bd import TESTED_BD_VERSION, BdError, resolve_bd
 from minuit.hub import Hub
@@ -289,6 +289,34 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                 item.update(views.status_line(m.graph, m.counts(), attention))
             out.append(item)
         return out
+
+    async def feature_tour(request: Request, project_id: str | None = None) -> tour.Tour:
+        """Which optional features are in use and which others fit, from what Minuit already holds."""
+        state = request.app.state
+        shown = visible(request)
+        store = state.store
+        facts = []
+        for slug, m in shown.items():
+            if project_id is not None and m.project.project_id != project_id:
+                continue
+            counts = await asyncio.to_thread(store.actor_counts, slug)
+            facts.append(tour.ProjectFacts(name=m.project.name, project=m.project, graph=m.graph,
+                                           has_roadmap=m.roadmap() is not None, actor_counts=counts))
+        cfg = state.config
+        if project_id is None and len(shown) != len(state.monitors):  # a reader limited to some projects
+            cfg = replace(cfg, projects=tuple(p for p in cfg.projects if p.slug in shown))
+        return tour.tour(cfg, facts, state.listen_host)
+
+    @app.get("/api/tour")
+    async def api_tour(request: Request, project_id: str | None = None) -> dict:
+        """The feature tour, for the companion mod's /minuit tour; project_id limits it to one beads project."""
+        result = await feature_tour(request, project_id)
+        return {"projects": sorted({p for x in result.in_use + result.suggested + result.available
+                                    for p in x.projects}), **result.as_dict()}
+
+    @app.get("/tour", response_class=HTMLResponse)
+    async def tour_page(request: Request) -> HTMLResponse:
+        return page(request, "tour", {"tour": await feature_tour(request)})
 
     @app.get("/api/projects/{slug}/events")
     async def api_events(request: Request, slug: str, after: int = 0, limit: int = 200) -> list[dict]:

@@ -1,6 +1,6 @@
 # minuit-companion
 
-A Claude Code mod that improves what [Minuit](../../README.md) can show about work in progress. It is optional: Minuit works without it, but then the feed has no heartbeats and you register repos by editing `config.toml`. It has four jobs:
+A Claude Code mod that improves what [Minuit](../../README.md) can show about work in progress. It is optional: Minuit works without it, but then the feed has no heartbeats and you register repos by editing `config.toml`. It has five jobs:
 
 1. **Heartbeats.** An agent (the main conversation or a subagent) that has claimed a bd issue writes one JSON line to `%USERPROFILE%\.minuit\heartbeats\<beads project_id>.jsonl` at each of these points:
    - when it claims the issue
@@ -11,7 +11,7 @@ A Claude Code mod that improves what [Minuit](../../README.md) can show about wo
    - when the subagent stops
 
    Minuit reads that folder and shows the lines in the feed and on the issue page. An agent with no known issue writes nothing.
-2. **One actor name per subagent.** Every bd command a subagent runs gets `--actor <agent type>-<short id>` added, for example `--actor general-purpose-afccf9`. beads then records that name as the assignee on a claim, as the author of a comment, and as the actor in `interactions.jsonl`. The main conversation's bd commands get `--actor orchestrator`; the option below changes or turns that off.
+2. **One actor name per subagent, if you turn it on.** With the `setActor` option, every bd command a subagent runs gets `--actor <agent type>-<short id>` added, for example `--actor general-purpose-afccf9`. beads then records that name as the assignee on a claim, as the author of a comment, and as the actor in `interactions.jsonl`. With the `orchestratorActor` option set, the main conversation's bd commands get that name. Both are off by default (see [Options](#options)).
 
 3. **`/minuit`: Minuit's project list, from the repo you are in.**
    - `/minuit register [name]` adds the beads repo of the current folder to Minuit's `config.toml`. From a git worktree it adds the main checkout. The name is optional; it defaults to the folder name, and you need one only when another project already uses that name.
@@ -27,6 +27,8 @@ A Claude Code mod that improves what [Minuit](../../README.md) can show about wo
    - Claude creates nothing in beads or in your repo, and nobody suggests a roadmap to you unasked.
 
    The record is a TOML file in Minuit's folder, never the repo: `MINUIT_HOME\roadmaps\<beads project_id>.toml`, else `%USERPROFILE%\.minuit\roadmaps\<beads project_id>.toml`. The mod itself writes nothing: after showing its reply, it hands Claude the agreed rules as a prompt, and Claude writes the file. Minuit picks the file up by itself.
+
+5. **`/minuit tour`: which features fit.** It lists the optional features this repo already uses, the ones that might help, with what Minuit saw that suggests them, and the rest that are available, each with a link to its documentation. Minuit works it out from what it already holds: its settings, the project's issues and labels, and the changes and heartbeats it has recorded. Nothing new is tracked to make it, and it shows only when you ask. The mod adds what only it knows, its own options. Label settings are suggested only for labels the project already uses, and the roadmap record is listed, never suggested. The same tour, for every project, is the **Feature tour** page in Minuit (linked from Settings). If Minuit isn't running, `/minuit tour` covers only the mod.
 
 The mod never runs bd and never writes into beads. Heartbeats go only to the local file, which Minuit owns and trims. `/minuit` writes only Minuit's `config.toml`; for `/minuit roadmap` it is Claude that writes the record.
 
