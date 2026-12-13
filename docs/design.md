@@ -392,8 +392,8 @@ Questions the orchestrator should not decide alone. Ask the owner and record the
 | 2026-12-12 | Writes from the UI (claim, close, note)? | No: Minuit stays read-only. Writes would need per-person identity, actor names and forgery protection on a site reachable from the phone, and would put Minuit inside the agents' workflow. Changes go through an agent or `bd`. | Security; Conventions |
 | 2026-12-12 | Tell "closed" from "closed and checked"? | Yes, opt-in: a project setting names the label Minuit shows as verified (for example `verified_label = "verified"`). Off by default; Minuit defines no label of its own and asks no one to add one. Built 2026-12-12: a verified tag on closed issues carrying the label (issue page, board, search, lists, connector) and "N verified" on the project card. | bead minuit-912 |
 | 2026-12-12 | Notifications? | Not yet: wait until the owner knows which moments are worth an alert. When built, start light (a desktop notification on the PC, or a hook to a service the person chooses, such as ntfy) before phone push, which needs the installable app and a browser push service. | Decision log |
-| 2026-12-12 | Milestones not in beads (docket q7) | Build the roadmap record as designed; off hold. | [Roadmap record](#roadmap-record-approved-not-built); bead minuit-4vf |
-| 2026-12-12 | Project insights page | Yes. Dismissed only from clear signals; neutral "added after work began" instead of a scope-creep verdict; core measures plus reopen rate, blocked time and a marked forecast. | [Project insights](#project-insights-approved-2026-12-12-epic-minuit-2g1-not-built); epic minuit-2g1 |
+| 2026-12-12 | Milestones not in beads (docket q7) | Build the roadmap record as designed; off hold. | [Roadmap record](#roadmap-record-approved-and-built); bead minuit-4vf |
+| 2026-12-12 | Project insights page | Yes. Dismissed only from clear signals; neutral "added after work began" instead of a scope-creep verdict; core measures plus reopen rate, blocked time and a marked forecast. | [Project insights](#project-insights-approved-and-built-2026-12-12-epic-minuit-2g1); epic minuit-2g1 |
 
 ### Built with a default, owner not asked
 
