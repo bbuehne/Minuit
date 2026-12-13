@@ -23,7 +23,7 @@ This puts a `minuit` command on your `PATH`, in its own environment, without a c
 uv tool install git+https://github.com/bbuehne/Minuit
 ```
 
-Until the repository is public, this works only with a GitHub account that can see it, signed in through git. Tested on Windows on 2026-12-12: the installed Minuit served its pages, styles and scripts, and `uv tool upgrade minuit` moved it to the latest commit.
+The repository is public, so no GitHub account is needed. Tested on Windows on 2026-12-12: the installed Minuit served its pages, styles and scripts, and `uv tool upgrade minuit` moved it to the latest commit.
 
 To update later:
 
