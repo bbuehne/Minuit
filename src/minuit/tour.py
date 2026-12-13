@@ -204,9 +204,10 @@ def _project_rules(c: _Collect, f: ProjectFacts, remote_readers: bool, several: 
         c.add("in_use", "readers", "Who sees which project (readers)",
               "People signed in from other computers see only the projects that name them.", CONFIG + "#readers", name)
     elif remote_readers and several:
-        c.add("suggested", "readers", "Who sees which project (readers)",
-              "Minuit can be reached from other computers, and everyone signed in sees this project. "
-              "readers limits it to the people it names.", CONFIG + "#readers", name)
+        # Available, not suggested: it matters only if other people sign in, which Minuit can't see.
+        c.add("available", "readers", "Who sees which project (readers)",
+              "Minuit can be reached from other computers, and everyone signed in sees every project. If "
+              "other people sign in, readers limits each project to the people it names.", CONFIG + "#readers", name)
 
     if p.remote or p.mode == SERVER:
         c.add("in_use", "teams", "Team projects", "Minuit follows a team's beads "

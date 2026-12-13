@@ -77,13 +77,13 @@ def test_heartbeats_and_subagent_names_come_from_stored_changes():
 def test_remote_access_brings_readers_and_the_app_into_view():
     local = tour.tour(Config(), [facts(), facts(Project(name="B", path=".", project_id="b"))])
     assert "remote" in keys(local.available)
-    assert "readers" not in keys(local.suggested) and "pwa" not in keys(local.suggested)
+    assert "readers" not in keys(local.available) and "pwa" not in keys(local.suggested)
 
     signed_in = Config(auth=Auth(provider="cloudflare-access", required=True))
     remote = tour.tour(signed_in, [facts(), facts(Project(name="B", path=".", project_id="b"))])
     assert "remote" in keys(remote.in_use)
     assert "pwa" in keys(remote.suggested)
-    readers = next(x for x in remote.suggested if x.key == "readers")
+    readers = next(x for x in remote.available if x.key == "readers")  # only matters if others sign in
     assert readers.projects == ["App", "B"]  # one line naming every project it fits
 
 
