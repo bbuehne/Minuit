@@ -203,3 +203,23 @@ def test_snapshot_keeps_done_statuses(tmp_path):
     snap = RawSnapshot(issues=[], ready=[], blocked=[], bd_version="1.2.2", done_statuses=("closed", "wontfix"))
     store.save_snapshot("p", snap, None)
     assert store.load_snapshot("p").snapshot.done_statuses == ("closed", "wontfix")
+
+
+def test_a_database_from_before_owners_keeps_its_history(tmp_path):
+    path = tmp_path / "old.db"
+    store = Store(path)
+    store.add_events("p", [Event("2026-12-11T10:00:00Z", "note", "a")])
+    store.set_interactions_position("p", 7, "h")
+    with store._db:
+        store._db.execute("ALTER TABLE project_state DROP COLUMN project_id")
+    store.close()
+    store = Store(path)
+    store.claim("p", "pid-1")  # the first owner takes what is there
+    assert len(store.events("p")) == 1 and store.interactions_position("p") == (7, "h")
+    store.claim("p", "pid-2")
+    assert store.events("p") == [] == store.events() and store.interactions_position("p") == (0, None)
+    store.add_events("p", [Event("2026-12-12T10:00:00Z", "note", "b")])
+    store.claim("p", "pid-1")
+    assert [e["issue_id"] for e in store.events()] == ["a"] and store.interactions_position("p") == (7, "h")
+    store.claim("p", "pid-1")
+    assert len(store.events("p")) == 1

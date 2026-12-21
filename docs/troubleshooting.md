@@ -83,7 +83,9 @@ The task still runs as you, without administrator rights. More about the startup
 
 **Cause.** `config.toml` didn't load. The rest of the message says why; the list below gives each message and its fix.
 
-What Minuit does next depends on when the problem started:
+"**Not watching `<name>`: …**" is different: the file loaded, and only that project is left out. The others are watched. The same list explains its message. Minuit looks again every minute, so once the repo is back or the entry is fixed, the project appears by itself.
+
+For a "Configuration problem", what Minuit does next depends on when it started:
 
 - **While Minuit is running:** it keeps watching the projects it already had and shows the message until you fix the file. You don't need to restart.
 - **When Minuit starts:** it starts with no projects at all and serves on the default port (8765, or `MINUIT_PORT`), because it couldn't read the `port` setting either.
@@ -98,6 +100,7 @@ Messages about one project begin with "project #N", counting `[[project]]` table
 | "`<file>`: bd must be the path of the bd program, in quotes" | Write it as text, such as `bd = "C:/path/to/bd.exe"`. |
 | "could not start watching `<project>`: …" or "could not apply `<file>`: …" | Something Minuit didn't foresee went wrong; the other projects keep running. Save `config.toml` again or restart Minuit to try once more, and please report it with the details from the log. |
 | "`<file>`: use [[project]] tables for projects" | Projects were written as `[project]` (one table) or `project = …`. Write each one as `[[project]]`. |
+| "`<path>` was not found: it was moved or deleted, or its drive is offline" | The folder in `path` isn't there. Connect the drive, or correct `path`. A relative path is taken from the folder that holds `config.toml`. |
 | "`<path>` is not a beads repo: `<path>`/.beads/metadata.json not found" | `path` doesn't point at the folder that contains `.beads`. Point it at the repo's top folder. A relative path is taken from the folder that holds `config.toml`. |
 | "cannot read `<path>`/.beads/metadata.json: …" | The repo's metadata file is damaged or locked. Check it with `bd` in that repo. |
 | "project #N: 'path' (a repo on this computer) or 'remote' (a team mirror) is required" | The project has neither. Add one. |
@@ -113,7 +116,7 @@ Messages about one project begin with "project #N", counting `[[project]]` table
 | "project #N: group must be non-empty text" | Give the group a name, or remove the line. |
 | "project #N: poll_seconds must be a number from 1 to 3600" | Use a number in that range. |
 | "project #N: pull_seconds must be a number from 10 to 86400" | Use a number in that range. |
-| "`<file>`: project names must be unique; repeated: `<name>`" | Two projects have the same name, ignoring case and punctuation. A project with no `name` is named after its folder, so two repos in folders with the same name clash. Give one a `name`. |
+| "project #N: project names must be unique, and an earlier project is already called `<name>`; …" | Two projects have the same name, ignoring case and punctuation. A project with no `name` is named after its folder, so two repos in folders with the same name clash. Give one a `name`. |
 | "`<file>`: port must be a number from 1 to 65535" | Use a whole number in that range, without quotes. |
 | "`<file>`: [access] must be a table" or "[auth] must be a table" | Write it as a section (`[auth]`), not `auth = …`. |
 | "`<file>`: host is …, so other computers on your network can reach Minuit, and [auth] required = false would let them in …" | Set `required = true`, or add `allow_anonymous_on_network = true` under `[auth]` if you mean it. Until then Minuit listens on `127.0.0.1` only (at startup) or keeps its current settings (while running). |
@@ -263,7 +266,7 @@ The card shows "not updating" with "cannot update the team mirror from `<remote>
 - **Credentials.** Minuit runs git so that it can never stop and ask for a password or open a sign-in window. If the remote needs a login and git has none stored, setup fails at once. For a GitHub repo over https the message ends "git cannot read `<remote>`: fatal: could not read Username for 'https://github.com': terminal prompts disabled" (recorded 2026-12-12). A repo that doesn't exist, or that your login can't see, gives "remote: Repository not found" or "fatal: repository '…' not found".
 - **The remote has no beads data.** The address is a git repo, but nobody has pushed beads to it (no `refs/dolt/data`). The message says "`<remote>` has no beads data". Before the first setup Minuit checks this with `git ls-remote`, because bd itself waits without a word on such a remote.
 - **The remote has no branch.** A Dolt remote on git needs the git repo to have at least one branch. Otherwise the message includes "git remote has no branches".
-- **The path is too long (Windows).** Under very long folder paths the first setup fails with "'$GIT_DIR' too big". The default folder, `%USERPROFILE%\.minuit\mirrors\<name>`, is short enough; a long `MINUIT_HOME` or a long project `name` can make it too long.
+- **The path is too long (Windows).** Under very long folder paths the first setup fails with "'$GIT_DIR' too big". The default folder, `%USERPROFILE%\.minuit\mirrors\<name>-<code>`, is short enough; a long `MINUIT_HOME` or a long project `name` can make it too long.
 - **The network or the remote is down.** Minuit tries again by itself.
 
 **Fix.**

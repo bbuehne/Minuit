@@ -26,6 +26,7 @@ from starlette.requests import Request
 from minuit import feedview, roadmap, views
 from minuit import insights as insights_mod
 from minuit.monitor import ProjectMonitor
+from minuit.registry import ProjectProblem
 
 PATH = "/mcp"
 CHANGES_LIMIT = 200  # most changes one call returns
@@ -58,6 +59,7 @@ class Reader:
 
     visible: Callable[[Request], dict[str, ProjectMonitor]]
     only: Callable[[Request], set[str] | None]
+    problems: Callable[[Request], list[ProjectProblem]]
     people: Callable[[Request], Awaitable[dict[str, Any]]]
     store: Callable[[], Any]
 
@@ -154,7 +156,8 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
     async def projects(ctx: Context) -> list[dict[str, Any]]:
         """Every project you can read: slug, name, counts (in progress, ready, blocked),
         the current milestone, how many issues have stalled, and whether Minuit's data is
-        up to date. Use the slug with the other tools."""
+        up to date. Use the slug with the other tools. A project with "not_watched" is
+        registered, but Minuit can't read it, for the reason given; it has no other data."""
         request = _request(ctx)
         base, out = _base(request), []
         for slug, m in list(reader.visible(request).items()):
@@ -171,6 +174,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
                 item["total"] = counts.get("total", 0)
                 item["reopened_recently"] = len(attention["reopened"])
             out.append(item)
+        out += [{"name": p.name, "not_watched": p.message} for p in reader.problems(request)]
         return out
 
     @mcp.tool(annotations=READ_ONLY)

@@ -100,10 +100,10 @@ The companion mod's `/minuit register` doesn't add `remote` projects; edit `conf
 ### What Minuit does
 
 - **It makes its own copy of the team's beads**, called a mirror, in a folder of its own:
-  - Windows: `%USERPROFILE%\.minuit\mirrors\<name>`
-  - macOS and Linux: `~/.minuit/mirrors/<name>` (untested)
+  - Windows: `%USERPROFILE%\.minuit\mirrors\<name>-<code>`
+  - macOS and Linux: `~/.minuit/mirrors/<name>-<code>` (untested)
 
-  `<name>` is the project's name in lower case, with any character other than a letter, digit, `-` or `_` turned into `-`. `MINUIT_HOME` moves the whole folder (see the [configuration reference](configuration.md#environment-variables)).
+  `<name>` is the project's name in lower case, with any character other than a letter, digit, `-` or `_` turned into `-`. `<code>` is 8 characters worked out from `remote`, so a project pointed at another remote gets a folder of its own and never shows the first team's issues. Minuit doesn't delete the old folder; you can, once no project uses that remote. `MINUIT_HOME` moves the whole folder (see the [configuration reference](configuration.md#environment-variables)).
 - **Before the first setup, it checks the remote** with `git ls-remote`, which only reads: whether git can reach it and sign in, and whether it holds beads data. If not, the card says why straight away.
 - **The first time, it fetches the whole team database** with `bd init --remote`. You don't need a git checkout of the repo; bd fetches only the beads. Until this first setup finishes, the card shows no issues. A large team's history can take a few minutes; Minuit allows 5.
 - **Then it pulls every `pull_seconds`** with `bd dolt pull`, and shows what changed. A pull with nothing new still costs one refresh.

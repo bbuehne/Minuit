@@ -124,6 +124,7 @@ class ProjectMonitor:
         self._hb_lock = asyncio.Lock()
         self._last_trim: float | None = None
         self.project_id = project.project_id  # a new mirror learns it once it is set up
+        self._history_of: str | None = None  # whose stored history we hold (Store.claim)
         _LIVE.add(self)
 
     @property
@@ -151,19 +152,40 @@ class ProjectMonitor:
         if isinstance(meta, dict):
             self.project_id = str(meta.get("project_id") or "")
 
+    def _claim_history(self) -> None:
+        """Make sure the history stored under this name is this project's own, not that of
+        another repo or team the name pointed at before. Call it before reading or adding any."""
+        if self.is_mirror:
+            self._learn_project_id()
+            if self._mirror_ready() and not self.project_id:
+                raise BdError(f"{self.project.path / '.beads' / 'metadata.json'} has no project_id")
+            owner = self.project_id  # empty until the mirror is set up
+        else:
+            owner = self.project_id or str(self.project.path)
+        if owner != self._history_of:
+            self.store.claim(self.slug, owner)
+            self._history_of = owner
+
+    def _load_stored(self) -> None:
+        """Take up the last snapshot stored, if there is one and it can be read."""
+        try:
+            stored = self.store.load_snapshot(self.slug)
+            if stored is not None:
+                self._adopt(stored.snapshot)
+                self._hash = stored.manifest_hash
+        except Exception:  # a new one is taken anyway
+            log.exception("%s: cannot use the stored snapshot", self.slug)
+
     # -- lifecycle -------------------------------------------------------------
 
     async def start(self) -> None:
         try:
-            stored = await asyncio.to_thread(self.store.load_snapshot, self.slug)
-            if stored is not None:
-                self._adopt(stored.snapshot)
-                self._hash = stored.manifest_hash
-        except Exception:  # the last copy can't be read: the refresh below takes a new one
-            log.exception("%s: cannot use the stored snapshot", self.slug)
+            await asyncio.to_thread(self._claim_history)
+            await asyncio.to_thread(self._load_stored)
+        except Exception as exc:  # each refresh tries again, and stores nothing until it works
+            self._fail(self._describe(exc))
         if self.is_mirror:
             if self._mirror_ready():
-                self._learn_project_id()
                 await self.refresh("start")
                 await self.read_heartbeats()
                 self._watch_heartbeats_once()
@@ -321,6 +343,9 @@ class ProjectMonitor:
 
     async def _take_and_record(self) -> list[tuple[int, Event]]:
         """A new snapshot and what changed, stored together. Nothing is kept unless all of it is."""
+        await asyncio.to_thread(self._claim_history)
+        if self.snapshot is None:
+            await asyncio.to_thread(self._load_stored)
         snap, settled_hash = await self._settled_snapshot()
         previous = self.snapshot
         diff_events: list[Event] = []
@@ -525,6 +550,7 @@ class ProjectMonitor:
         (the same project registered again) had not read yet, stored for the twin."""
         path = self.heartbeat_file
         assert path is not None
+        self._claim_history()
         rotating = path.with_name(path.name + ".rotating")
         added: list[tuple[int, Event]] = []
         if rotating.exists():  # left by an interrupted rotation; duplicates are dropped by source_id
@@ -599,9 +625,13 @@ class ProjectMonitor:
         cycles = self.graph.cycles()
         if cycles:
             warnings.append(f"Dependency cycles found: {cycles}")
-        twins = [m.project.name for m in self._twins()] if self.project_id else []
+        twins = self._twins() if self.project_id else []
         if twins:
-            warnings.append(f"This beads project is also registered as {', '.join(sorted(twins))}: "
+            # Whoever reads this may not be allowed to see the other entry: name it only if
+            # it has the same readers.
+            named = sorted(m.project.name for m in twins if m.project.readers == self.project.readers)
+            names = ", ".join(named + ["another project"] * (len(named) < len(twins)))
+            warnings.append(f"This beads project is also registered as {names}: "
                             "its changes and agent updates show under each.")
         self.status.warnings = warnings + self.server_warnings()
 

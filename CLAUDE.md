@@ -85,9 +85,9 @@ The design, decisions and verified bd behaviour are in `docs/design.md`; read it
 - `bd.py`: runs bd.exe (never the npm wrapper) with `--readonly`, UTF-8, timeout, and bd's usage metrics off (`bd_environment`); `RawSnapshot`; the guarded mirror commands (and `mirror_sql_rows`, `dolt sql` SELECTs on a mirror's own database for who made each change); `check_git_remote` before a mirror's first setup.
 - `signals.py`: the change signal, a hash of the embedded Dolt `noms/manifest` bytes. Shared-server projects (`dolt_mode: server`) use bd's database hash instead, polled by `monitor.py`, and read actors from the server's `events` table (`events.from_server_event`).
 - `model.py`: `Issue` parsing (tolerant) and `Graph` (blocking through parent epics, upstream/downstream, critical path, cycles). Ready/blocked shown to users always comes from bd.
-- `events.py` / `store.py`: feed events from `interactions.jsonl` plus snapshot diffs; SQLite history.
+- `events.py` / `store.py`: feed events from `interactions.jsonl` plus snapshot diffs; SQLite history, owned by a beads project_id (`Store.claim`).
 - `monitor.py`: per-project watch, refresh, retry with backoff; `hub.py` fans events out.
-- `registry.py`: the project list (TOML). `projects.py`: follows config.toml while running and starts/stops monitors to match. `app.py`: FastAPI routes.
+- `registry.py`: the project list (TOML); an entry that can't be used goes to `Config.problems` and the rest still load. `projects.py`: follows config.toml while running and starts/stops monitors to match. `app.py`: FastAPI routes.
 - `views.py`: what each page shows (overview, board, issue detail, explorer, search, people), as pure functions of a `Graph`.
 - `settingsview.py`: what the read-only settings page shows, from the running `Config` and what the app found (bd, port, environment).
 - `connector.py`: the read-only MCP connector at `/mcp` (tools over the same views, readers rule through `app.visible`); its app is added as a route and its session manager runs in the app's lifespan.

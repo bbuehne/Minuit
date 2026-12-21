@@ -11,7 +11,7 @@ from minuit import create_app
 from minuit.access import Gate
 from minuit.events import Event
 from minuit.monitor import ProjectMonitor
-from minuit.registry import Auth, Config, Project, RegistryError, Token, load_config
+from minuit.registry import Auth, Config, Project, ProjectProblem, Token, load_config
 from test_pages import ROLES, ShowRunner, snapshot
 from test_registry import fake_repo
 
@@ -140,8 +140,9 @@ def test_readers_config(tmp_path):
     assert load_config(cfg).projects[0].readers == ("alice@team-a.com", "*@team-b.com")
     for bad in ('"alice@team-a.com"', '["alice"]', '["*"]', '["a@b@c.com"]', '["*@*.com"]', "[1]"):
         cfg.write_text(f'[[project]]\npath = "{repo.as_posix()}"\nreaders = {bad}\n', encoding="utf-8")
-        with pytest.raises(RegistryError, match="readers"):
-            load_config(cfg)
+        loaded = load_config(cfg)
+        assert loaded.projects == () and "readers" in loaded.problems[0].message
+        assert not loaded.problems[0].readable_by("alice@team-a.com")  # unknown readers: nobody elsewhere
 
 
 @pytest.mark.parametrize("user, ok", [
@@ -169,3 +170,19 @@ def test_people_come_only_from_the_readers_projects(client, who, expected):
     for slug in ("alpha", "beta", "open"):
         status = client.get(f"/people/worker-of-{slug}", headers=who).status_code
         assert (status == 200) is (slug in expected), (slug, status)
+
+
+def test_a_project_left_out_is_hidden_from_those_who_may_not_read_it(client):
+    """Its repo is offline, say: neither its name nor its stored history may leak (minuit-ng3)."""
+    app = client.app
+    app.state.monitors.pop("alpha")
+    app.state.config = replace(app.state.config, problems=(
+        ProjectProblem("Alpha", "C:/alpha was not found", ("alice@team-a.com",)),))
+    app.state.config_error = "alpha: something"
+    for who, sees in (({}, True), (ALICE, True), (EVE, False), (ANONYMOUS, False)):
+        health = client.get("/healthz", headers=who).json()
+        assert ("alpha" in health["not_watched"]) is sees
+        page = client.get("/", headers=who).text
+        assert ("Alpha" in page) is sees and ("alpha: something" in page) is (who == {})
+        for path in ("/", "/feed"):
+            assert ("marker-alpha" in client.get(path, headers=who).text) is (who == {})

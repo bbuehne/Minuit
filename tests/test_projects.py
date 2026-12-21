@@ -5,6 +5,7 @@ from pathlib import Path
 
 from test_registry import fake_repo
 
+import minuit.projects
 from minuit.projects import Projects, watch_config
 from minuit.registry import Config, load_config
 
@@ -112,7 +113,11 @@ async def test_watch_config_reports_changes_and_errors_and_ignores_a_missing_fil
 
         cfg_file.write_text("[[project]]\npath = 'C:/no/such/repo'\n")
         config, error = await next_change()
-        assert config is None and "not a beads repo" in error
+        assert error is None and config.projects == () and "was not found" in config.problems[0].message
+
+        cfg_file.write_text("port = 'x'\n")
+        config, error = await next_change()
+        assert config is None and "port" in error
 
         calls = len(seen)
         cfg_file.unlink()
@@ -132,7 +137,6 @@ def test_running_app_shows_and_clears_a_config_error(tmp_path, monkeypatch):
 
     from fastapi.testclient import TestClient
 
-    import minuit.projects
     from minuit.app import create_app
 
     monkeypatch.setattr(minuit.projects, "CONFIG_POLL_S", 0.05)
@@ -151,8 +155,13 @@ def test_running_app_shows_and_clears_a_config_error(tmp_path, monkeypatch):
 
     with TestClient(create_app(watch_config=cfg_file), base_url="http://127.0.0.1") as client:
         assert client.get("/healthz").json()["config_error"] is None
+        cfg_file.write_text("port = 'x'\n")
+        wait_for(client, lambda h: h["config_error"] and "port must be" in h["config_error"])
         cfg_file.write_text("[[project]]\npath = 'C:/no/such/repo'\n")
-        wait_for(client, lambda h: h["config_error"] and "not a beads repo" in h["config_error"])
+        wait_for(client, lambda h: h["config_error"] is None and "was not found" in h["not_watched"].get("repo", ""))
+        for page in ("/", "/settings"):
+            assert "Not watching repo:" in client.get(page).text
+        assert "No projects registered yet" not in client.get("/").text
         cfg_file.write_text("port = 8765\n")
         wait_for(client, lambda h: h["config_error"] is None)
 
@@ -208,3 +217,30 @@ async def test_watch_config_carries_on_after_a_file_it_cannot_read_or_apply(tmp_
         stop.set()
         await task
     assert "not UTF-8" in seen[0][1] and "cannot apply" in seen[2][1] and seen[3] == (1002, None)
+
+
+async def test_a_missing_repo_is_watched_once_it_is_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(minuit.projects, "PROBLEM_RETRY_S", 0.05)
+    a = fake_repo(tmp_path, "a")
+    cfg = _write(tmp_path, f"[[project]]\npath = '{a}'\n[[project]]\npath = '{tmp_path / 'b'}'\n")
+    current = load_config(cfg)
+    assert [p.name for p in current.projects] == ["a"] and [p.name for p in current.problems] == ["b"]
+    seen: list[Config] = []
+
+    async def on_change(config, error):
+        assert error is None
+        seen.append(config)
+
+    stop = asyncio.Event()
+    task = asyncio.create_task(watch_config(cfg, on_change, stop, poll_s=0.01, current=current))
+    try:
+        await asyncio.sleep(0.3)
+        assert seen == []  # looked again, nothing new
+        fake_repo(tmp_path, "b", project_id="pid-b")
+        async with asyncio.timeout(5):
+            while not seen:
+                await asyncio.sleep(0.01)
+        assert [p.name for p in seen[0].projects] == ["a", "b"] and seen[0].problems == ()
+    finally:
+        stop.set()
+        await task

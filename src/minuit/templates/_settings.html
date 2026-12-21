@@ -1,4 +1,5 @@
 {# Read-only: settings change only in config.toml (docs/design.md, Settings page). #}
+{% from "_macros.html" import not_watched with context %}
 {% macro rows(items) %}
 <dl class="settings">
 {% for s in items %}
@@ -18,6 +19,7 @@
     <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ settings.error }}
       {% if settings.loaded_at %}<br>Minuit is still running with the settings it loaded at <time datetime="{{ settings.loaded_at.isoformat() }}">{{ settings.loaded_at.astimezone().strftime("%H:%M:%S on %a %d %b") }}</time>, shown below.{% endif %}</p>
     {% endif %}
+    {{ not_watched(settings.problems) }}
     <dl class="settings mt-3">
       <div class="settings-row">
         <dt>Config file</dt>

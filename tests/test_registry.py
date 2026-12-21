@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -63,7 +64,8 @@ def test_pwa_is_off_unless_turned_on(tmp_path):
     ("body", "message"),
     [
         ('[[project]]\nname = "x"\n', "'path' .* or 'remote' .* is required"),
-        ("[[project]]\npath = 'missing'\n", "not a beads repo"),
+        ("[[project]]\npath = 'missing'\n", "was not found"),
+        ("[[project]]\npath = 'plain'\n", "not a beads repo"),
         ("[[project]]\npath = 'sqlite'\n", "reads embedded and server modes"),
         ("[[project]]\npath = 'a'\nstale_minutes = 0\n", "stale_minutes"),
         ("[[project]]\npath = 'a'\nlane_prefixes = 'model:'\n", "lane_prefixes"),
@@ -74,6 +76,37 @@ def test_pwa_is_off_unless_turned_on(tmp_path):
         ("[[project]]\npath = 'a'\nverified_label = ''\n", "verified_label"),
         ("[[project]]\npath = 'a'\nverified_label = ['v']\n", "verified_label"),
         ("[[project]]\npath = 'a'\npoll_seconds = 0\n", "poll_seconds"),
+    ],
+)
+def test_a_bad_entry_is_left_out_with_a_reason_and_the_others_load(tmp_path, body, message):
+    fake_repo(tmp_path, "a")
+    fake_repo(tmp_path, "good")
+    fake_repo(tmp_path, "sqlite", mode="sqlite")
+    (tmp_path / "plain").mkdir()
+    cfg = load_config(write(tmp_path, f"port = 9000\n{body}[[project]]\npath = 'good'\n"))
+    assert "good" in [p.name for p in cfg.projects] and cfg.port == 9000
+    (problem,) = cfg.problems
+    assert re.search(message, problem.message)
+
+
+def test_a_project_never_stands_in_for_one_left_out_under_the_same_name(tmp_path):
+    fake_repo(tmp_path, "a")
+    cfg = load_config(write(tmp_path, "[[project]]\npath = 'gone/a'\nreaders = ['x@example.com']\n"
+                                      "[[project]]\npath = 'a'\n"))
+    assert cfg.projects == () and [p.name for p in cfg.problems] == ["a", "a"]
+    assert "unique" in cfg.problems[1].message
+
+
+def test_who_may_see_a_problem_follows_the_projects_readers(tmp_path):
+    cfg = load_config(write(tmp_path, "[[project]]\npath = 'x'\nreaders = ['a@example.com']\n"
+                                      "[[project]]\npath = 'y'\n[[project]]\npath = 'z'\nreaders = 5\n"))
+    assert [p.readable_by("a@example.com") for p in cfg.problems] == [True, True, False]
+    assert [p.readable_by("b@example.com") for p in cfg.problems] == [False, True, False]
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
         ("port = 70000\n", "port"),
         ("[features]\npwa = 'yes'\n", "pwa must be true or false"),
         ("[features]\npwas = true\n", "no setting pwas"),
@@ -82,8 +115,6 @@ def test_pwa_is_off_unless_turned_on(tmp_path):
     ],
 )
 def test_invalid_configs_are_rejected_with_a_reason(tmp_path, body, message):
-    fake_repo(tmp_path, "a")
-    fake_repo(tmp_path, "sqlite", mode="sqlite")
     with pytest.raises(RegistryError, match=message):
         load_config(write(tmp_path, body))
 
@@ -108,15 +139,22 @@ def test_server_mode_project_and_group(tmp_path):
     ("port = 8765\n".encode("utf-16"), "not UTF-8"),
     (b"bd = 5\n", "bd must be"),
     (b"project = ['x']\n", r"use \[\[project\]\] tables"),
-    (b"[[project]]\npath = 'listed'\n", "does not hold a JSON object"),
-    (b"[[project]]\npath = 'utf16'\n", "cannot read"),
-    (b"[[project]]\npath = 'a\\u0000b'\n", "cannot read|not a beads repo"),
 ])
 def test_any_broken_file_is_a_registry_error(tmp_path, content, message):
-    for name, meta in (("listed", b"[1]"), ("utf16", "{}".encode("utf-16"))):
-        (tmp_path / name / ".beads").mkdir(parents=True)
-        (tmp_path / name / ".beads" / "metadata.json").write_bytes(meta)
     cfg = tmp_path / "config.toml"
     cfg.write_bytes(content)
     with pytest.raises(RegistryError, match=message):
         load_config(cfg)
+
+
+@pytest.mark.parametrize("path, message", [
+    ("'listed'", "does not hold a JSON object"),
+    ("'utf16'", "cannot read"),
+    ('"a\\u0000b"', "project #1: |not found"),
+])
+def test_a_damaged_repo_is_left_out_whatever_is_wrong_with_it(tmp_path, path, message):
+    for name, meta in (("listed", b"[1]"), ("utf16", "{}".encode("utf-16"))):
+        (tmp_path / name / ".beads").mkdir(parents=True)
+        (tmp_path / name / ".beads" / "metadata.json").write_bytes(meta)
+    (problem,) = load_config(write(tmp_path, f"[[project]]\npath = {path}\n")).problems
+    assert re.search(message, problem.message)

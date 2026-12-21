@@ -7,6 +7,8 @@ project added or removed there (by hand, or by the companion mod's
 - Only the projects that changed are touched: an added project gets a monitor,
   a removed one has its monitor stopped, and a changed one (path, layers, or the
   bd executable) gets a fresh monitor. The rest keep running undisturbed.
+- A project whose entry can't be used (its repo is missing or offline, or the entry has
+  a mistake) is left out, and tried again on a timer; the others are watched as usual.
 - A file that fails to load, or goes missing, changes nothing: the projects already watched stay,
   and the error is shown on the overview until the file is fixed.
 - [access] is applied as soon as it loads. The port is read only at startup;
@@ -20,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -32,6 +35,9 @@ from minuit.store import Store
 log = logging.getLogger("minuit.projects")
 
 CONFIG_POLL_S = 2.0
+# How often to look again at projects that could not be loaded. Not every poll: a path on
+# an offline network drive can take many seconds to answer.
+PROBLEM_RETRY_S = 60.0
 
 Publish = Callable[[dict[str, Any]], None]
 MonitorFactory = Callable[[Project, Path], ProjectMonitor]
@@ -113,13 +119,18 @@ def file_digest(path: Path) -> str | None:
 
 async def watch_config(path: Path, on_change: Callable[[Config | None, str | None], Any],
                        stop: asyncio.Event, poll_s: float | None = None,
-                       initial: str | None = None) -> None:
+                       initial: str | None = None, current: Config | None = None) -> None:
     """Call on_change(config, None) or on_change(None, error) each time the file's content changes.
 
     Polling a small file every couple of seconds is simpler than file
     notifications here: editors and the mod replace the file in different ways
     (write in place, write a temp file and rename), and a poll sees them all.
+
+    `current` is the config already loaded. While the last one loaded has projects that
+    could not be read (Config.problems), it is loaded again every PROBLEM_RETRY_S, so a
+    repo that comes back is watched without anyone touching the file.
     """
+    retry_at = time.monotonic() + PROBLEM_RETRY_S
     seen = initial if initial is not None else await asyncio.to_thread(file_digest, path)
     while not stop.is_set():
         try:
@@ -129,6 +140,9 @@ async def watch_config(path: Path, on_change: Callable[[Config | None, str | Non
             pass
         digest = await asyncio.to_thread(file_digest, path)
         if digest == seen:
+            if current is not None and current.problems and time.monotonic() >= retry_at:
+                current = await _look_again(path, current, on_change)
+                retry_at = time.monotonic() + PROBLEM_RETRY_S
             continue
         seen = digest
         if digest is None:
@@ -142,9 +156,29 @@ async def watch_config(path: Path, on_change: Callable[[Config | None, str | Non
             log.warning("config not applied: %s", exc)
             await on_change(None, str(exc))
             continue
+        current, retry_at = config, time.monotonic() + PROBLEM_RETRY_S
         log.info("config changed: %d project(s)", len(config.projects))
-        try:
-            await on_change(config, None)
-        except Exception as exc:  # keep following the file: the next save may put it right
-            log.exception("could not apply the config")
-            await on_change(None, f"could not apply {path}: {type(exc).__name__}: {exc}")
+        await _apply(path, config, on_change)
+
+
+async def _apply(path: Path, config: Config, on_change: Callable[[Config | None, str | None], Any]) -> None:
+    for problem in config.problems:
+        log.warning("not watching %s: %s", problem.name, problem.message)
+    try:
+        await on_change(config, None)
+    except Exception as exc:  # keep following the file: the next save may put it right
+        log.exception("could not apply the config")
+        await on_change(None, f"could not apply {path}: {type(exc).__name__}: {exc}")
+
+
+async def _look_again(path: Path, current: Config,
+                      on_change: Callable[[Config | None, str | None], Any]) -> Config:
+    """Load an unchanged file again, for the projects that could not be read last time."""
+    try:
+        config = await asyncio.to_thread(load_config, path)
+    except RegistryError:
+        return current  # the file changed just now; the next poll reports it
+    if config != current:
+        log.info("projects that can be read changed: now %d", len(config.projects))
+        await _apply(path, config, on_change)
+    return config

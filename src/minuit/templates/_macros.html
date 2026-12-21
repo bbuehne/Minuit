@@ -61,6 +61,13 @@
 </div>
 {%- endmacro %}
 
+{# Projects in config.toml that can't be watched, each with why (registry.ProjectProblem). #}
+{% macro not_watched(problems) -%}
+{% for p in problems %}
+<p class="alert alert-bad" role="alert" data-not-watched="{{ p.slug }}"><strong>Not watching {{ p.name }}:</strong> {{ p.message }}. Minuit looks again every minute.</p>
+{% endfor %}
+{%- endmacro %}
+
 {% macro stale_banner(p) -%}
 {% if p.stale %}
 <p class="alert alert-bad" role="alert"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.

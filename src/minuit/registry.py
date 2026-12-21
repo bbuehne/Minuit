@@ -38,6 +38,7 @@ Adding a repo needs no code change.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import json
 import os
@@ -82,20 +83,46 @@ class Project:
 
     def readable_by(self, user: str | None) -> bool:
         """Whether a request from elsewhere, signed in as user (None: anonymous), may see this project."""
-        if not self.readers:
-            return True
-        if not user:
-            return False
-        user = user.strip().lower()
-        local, at, domain = user.rpartition("@")
-        if not (local and at and domain):
-            return False  # not an email (a token's subject, say); readers lists emails only
-        return user in self.readers or f"*@{domain}" in self.readers
+        return may_read(self.readers, user)
 
     @property
     def slug(self) -> str:
-        """A URL-safe identifier for routes."""
-        return "".join(c if c.isalnum() or c in "-_" else "-" for c in self.name.lower())
+        return slug_of(self.name)
+
+
+def may_read(readers: tuple[str, ...], user: str | None) -> bool:
+    if not readers:
+        return True
+    if not user:
+        return False
+    user = user.strip().lower()
+    local, at, domain = user.rpartition("@")
+    if not (local and at and domain):
+        return False  # not an email (a token's subject, say); readers lists emails only
+    return user in readers or f"*@{domain}" in readers
+
+
+def slug_of(name: str) -> str:
+    """A URL-safe identifier for routes."""
+    return "".join(c if c.isalnum() or c in "-_" else "-" for c in name.lower())
+
+
+@dataclass(frozen=True)
+class ProjectProblem:
+    """A [[project]] entry Minuit can't use now: a missing or offline repo, or a mistake in it.
+    Only this project is left out. It is tried again on a timer (projects.watch_config)."""
+
+    name: str
+    message: str
+    readers: tuple[str, ...] | None = None  # None: its readers setting can't be read either
+
+    @property
+    def slug(self) -> str:
+        return slug_of(self.name)
+
+    def readable_by(self, user: str | None) -> bool:
+        """Whether a request from elsewhere may see it: the project's own rule, or nobody if unknown."""
+        return self.readers is not None and may_read(self.readers, user)
 
 
 @dataclass(frozen=True)
@@ -167,6 +194,7 @@ class Auth:
 @dataclass(frozen=True)
 class Config:
     projects: tuple[Project, ...] = ()
+    problems: tuple[ProjectProblem, ...] = ()  # entries left out, and why
     bd: Path | None = None
     port: int = DEFAULT_PORT
     host: str = DEFAULT_HOST  # the address Minuit listens on; read at startup
@@ -195,6 +223,8 @@ def default_config_path() -> Path:
 
 def read_beads_metadata(repo: Path) -> dict:
     meta_file = repo / ".beads" / "metadata.json"
+    if not repo.is_dir():
+        raise RegistryError(f"{repo} was not found: it was moved or deleted, or its drive is offline")
     if not meta_file.is_file():
         raise RegistryError(f"{repo} is not a beads repo: {meta_file} not found")
     try:
@@ -251,12 +281,57 @@ def _remote_name(remote: str) -> str:
     return tail[:-4] if tail.endswith(".git") else tail
 
 
+def mirror_path(name: str, remote: str) -> Path:
+    """The folder for a mirror of `remote`. It names the remote too (as a short hash), so a
+    project pointed at another remote never goes on reading the old team's copy."""
+    return mirrors_root() / f"{slug_of(name)}-{hashlib.sha256(remote.encode()).hexdigest()[:8]}"
+
+
+def _entry_name(entry: dict, index: int) -> str:
+    """What to call an entry that may be broken. Never shows a secret put in its remote."""
+    name, path, remote = entry.get("name"), entry.get("path"), entry.get("remote")
+    if name:
+        return str(name)
+    if isinstance(remote, str) and remote.strip() and not has_credentials(remote.strip()):
+        return _remote_name(remote.strip())
+    if isinstance(path, str) and Path(path).name:
+        return Path(path).name
+    return f"project #{index + 1}"
+
+
+def _projects(entries: list[dict], base: Path) -> tuple[tuple[Project, ...], tuple[ProjectProblem, ...]]:
+    """Every entry Minuit can watch, and why it can't watch the others."""
+    good: list[Project] = []
+    problems: list[ProjectProblem] = []
+    taken: set[str] = set()
+    for i, entry in enumerate(entries):
+        where, name = f"project #{i + 1}", _entry_name(entry, i)
+        try:
+            project = _project(entry, i, base)
+            name = project.name
+            # A name taken by an entry that is itself left out still counts: this one
+            # must not stand in for it.
+            if project.slug in taken:
+                raise RegistryError(f"{where}: project names must be unique, and an earlier project "
+                                    f"is already called {name!r}; give one of them another name")
+            good.append(project)
+        except Exception as exc:  # whatever is wrong with one entry, the others still load
+            message = str(exc) if isinstance(exc, RegistryError) else f"{where}: {type(exc).__name__}: {exc}"
+            try:
+                readers = _readers(entry.get("readers", []), where)
+            except RegistryError:
+                readers = None
+            problems.append(ProjectProblem(name, message, readers))
+        taken.add(slug_of(name))
+    return tuple(good), tuple(problems)
+
+
 def _project(entry: dict, index: int, base: Path) -> Project:
     where = f"project #{index + 1}"
     remote = _remote(entry, where)
     if remote is not None:
         name = str(entry.get("name") or _remote_name(remote))
-        path = mirrors_root() / Project(name=name, path=Path(), project_id="").slug
+        path = mirror_path(name, remote)
         meta_file = path / ".beads" / "metadata.json"
         # Before the first clone the mirror has no metadata; the monitor makes it.
         meta = read_beads_metadata(path) if meta_file.is_file() else {"dolt_mode": EMBEDDED}
@@ -334,8 +409,10 @@ def _project(entry: dict, index: int, base: Path) -> Project:
 def load_config(path: Path | None = None) -> Config:
     """Read and validate the registry. A missing file means no projects yet.
 
-    Raises only RegistryError, whatever the file holds: callers show it on the page
-    and carry on, where any other error would end Minuit or stop it following the file."""
+    An entry that can't be used is left out and listed in Config.problems. A problem with
+    the file itself raises RegistryError, and only that, whatever the file holds: callers
+    show it on the page and carry on, where any other error would end Minuit or stop it
+    following the file."""
     path = Path(path) if path else default_config_path()
     try:
         return _load(path)
@@ -358,12 +435,7 @@ def _load(path: Path) -> Config:
     entries = data.get("project", [])
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise RegistryError(f"{path}: use [[project]] tables for projects")
-    projects = [_project(e, i, path.parent) for i, e in enumerate(entries)]
-
-    names = [p.slug for p in projects]
-    dupes = sorted({n for n in names if names.count(n) > 1})
-    if dupes:
-        raise RegistryError(f"{path}: project names must be unique; repeated: {', '.join(dupes)}")
+    projects, problems = _projects(entries, path.parent)
 
     bd = data.get("bd")
     if bd is not None and not isinstance(bd, str):
@@ -379,7 +451,7 @@ def _load(path: Path) -> Config:
     problem = network_anonymity_problem(auth, host)
     if problem:
         raise RegistryError(f"{path}: {problem}")
-    return Config(projects=tuple(projects), bd=Path(bd) if bd else None, port=port, host=host, source=path,
+    return Config(projects=projects, problems=problems, bd=Path(bd) if bd else None, port=port, host=host, source=path,
                   auth=auth, pwa=_features(data.get("features"), path))
 
 

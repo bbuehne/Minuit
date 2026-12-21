@@ -37,7 +37,7 @@ Minuit writes only inside its own folder. With the default location that is `%US
 |---|---|---|
 | History database | `minuit.db` | For each project, the last copy of what bd listed (issue titles, descriptions, notes, statuses, dependencies), and the history of changes the feed shows (old and new values, who made them, close reasons). Change history is kept until you delete it, including after you remove a project. |
 | Heartbeats | `heartbeats/` | Minuit reads these files and tidies them: past 256 KB it renames a file, reads the rest and deletes it. It also deletes stored heartbeats of issues closed more than a day ago. |
-| Team mirrors | `mirrors/<name>/` | Only for projects registered with `remote`. A full copy of that team's beads, made by Minuit with `bd init --remote` and kept current with `bd dolt pull`. |
+| Team mirrors | `mirrors/<name>-<code>/` | Only for projects registered with `remote`. A full copy of that team's beads, made by Minuit with `bd init --remote` and kept current with `bd dolt pull`. |
 
 Minuit does not edit `config.toml`. The companion mod's `/minuit register` command can (see [below](#the-companion-mod)).
 

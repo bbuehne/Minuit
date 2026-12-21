@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS project_state (
     bd_version TEXT,
     taken_at TEXT,
     interactions_offset INTEGER NOT NULL DEFAULT 0,
-    interactions_head TEXT
+    interactions_head TEXT,
+    project_id TEXT  -- whose data this is (claim)
 );
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -71,6 +72,8 @@ class Store:
         self._lock = threading.Lock()
         with self._lock, self._db:
             self._db.executescript(SCHEMA)
+            if "project_id" not in {r["name"] for r in self._db.execute("PRAGMA table_info(project_state)")}:
+                self._db.execute("ALTER TABLE project_state ADD COLUMN project_id TEXT")  # before 2026-12-21
             self._normalise_stored_times()
 
     def _normalise_stored_times(self) -> None:
@@ -87,6 +90,37 @@ class Store:
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+    # -- whose history ------------------------------------------------------------
+
+    TABLES = ("project_state", "events", "file_positions")
+
+    def claim(self, project: str, owner: str) -> None:
+        """Make the history stored under this project name the owner's (its beads project_id).
+
+        History is stored by name, and a name can be pointed at another repo or remote. The
+        old owner's rows are then set aside, never deleted, under "<name>@<owner>" (a name's
+        slug has no "@"), and the new owner's are brought back if it had this name before.
+        An empty owner sets aside whatever is there: a new mirror, before it knows whose
+        beads it holds. Rows from before owners were recorded count as the first owner's.
+        """
+        with self._lock, self._db:
+            row = self._db.execute("SELECT project_id FROM project_state WHERE project = ?", (project,)).fetchone()
+            previous = row["project_id"] if row else None
+            if owner and previous == owner:
+                return
+            if previous or not owner:
+                self._move(project, f"{project}@{previous or ''}")
+            if owner:
+                if previous or row is None:
+                    self._move(f"{project}@{owner}", project)
+                self._db.execute(
+                    """INSERT INTO project_state (project, project_id) VALUES (?, ?)
+                       ON CONFLICT (project) DO UPDATE SET project_id = excluded.project_id""", (project, owner))
+
+    def _move(self, project: str, to: str) -> None:
+        for table in self.TABLES:
+            self._db.execute(f"UPDATE OR REPLACE {table} SET project = ? WHERE project = ?", (to, project))
 
     # -- snapshots -------------------------------------------------------------
 
@@ -178,6 +212,7 @@ class Store:
 
         With `after_id`, the events stored after that id, newest arrival first: the
         live stream and the API page by id, so a change found late is still sent.
+        Without a project or `only`, everything but history set aside by `claim`.
         `only` limits the events to those projects (the ones a reader may see).
         `since` keeps events at or after that time (stored times are UTC ISO text,
         one form, so they compare as text).
@@ -189,6 +224,8 @@ class Store:
         if project:
             sql += " AND project = ?"
             args.append(project)
+        if project is None and only is None:
+            sql += " AND instr(project, '@') = 0"
         if only is not None:
             sql += f" AND project IN ({', '.join('?' * len(only))})"
             args.extend(sorted(only))

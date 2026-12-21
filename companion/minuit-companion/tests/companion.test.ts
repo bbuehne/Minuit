@@ -419,6 +419,12 @@ test('/minuit register says why it did not take', async ($, on) => {
   expect(await run($, 'register')).toContain('Minuit reads embedded and server modes only')
   expect(config()).toBe(NEW_CONFIG_BROKEN)
 
+  ;(w as any).put(CONFIG, NEW_CONFIG_BROKEN)
+  ;(w as any).put(`${APP}/.beads/metadata.json`, JSON.stringify({ project_id: PROJECT_ID, dolt_mode: 'embedded' }))
+  health = { config_error: null, projects: {}, not_watched: { app: 'project #1: stale_minutes is wrong' } }
+  expect(await run($, 'register')).toContain("Minuit can't watch it: project #1: stale_minutes is wrong")
+  expect(await run($, 'list')).toContain("Minuit can't watch app: project #1: stale_minutes is wrong")
+
   w.cwd = 'C:/nowhere'
   expect(await run($, 'register')).toContain('not in a beads repo')
   expect(await run($, 'frobnicate')).toContain('Usage: /minuit register')

@@ -1,8 +1,9 @@
-{% from "_macros.html" import event_feed, stale_banner, issue_link with context %}
+{% from "_macros.html" import event_feed, stale_banner, issue_link, not_watched with context %}
 {% from "_card.html" import project_card with context %}
 {% if config_error %}
   <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ config_error }}</p>
 {% endif %}
+{{ not_watched(problems) }}
 {% if projects.total %}
 <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
   <section class="xl:col-span-2">
@@ -41,7 +42,7 @@
   </section>
   {% endif %}
 </div>
-{% elif not config_error %}
+{% elif not config_error and not problems %}
   <p class="panel">No projects registered yet. In a Claude Code session inside a beads repo, run
   <code>/minuit register</code> (from the companion mod), or add a <code>[[project]]</code> entry to
   {{ config_source or "%USERPROFILE%\\.minuit\\config.toml" }}. Minuit picks it up within a few seconds.</p>

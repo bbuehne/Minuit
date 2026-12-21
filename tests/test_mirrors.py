@@ -3,6 +3,7 @@ docs/design.md, Git-synced team mirrors."""
 
 import asyncio
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,7 +12,7 @@ import pytest
 
 from minuit.bd import BdError, BdRunner, RawSnapshot, resolve_bd
 from minuit.monitor import ProjectMonitor
-from minuit.registry import RegistryError, load_config
+from minuit.registry import load_config
 from minuit.store import Store
 
 
@@ -26,7 +27,7 @@ def test_a_remote_project_lives_in_minuits_mirrors_folder(tmp_path, monkeypatch)
     (p,) = load_config(write(tmp_path, '[[project]]\nremote = "git+https://example.com/org/team-repo.git"\n'
                                        'group = "Team"\npull_seconds = 30\n')).projects
     assert p.name == "team-repo" and p.remote == "git+https://example.com/org/team-repo.git"
-    assert p.path == tmp_path / "home" / "mirrors" / "team-repo"
+    assert p.path.parent == tmp_path / "home" / "mirrors" and p.path.name.startswith("team-repo-")
     assert (p.project_id, p.mode, p.pull_seconds) == ("", "embedded", 30.0)  # learned after the first clone
 
 
@@ -40,8 +41,8 @@ def test_a_remote_project_lives_in_minuits_mirrors_folder(tmp_path, monkeypatch)
 ])
 def test_bad_remote_entries_are_refused(tmp_path, monkeypatch, body, message):
     monkeypatch.setenv("MINUIT_HOME", str(tmp_path / "home"))
-    with pytest.raises(RegistryError, match=message):
-        load_config(write(tmp_path, body))
+    (problem,) = load_config(write(tmp_path, body)).problems
+    assert re.search(message, problem.message) and "secret" not in problem.name + problem.message
 
 
 @pytest.mark.parametrize("remote", [
@@ -76,9 +77,10 @@ def test_bd_writes_only_inside_the_mirrors_folder(tmp_path):
 class FakeMirrorRunner:
     """Stands in for bd: mirror_init writes the metadata a real init would."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, team: str = "t"):
         self.path = path
-        self.issues = [{"id": "t-1", "status": "open", "title": "One"}]
+        self.project_id = "team-pid" if team == "t" else f"pid-{team}"
+        self.issues = [{"id": f"{team}-1", "status": "open", "title": "One"}]
         self.fail: str | None = None
         self.inits = self.pulls = 0
 
@@ -93,7 +95,7 @@ class FakeMirrorRunner:
         self.inits += 1
         (self.path / ".beads").mkdir(parents=True, exist_ok=True)
         (self.path / ".beads" / "metadata.json").write_text(json.dumps(
-            {"dolt_mode": "embedded", "project_id": "team-pid"}), encoding="utf-8")
+            {"dolt_mode": "embedded", "project_id": self.project_id}), encoding="utf-8")
         (self.path / ".beads" / "interactions.jsonl").write_text("", encoding="utf-8")
         self._manifest(b"v1")
 
@@ -177,6 +179,44 @@ async def test_a_file_in_use_does_not_end_the_mirrors_updates(tmp_path, monkeypa
         assert len(tries) == 1 and "t-1" in m.graph.issues
     finally:
         await m.stop()
+
+
+async def test_a_name_pointed_at_another_team_never_shows_the_first_teams_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINUIT_HOME", str(tmp_path / "home"))
+    store = Store(tmp_path / "m.db")
+
+    async def watch(team: str, *, up: bool = True, status: str = "open") -> ProjectMonitor:
+        remote = f"git+https://example.com/{team}.git"
+        (project,) = load_config(write(tmp_path, f'[[project]]\nremote = "{remote}"\nname = "Team"\n')).projects
+        runner = FakeMirrorRunner(project.path, team)
+        runner.issues[0]["status"] = status
+        runner.fail = None if up else "offline"
+        m = ProjectMonitor(project, store, runner)
+        await m.start()
+        async with asyncio.timeout(5):
+            while m.status.error is None and m.status.refreshed_at is None:
+                await asyncio.sleep(0.02)
+        return m
+
+    def ids() -> set[str]:
+        return {e["issue_id"] for e in store.events()} | {e["issue_id"] for e in store.events("team")}
+
+    one = await watch("one")
+    one.runner.issues[0]["status"] = "closed"
+    assert await one.refresh("test") and ids() == {"one-1"}
+    await one.stop()
+
+    offline = await watch("two", up=False)  # not set up yet: nothing of the first team's shows
+    assert offline.project.path != one.project.path and offline.graph is None and ids() == set()
+    await offline.stop()
+
+    two = await watch("two")
+    assert set(two.graph.issues) == {"two-1"} and ids() == set()  # and no made-up "one-1 is gone"
+    await two.stop()
+
+    back = await watch("one", status="closed")  # the first team's history was kept
+    assert set(back.graph.issues) == {"one-1"} and ids() == {"one-1"}
+    await back.stop()
 
 
 def test_a_half_made_mirror_is_cleared_and_a_failed_init_leaves_nothing(tmp_path):

@@ -26,14 +26,26 @@ def test_overview_renders_without_projects(tmp_path):
 
 def test_broken_config_is_shown_not_fatal(tmp_path, monkeypatch):
     cfg = tmp_path / "config.toml"
-    cfg.write_text("[[project]]\npath = 'nowhere'\n")
+    cfg.write_text("port = 'x'\n")
     monkeypatch.setenv("MINUIT_CONFIG", str(cfg))
     monkeypatch.setenv("MINUIT_HOME", str(tmp_path))
     with TestClient(create_app(), base_url="http://127.0.0.1") as c:
         page = c.get("/").text
         health = c.get("/healthz").json()
-    assert "Configuration problem" in page and "not a beads repo" in page
-    assert "not a beads repo" in health["config_error"]
+    assert "Configuration problem" in page and "port must be" in page
+    assert "port must be" in health["config_error"]
+
+
+def test_a_missing_repo_at_startup_is_shown_and_the_rest_of_the_config_applies(tmp_path, monkeypatch):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("[[project]]\npath = 'nowhere'\n[auth]\nrequired = false\n")
+    monkeypatch.setenv("MINUIT_CONFIG", str(cfg))
+    monkeypatch.setenv("MINUIT_HOME", str(tmp_path))
+    with TestClient(create_app(), base_url="http://127.0.0.1") as c:
+        health = c.get("/healthz").json()
+        assert "Not watching nowhere:" in c.get("/").text
+        assert c.get("/", headers={"Host": "minuit.example.com"}).status_code == 200  # [auth] still loaded
+    assert health["config_error"] is None and "was not found" in health["not_watched"]["nowhere"]
 
 
 def test_unknown_project_events_is_404(tmp_path):

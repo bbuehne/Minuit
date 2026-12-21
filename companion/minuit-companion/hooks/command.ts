@@ -91,6 +91,7 @@ async function list($: EngineInterface, file: string, text: string, here: Here |
   lines.push(health === undefined
     ? `Minuit is not answering on port ${at}.`
     : health.config_error ? `Minuit reports a configuration problem: ${health.config_error}` : `Minuit is running on port ${at}.`)
+  for (const [name, why] of Object.entries(health?.not_watched ?? {})) lines.push(`Minuit can't watch ${name}: ${why}`)
   return lines.join('\n')
 }
 
@@ -111,7 +112,11 @@ async function tour($: EngineInterface, text: string, here: Here | undefined, at
   return { text: shown, context: [`The person ran /minuit tour. Minuit's companion mod answered:\n${shown}`] }
 }
 
-type Health = { config_error?: string | null; projects?: Record<string, unknown> }
+type Health = {
+  config_error?: string | null
+  projects?: Record<string, unknown>
+  not_watched?: Record<string, string> // registered, but Minuit can't read them: why, by slug
+}
 
 // Ask the running Minuit until it shows the change, or say why it did not.
 async function reloaded($: EngineInterface, at: number, label: string, wantPresent: boolean): Promise<string> {
@@ -120,6 +125,8 @@ async function reloaded($: EngineInterface, at: number, label: string, wantPrese
   for (let tries = RELOAD_WAIT_MS / RELOAD_POLL_MS; ; tries--) {
     last = await healthz($, at)
     if (last !== undefined) {
+      const why = last.not_watched?.[key]
+      if (wantPresent && why !== undefined) return `Minuit can't watch it: ${why}`
       const present = last.projects !== undefined && key in last.projects
       if (present === wantPresent && !last.config_error) {
         return wantPresent ? `Minuit is watching it now: http://127.0.0.1:${at}/` : 'Minuit has stopped watching it.'

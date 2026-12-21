@@ -134,7 +134,7 @@ Use forward slashes in the path, even on Windows. Save the file.
 
 That is the only required setting. Names, groups, board lanes and the rest are optional; they are all in the [configuration reference](configuration.md).
 
-If the file has a mistake (for example a typo, or a path that isn't a beads repo), Minuit keeps what it already watched and shows the error at the top of the overview until you fix it.
+If one project has a problem (for example a path that isn't a beads repo), Minuit leaves out that project, says why at the top of the overview, and watches the others. If the file itself has a mistake, such as a missing quote, Minuit keeps what it already watched and shows the error there until you fix it.
 
 ## 4. Check that it works
 

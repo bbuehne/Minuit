@@ -13,7 +13,7 @@ AUDIENCE = "0123456789abcdef0123456789abcdef0123456789abcdef"
 
 def page(config=None, **kw):
     args = dict(config_path=CONFIG, file_exists=True, loaded_at=datetime(2026, 12, 12, 9, 0, tzinfo=UTC),
-                error=None, listening_port=8765, bd_path=Path("C:/bin/bd.exe"), bd_error=None,
+                error=None, problems=[], listening_port=8765, bd_path=Path("C:/bin/bd.exe"), bd_error=None,
                 bd_versions={"1.2.2"}, tested_bd_version="1.2.2", environ={})
     args.update(kw)
     return settings_page(config or Config(source=CONFIG), **args)

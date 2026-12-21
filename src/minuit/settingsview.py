@@ -21,6 +21,7 @@ from minuit.registry import (
     DEFAULT_STALE_MINUTES,
     Config,
     Project,
+    ProjectProblem,
     is_loopback,
 )
 
@@ -62,6 +63,7 @@ class SettingsPage:
     sections: list[Section] = field(default_factory=list)
     projects: list[ProjectSettings] = field(default_factory=list)
     environment: list[Setting] = field(default_factory=list)
+    problems: list[ProjectProblem] = field(default_factory=list)
 
 
 def shorten(text: str, keep: int = 6) -> str:
@@ -107,6 +109,7 @@ def settings_page(
     file_exists: bool,
     loaded_at: datetime | None,
     error: str | None,
+    problems: list[ProjectProblem],
     listening_port: int | None,
     listening_host: str = DEFAULT_HOST,
     bd_path: Path | None,
@@ -213,6 +216,7 @@ def settings_page(
         file_chosen_by=chosen,
         loaded_at=loaded_at,
         error=error,
+        problems=problems,
         sections=[general, access, features],
         projects=[_project(p) for p in config.projects],
         environment=environment,

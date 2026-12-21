@@ -32,6 +32,7 @@ from minuit.projects import watch_config as watch_config_file
 from minuit.registry import (
     DEFAULT_HOST,
     Config,
+    ProjectProblem,
     RegistryError,
     default_config_path,
     is_loopback,
@@ -142,6 +143,8 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             app.state.config_error = problem
             cfg = Config()
         app.state.config = cfg
+        for p in cfg.problems:
+            log.warning("not watching %s: %s", p.name, p.message)
         app.state.config_loaded_at = datetime.now(UTC) if app.state.config_error is None else None
         app.state.auth_gate = gate_for(cfg.auth, network)
         if network:
@@ -175,7 +178,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             hub.publish({"type": "resync"})  # open pages reload and show the new project list
 
         stop = asyncio.Event()
-        watcher = (asyncio.create_task(watch_config_file(watch_config, config_changed, stop, initial=initial),
+        watcher = (asyncio.create_task(watch_config_file(watch_config, config_changed, stop, initial=initial, current=cfg),
                                        name="watch:config")
                    if watch_config is not None else None)
         try:
@@ -219,15 +222,28 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         return {slug: m for slug, m in monitors.items() if m.project.readable_by(user)}
 
     def only(request: Request) -> set[str] | None:
-        """The projects a reader may see, for the event store; None when that is all of them."""
-        shown, monitors = visible(request), getattr(app.state, "monitors", {})
-        return None if len(shown) == len(monitors) else set(shown)
+        """The projects a reader may see, for the event store; None on this computer: all of them.
+
+        A request from elsewhere always gets the list, even when it sees every project now
+        watched: the store also holds the history of projects that are not (removed, or left
+        out because they can't be read), and nothing then says who may read it."""
+        return set(visible(request)) if getattr(request.state, "remote", True) else None
+
+    def problems(request: Request) -> list[ProjectProblem]:
+        """Projects in config.toml that Minuit can't watch, as far as this reader may know of them."""
+        found = getattr(app.state, "config", Config()).problems
+        if not getattr(request.state, "remote", True):
+            return list(found)
+        user = getattr(request.state, "user", None)
+        return [p for p in found if p.readable_by(user)]
 
     def config_problem(request: Request) -> str | None:
         """The config error, or, for a reader limited to some projects, only that there is one:
         the message can name another team's project or folder."""
         error = getattr(request.app.state, "config_error", None)
-        if error and only(request) is not None:
+        limited = (len(visible(request)) < len(getattr(app.state, "monitors", {}))
+                   or len(problems(request)) < len(getattr(app.state, "config", Config()).problems))
+        if error and limited:
             return "Minuit's config.toml has a problem. Whoever runs Minuit can see it on that computer."
         return error
 
@@ -270,6 +286,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             "version": app.version,
             "config_error": config_problem(request),
             "projects": {slug: {"stale": m.status.stale} for slug, m in monitors.items()},
+            "not_watched": {p.slug: p.message for p in problems(request)},
         }
 
     @app.get("/api/projects")
@@ -406,6 +423,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             "shows": views.PROJECT_SHOWS,
             "event_days": event_days(request, await recent_events(request)),
             "config_error": config_problem(request),
+            "problems": problems(request),
             "config_source": state.config.source,
         })
 
@@ -535,6 +553,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         data = settingsview.settings_page(
             cfg, config_path=config_path, file_exists=config_path.is_file(),
             loaded_at=getattr(state, "config_loaded_at", None), error=config_problem(request),
+            problems=problems(request),
             listening_port=server[1] if server else None,
             listening_host=state.listen_host, bd_path=bd_path, bd_error=bd_error,
             bd_versions=versions, tested_bd_version=TESTED_BD_VERSION, environ=os.environ,
@@ -617,7 +636,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     # route, not a mount, so it answers at /mcp itself rather than redirecting to /mcp/.
 
     mcp_server, mcp_app = connector.build(connector.Reader(
-        visible=visible, only=only, people=people_data, store=lambda: app.state.store))
+        visible=visible, only=only, problems=problems, people=people_data, store=lambda: app.state.store))
     app.add_route(connector.PATH, mcp_app, include_in_schema=False)
 
     return app
