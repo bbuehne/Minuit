@@ -152,6 +152,33 @@ async def test_mirror_is_set_up_then_pulled_and_a_failure_keeps_the_data(tmp_pat
 # -- the real thing: real bd, a local bare git repo as the team's remote -------------------
 
 
+async def test_a_file_in_use_does_not_end_the_mirrors_updates(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINUIT_HOME", str(tmp_path / "home"))
+    (project,) = load_config(write(tmp_path, '[[project]]\nremote = "git+https://example.com/team.git"\n')).projects
+    runner = FakeMirrorRunner(project.path)
+    real, tries = runner.mirror_init, []
+
+    def in_use(remote):
+        tries.append(remote)
+        raise PermissionError(13, "in use by another process")
+
+    runner.mirror_init = in_use
+    m = ProjectMonitor(project, Store(tmp_path / "m.db"), runner)
+    await m.start()
+    try:
+        async with asyncio.timeout(5):
+            while m.status.error is None:
+                await asyncio.sleep(0.02)
+        assert "in use by another process" in m.summary()["error"]
+        runner.mirror_init = real
+        async with asyncio.timeout(15):  # the first retry comes after 5 s
+            while m.graph is None or m.status.error is not None:
+                await asyncio.sleep(0.05)
+        assert len(tries) == 1 and "t-1" in m.graph.issues
+    finally:
+        await m.stop()
+
+
 def test_a_half_made_mirror_is_cleared_and_a_failed_init_leaves_nothing(tmp_path):
     root = tmp_path / "mirrors"
     half = root / "team" / ".beads" / "embeddeddolt"

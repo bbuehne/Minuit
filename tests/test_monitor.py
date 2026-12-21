@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sqlite3
 import subprocess
 import time
 from pathlib import Path
@@ -185,3 +186,68 @@ async def test_real_bd_write_is_seen_within_five_seconds(tmp_path, beads_repo):
             await asyncio.sleep(0.1)
     finally:
         await m.stop()
+
+
+# --- an unexpected error marks the project stale and is retried (minuit-9s0) ---
+
+def log_change(m: ProjectMonitor, issue_id: str, actor: str) -> None:
+    line = {"id": f"int-{issue_id}", "kind": "field_change", "created_at": "2026-12-21T00:00:00Z", "actor": actor,
+            "issue_id": issue_id, "extra": {"field": "status", "old_value": "open", "new_value": "closed"}}
+    path = m.project.path / ".beads" / "interactions.jsonl"
+    path.write_text(json.dumps(line) + "\n", encoding="utf-8")
+
+
+async def test_a_failed_save_keeps_the_loop_running_and_loses_nothing(tmp_path, monkeypatch):
+    runner = FakeRunner()
+    m = monitor(tmp_path, runner, fallback_s=0.05)
+    await m.start()
+    fallback = m._tasks[0]
+    try:
+        # Fails after the events are written, before the snapshot is: the worst moment.
+        real = Store._write_snapshot
+
+        def locked(*args):
+            raise sqlite3.OperationalError("database is locked")
+
+        monkeypatch.setattr(Store, "_write_snapshot", locked)
+        runner.issues[0]["status"] = "closed"
+        log_change(m, "a", "alice")
+        write_manifest(m, b"v2")
+        async with asyncio.timeout(5):
+            while m.status.error is None:
+                await asyncio.sleep(0.02)
+        assert "database is locked" in m.summary()["error"] and not fallback.done()
+
+        monkeypatch.setattr(Store, "_write_snapshot", real)
+        m._retry_at = time.monotonic()  # don't wait out the backoff
+        async with asyncio.timeout(5):
+            while m.status.error is not None:
+                await asyncio.sleep(0.02)
+        closes = [e for e in m.store.events("test") if e["kind"] == "closed"]
+        assert [e["actor"] for e in closes] == ["alice"]  # once, with who did it
+    finally:
+        await m.stop()
+
+
+async def test_unreadable_bd_data_marks_the_project_stale(tmp_path):
+    runner = FakeRunner()
+    m = monitor(tmp_path, runner)
+    await m.refresh("start")
+    runner.issues = [{"id": "a", "status": "open", "dependencies": 7}]
+    assert await m.refresh("x") is False
+    assert "unexpected error" in m.status.error and m.graph.issues["a"].title == "A"  # the last good data
+    runner.issues = [{"id": "a", "status": "open", "title": "A2"}]
+    assert await m.refresh("retry") and m.status.error is None
+
+
+async def test_start_survives_a_stored_snapshot_it_cannot_read(tmp_path):
+    m = monitor(tmp_path, FakeRunner())
+    await m.refresh("start")
+    with m.store._db:
+        m.store._db.execute("UPDATE project_state SET snapshot = '{}'")
+    again = ProjectMonitor(m.project, m.store, FakeRunner())
+    await again.start()
+    try:
+        assert again.graph is not None and again.status.error is None
+    finally:
+        await again.stop()

@@ -198,9 +198,12 @@ def read_beads_metadata(repo: Path) -> dict:
     if not meta_file.is_file():
         raise RegistryError(f"{repo} is not a beads repo: {meta_file} not found")
     try:
-        return json.loads(meta_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:  # ValueError: not JSON, or not UTF-8
         raise RegistryError(f"cannot read {meta_file}: {exc}") from exc
+    if not isinstance(meta, dict):
+        raise RegistryError(f"cannot read {meta_file}: it does not hold a JSON object")
+    return meta
 
 
 def _seconds(entry: dict, key: str, default: float, low: float, high: float, where: str) -> float:
@@ -329,17 +332,31 @@ def _project(entry: dict, index: int, base: Path) -> Project:
 
 
 def load_config(path: Path | None = None) -> Config:
-    """Read and validate the registry. A missing file means no projects yet."""
+    """Read and validate the registry. A missing file means no projects yet.
+
+    Raises only RegistryError, whatever the file holds: callers show it on the page
+    and carry on, where any other error would end Minuit or stop it following the file."""
     path = Path(path) if path else default_config_path()
+    try:
+        return _load(path)
+    except RegistryError:
+        raise
+    except Exception as exc:
+        raise RegistryError(f"cannot read {path}: {type(exc).__name__}: {exc}") from exc
+
+
+def _load(path: Path) -> Config:
     if not path.exists():
         return Config(source=None)
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        raise RegistryError(f"cannot read {path}: it is not UTF-8 text; save it as UTF-8") from exc
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise RegistryError(f"cannot read {path}: {exc}") from exc
 
     entries = data.get("project", [])
-    if not isinstance(entries, list):
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise RegistryError(f"{path}: use [[project]] tables for projects")
     projects = [_project(e, i, path.parent) for i, e in enumerate(entries)]
 
@@ -349,6 +366,8 @@ def load_config(path: Path | None = None) -> Config:
         raise RegistryError(f"{path}: project names must be unique; repeated: {', '.join(dupes)}")
 
     bd = data.get("bd")
+    if bd is not None and not isinstance(bd, str):
+        raise RegistryError(f"{path}: bd must be the path of the bd program, in quotes")
     port = data.get("port", DEFAULT_PORT)
     if not isinstance(port, int) or not 0 < port < 65536:
         raise RegistryError(f"{path}: port must be a number from 1 to 65535")

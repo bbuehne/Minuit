@@ -102,3 +102,21 @@ def test_server_mode_project_and_group(tmp_path):
         "server", "127.0.0.1:3399/team", 3399, "Platform", 2.0)
     assert (solo.mode, solo.server, solo.group) == ("embedded", None, None)
 
+
+
+@pytest.mark.parametrize("content, message", [
+    ("port = 8765\n".encode("utf-16"), "not UTF-8"),
+    (b"bd = 5\n", "bd must be"),
+    (b"project = ['x']\n", r"use \[\[project\]\] tables"),
+    (b"[[project]]\npath = 'listed'\n", "does not hold a JSON object"),
+    (b"[[project]]\npath = 'utf16'\n", "cannot read"),
+    (b"[[project]]\npath = 'a\\u0000b'\n", "cannot read|not a beads repo"),
+])
+def test_any_broken_file_is_a_registry_error(tmp_path, content, message):
+    for name, meta in (("listed", b"[1]"), ("utf16", "{}".encode("utf-16"))):
+        (tmp_path / name / ".beads").mkdir(parents=True)
+        (tmp_path / name / ".beads" / "metadata.json").write_bytes(meta)
+    cfg = tmp_path / "config.toml"
+    cfg.write_bytes(content)
+    with pytest.raises(RegistryError, match=message):
+        load_config(cfg)

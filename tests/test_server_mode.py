@@ -2,6 +2,7 @@
 the private-server warning, and groups on the overview. docs/design.md,
 Shared Dolt server mode."""
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -116,6 +117,37 @@ async def test_unreachable_server_marks_the_project_stale_and_keeps_data(tmp_pat
     summary = m.summary()
     assert summary["stale"] and "shared Dolt server" in summary["error"]
     assert summary["counts"]["total"] == 1 and summary["mode"] == "server"
+
+
+async def test_a_failed_events_read_is_shown_and_retried(tmp_path):
+    runner, published = FakeServerRunner(), []
+    m = server_monitor(tmp_path, runner, published)
+    object.__setattr__(m.project, "poll_seconds", 0.05)  # fast loop for the test
+    await m.start()
+    poll = m._tasks[0]
+    try:
+        real = runner.events_after
+
+        def broken(*args):
+            raise BdError("bd sql failed")
+
+        runner.events_after = broken
+        runner.issues[0]["status"] = "closed"
+        runner.rows.append({"id": CLOSED, "issue_id": "team-1", "event_type": "closed", "actor": "alice",
+                            "old_value": "", "new_value": "done"})
+        runner.hash = "h2"
+        async with asyncio.timeout(5):
+            while m.status.error is None:
+                await asyncio.sleep(0.02)
+        assert "bd sql failed" in m.summary()["error"] and not poll.done()
+        runner.events_after = real
+        m._retry_at = time.monotonic()
+        async with asyncio.timeout(5):
+            while m.status.error is not None:
+                await asyncio.sleep(0.02)
+        assert [e["actor"] for e in published if e["kind"] == "closed"] == ["alice"]
+    finally:
+        await m.stop()
 
 
 async def test_folder_on_a_private_server_is_warned_about(tmp_path):

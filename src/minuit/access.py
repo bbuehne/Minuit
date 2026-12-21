@@ -9,6 +9,11 @@ app open anyway:
 - A request counts as remote when its Host is not a loopback name, or when it
   carries a header Cloudflare's edge adds (`Cf-Ray`, `Cf-Connecting-Ip`, ...).
   cloudflared connects from 127.0.0.1, so the client address cannot tell.
+- It also counts as remote when it carries a header that proxies add (`Forwarded`,
+  `Via`, `X-Forwarded-For`, ...). Some proxies, nginx by default, replace the Host
+  with the address they forward to, so a visitor's request arrives naming 127.0.0.1.
+  A proxy that does that and adds no header can't be told from a local browser:
+  docs/configuration.md says what a proxy must pass on.
 - When Minuit listens on an address other computers can reach (`host`), a
   request also counts as remote unless it comes from a loopback address:
   anyone on the network can send `Host: 127.0.0.1`.
@@ -50,6 +55,9 @@ from minuit.registry import CLOUDFLARE_ACCESS, NO_SIGN_IN, Auth, Token, is_loopb
 log = logging.getLogger("minuit.access")
 
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
+# Headers a proxy puts on a request it passes on. A browser on this computer sends none.
+PROXY_HEADERS = frozenset({b"forwarded", b"via", b"x-real-ip", b"x-client-ip", b"x-original-host", b"true-client-ip"})
+PROXY_PREFIXES = (b"cf-", b"x-forwarded-")
 MARKER = (b"x-minuit", b"1")
 LEEWAY_SECONDS = 30  # clock skew allowed on exp / iat
 
@@ -109,7 +117,7 @@ def _host(headers: dict[bytes, bytes]) -> str:
 def is_remote(headers: dict[bytes, bytes], client: str | None = None, network: bool = False) -> bool:
     """Whether a request came from elsewhere. network: Minuit listens on an address other
     computers can reach, so the client's address must be this computer's too."""
-    if any(name.startswith(b"cf-") for name in headers):
+    if any(name in PROXY_HEADERS or name.startswith(PROXY_PREFIXES) for name in headers):
         return True
     if network and (client is None or not is_loopback(client)):
         return True

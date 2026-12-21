@@ -80,4 +80,4 @@ The messages you may see, and their fixes, are in [troubleshooting](troubleshoot
 ## What is untested
 
 - macOS and Linux as the computer running Minuit and `cloudflared`.
-- Ways in other than Cloudflare Tunnel and Access. Another sign-in service that passes a signed token can be used with [`provider = "jwt"`](configuration.md#another-sign-in-service-provider--jwt); the check is tested with tokens signed locally, not against any particular service. Minuit refuses requests that don't come from this computer unless they carry a valid token, or you turn that off.
+- Ways in other than Cloudflare Tunnel and Access. Another sign-in service that passes a signed token can be used with [`provider = "jwt"`](configuration.md#another-sign-in-service-provider--jwt); the check is tested with tokens signed locally, not against any particular service. Before you rely on another proxy, read [what it must pass on](configuration.md#another-sign-in-service-provider--jwt): one that hides where a request came from lets visitors in without signing in. Minuit refuses requests that don't come from this computer unless they carry a valid token, or you turn that off.

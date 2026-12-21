@@ -93,6 +93,10 @@ Messages about one project begin with "project #N", counting `[[project]]` table
 | Message | Cause and fix |
 |---|---|
 | "cannot read `<file>`: …" | The file isn't valid TOML, or can't be opened. The rest of the message names the line. Fix the TOML. |
+| "cannot read `<file>`: it is not UTF-8 text; save it as UTF-8" | The file was saved in another encoding, for example by `>` in Windows PowerShell 5. Save it again as UTF-8. |
+| "cannot read `<repo>`/.beads/metadata.json: …" | That repo's beads settings file is damaged. Run `bd ready` there to see whether bd can still read it. |
+| "`<file>`: bd must be the path of the bd program, in quotes" | Write it as text, such as `bd = "C:/path/to/bd.exe"`. |
+| "could not start watching `<project>`: …" or "could not apply `<file>`: …" | Something Minuit didn't foresee went wrong; the other projects keep running. Save `config.toml` again or restart Minuit to try once more, and please report it with the details from the log. |
 | "`<file>`: use [[project]] tables for projects" | Projects were written as `[project]` (one table) or `project = …`. Write each one as `[[project]]`. |
 | "`<path>` is not a beads repo: `<path>`/.beads/metadata.json not found" | `path` doesn't point at the folder that contains `.beads`. Point it at the repo's top folder. A relative path is taken from the folder that holds `config.toml`. |
 | "cannot read `<path>`/.beads/metadata.json: …" | The repo's metadata file is damaged or locked. Check it with `bd` in that repo. |
@@ -167,6 +171,7 @@ The full message reads "Stale. Showing the last good data from `<time>`. Refresh
 | "no embedded Dolt manifest under `<path>`/.beads/embeddeddolt; only embedded-mode beads repos are supported" (sometimes after "cannot read the Dolt manifest:") | Minuit can't find the database file it watches for changes. The repo may not have a local beads database yet. Run any `bd` command there, such as `bd ready`, and check that it works. |
 | "more than one Dolt database under `<path>`/.beads/embeddeddolt: …" | The repo has two databases, so Minuit can't tell which one bd uses. Minuit can't watch this repo until there is one. |
 | "cannot reach the shared Dolt server: …" | See [Shared Dolt server projects](#a-shared-server-project-is-stale-dolt-server-unreachable). |
+| "unexpected error (`<kind>`: `<message>`)" | Something Minuit didn't foresee went wrong. "database is locked" means another program has Minuit's own `minuit.db` open. Minuit keeps retrying. If the message stays, please report it with the details from Minuit's log. |
 | "cannot update the team mirror from `<remote>`: …" | See [A team mirror can't pull](#a-team-mirror-cant-pull). |
 
 ### Changes take a while to appear, or don't appear, and there's no error
@@ -317,7 +322,7 @@ Remote access is optional. Without it, Minuit works on this computer only. Setup
 
 ### "Forbidden: remote access is not configured ([auth] in config.toml)"
 
-**Cause.** The request came through Cloudflare Tunnel or another proxy, and `config.toml` sets no sign-in: no `[auth]` or `[access]` section, or `provider = "none"` with `required` left at `true`. Minuit then refuses every request that arrives from elsewhere.
+**Cause.** The request came through Cloudflare Tunnel or another proxy, and `config.toml` sets no sign-in: no `[auth]` or `[access]` section, or `provider = "none"` with `required` left at `true`. Minuit then refuses every request that arrives from elsewhere. A request that carries a proxy's header, such as `X-Forwarded-For`, counts as from elsewhere even when the proxy runs on this computer.
 
 **Fix.** Set up Cloudflare Access in `[auth]` (see [remote access](remote-access.md) and the [configuration reference](configuration.md#auth-sign-in-optional)). It applies at once; you don't need to restart.
 

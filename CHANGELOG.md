@@ -53,7 +53,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 ### Live updates
 
 - Pages update by themselves: a bd change shows up in an open browser within a few seconds (about 2 seconds for a local project).
-- When bd fails or times out, Minuit keeps showing the last good state, marks it stale with the error, and retries.
+- When bd fails or times out, Minuit keeps showing the last good state, marks it stale with the error, and retries. The same goes for any other error, such as a locked history database or a file in use: it shows on the page and is retried, one project's trouble doesn't stop the others or Minuit's start, and no change is lost or shown twice.
 - Minuit warns when the installed bd version differs from the one it was tested against.
 
 ### PWA and remote access
@@ -65,6 +65,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Show each project only to the people listed in its `readers` (emails or `*@domain`), when Minuit is reached from another device.
 - Use a sign-in service other than Cloudflare Access with `provider = "jwt"`: any service that adds a signed token to each request, checked against its published public keys.
 - Listen on another address with `host`, to reach Minuit from your own network. Requests from other computers then need a sign-in unless you set both `required = false` and `allow_anonymous_on_network = true`.
+- A request that carries a proxy's header (`X-Forwarded-For`, `Forwarded`, `Via` and similar) counts as from elsewhere, even when the proxy names this computer as the `Host`. Before, a proxy such as nginx with its default settings could let visitors in without signing in. If you reach Minuit through a proxy on this computer, it now needs a sign-in. See [what a proxy must pass on](docs/configuration.md#another-sign-in-service-provider--jwt).
 - When a sign-in is not required, every page shows a red banner saying so and the log warns at startup and when `[auth]` changes.
 - Start Minuit at login on Windows with `scripts/install-startup.ps1`. It runs without a window and restarts Minuit if it stops; stopping the task stops Minuit.
 - Start Minuit at login on macOS (a launchd agent) or Linux (a systemd user unit) with `scripts/install-startup.sh` (untested on a real computer).
@@ -102,7 +103,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - A team mirror pointed at a repo with no beads data, or one git can't sign in to, now says so at once instead of waiting 5 minutes and reporting a timeout. Minuit never opens a git sign-in window.
 - A project registered twice (a checkout and a mirror) says so on its page, and both registrations keep every agent update when the heartbeat file rotates.
 - Tell "closed" from "closed and checked" with an optional [`verified_label`](docs/configuration.md#verified_label): closed issues carrying it get a **verified** tag, and project cards count them. Off by default; Minuit never adds the label.
-- If the file has a mistake, Minuit keeps watching the projects it already has and shows the error on the overview.
+- If the file has a mistake of any kind (even one saved in the wrong encoding), Minuit keeps watching the projects it already has and shows the error on the overview.
 - See the settings Minuit is running with on its **Settings** page: the file it reads and when it loaded it, every setting with defaults marked, the bd it found, and the environment variables. The page is read-only; settings change in the file.
 
 ### Privacy and safety

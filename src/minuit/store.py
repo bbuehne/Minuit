@@ -91,17 +91,34 @@ class Store:
     # -- snapshots -------------------------------------------------------------
 
     def save_snapshot(self, project: str, snap: RawSnapshot, manifest_hash: str | None) -> None:
+        with self._lock, self._db:
+            self._write_snapshot(project, snap, manifest_hash)
+
+    def record_refresh(self, project: str, events: Iterable[Event], snap: RawSnapshot, manifest_hash: str | None,
+                       position: tuple[int, str | None] | None) -> list[tuple[int, Event]]:
+        """Everything one refresh learned, in one transaction: its events, the snapshot they
+        lead to, and how far bd's log was read (None: unchanged). All or nothing, so a
+        refresh that fails here can be tried again without losing or repeating a change."""
+        with self._lock, self._db:
+            added = self._insert_events(project, events)
+            self._write_snapshot(project, snap, manifest_hash)
+            if position is not None:
+                self._write_position(project, *position)
+        return added
+
+    # The _write and _insert methods run inside their caller's lock and transaction.
+
+    def _write_snapshot(self, project: str, snap: RawSnapshot, manifest_hash: str | None) -> None:
         payload = json.dumps({"issues": snap.issues, "ready": snap.ready, "blocked": snap.blocked,
                               "done_statuses": list(snap.done_statuses)}, ensure_ascii=False)
-        with self._lock, self._db:
-            self._db.execute(
-                """INSERT INTO project_state (project, snapshot, manifest_hash, bd_version, taken_at)
-                   VALUES (?, ?, ?, ?, ?)
-                   ON CONFLICT (project) DO UPDATE SET snapshot = excluded.snapshot,
-                     manifest_hash = excluded.manifest_hash, bd_version = excluded.bd_version,
-                     taken_at = excluded.taken_at""",
-                (project, payload, manifest_hash, snap.bd_version, snap.taken_at.isoformat()),
-            )
+        self._db.execute(
+            """INSERT INTO project_state (project, snapshot, manifest_hash, bd_version, taken_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT (project) DO UPDATE SET snapshot = excluded.snapshot,
+                 manifest_hash = excluded.manifest_hash, bd_version = excluded.bd_version,
+                 taken_at = excluded.taken_at""",
+            (project, payload, manifest_hash, snap.bd_version, snap.taken_at.isoformat()),
+        )
 
     def load_snapshot(self, project: str) -> StoredSnapshot | None:
         with self._lock:
@@ -136,19 +153,22 @@ class Store:
 
     def add_events(self, project: str, events: Iterable[Event]) -> list[tuple[int, Event]]:
         """Insert events; ones whose source_id was already stored are skipped. Returns (id, event) added."""
-        added = []
         with self._lock, self._db:
-            for e in events:
-                e = replace(e, at=normalise_time(e.at))
-                cur = self._db.execute(
-                    """INSERT OR IGNORE INTO events
-                       (project, at, kind, issue_id, field, old, new, actor, reason, source, source_id)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (project, e.at, e.kind, e.issue_id, e.field, e.old, e.new, e.actor, e.reason,
-                     e.source, e.source_id),
-                )
-                if cur.rowcount:
-                    added.append((cur.lastrowid, e))
+            return self._insert_events(project, events)
+
+    def _insert_events(self, project: str, events: Iterable[Event]) -> list[tuple[int, Event]]:
+        added = []
+        for e in events:
+            e = replace(e, at=normalise_time(e.at))
+            cur = self._db.execute(
+                """INSERT OR IGNORE INTO events
+                   (project, at, kind, issue_id, field, old, new, actor, reason, source, source_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (project, e.at, e.kind, e.issue_id, e.field, e.old, e.new, e.actor, e.reason,
+                 e.source, e.source_id),
+            )
+            if cur.rowcount:
+                added.append((cur.lastrowid, e))
         return added
 
     def events(self, project: str | None = None, after_id: int = 0, limit: int = 200,
@@ -195,13 +215,15 @@ class Store:
 
     def set_interactions_position(self, project: str, offset: int, head: str | None) -> None:
         with self._lock, self._db:
-            self._db.execute(
-                """INSERT INTO project_state (project, interactions_offset, interactions_head) VALUES (?, ?, ?)
-                   ON CONFLICT (project) DO UPDATE SET interactions_offset = excluded.interactions_offset,
-                     interactions_head = excluded.interactions_head""",
-                (project, offset, head),
-            )
+            self._write_position(project, offset, head)
 
+    def _write_position(self, project: str, offset: int, head: str | None) -> None:
+        self._db.execute(
+            """INSERT INTO project_state (project, interactions_offset, interactions_head) VALUES (?, ?, ?)
+               ON CONFLICT (project) DO UPDATE SET interactions_offset = excluded.interactions_offset,
+                 interactions_head = excluded.interactions_head""",
+            (project, offset, head),
+        )
 
     # -- other tailed files (heartbeats) ---------------------------------------------
 

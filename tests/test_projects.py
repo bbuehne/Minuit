@@ -155,3 +155,56 @@ def test_running_app_shows_and_clears_a_config_error(tmp_path, monkeypatch):
         wait_for(client, lambda h: h["config_error"] and "not a beads repo" in h["config_error"])
         cfg_file.write_text("port = 8765\n")
         wait_for(client, lambda h: h["config_error"] is None)
+
+
+async def test_one_project_that_cannot_start_does_not_stop_the_others(tmp_path):
+    bd, a, b = fake_bd(tmp_path), fake_repo(tmp_path, "a"), fake_repo(tmp_path, "b", project_id="pid-b")
+    made: list[FakeMonitor] = []
+    ps = projects(made)
+    make = ps._make
+
+    def make_one_bad(project, bd):
+        m = make(project, bd)
+        if project.slug == "a":
+            async def broken():
+                raise RuntimeError("no luck")
+            m.start = broken
+        return m
+
+    ps._make = make_one_bad
+    config = load_config(_write(tmp_path, config_text(bd, f"path = '{a}'", f"path = '{b}'")))
+    error = await ps.apply(config)
+    assert "could not start watching a" in error and "no luck" in error
+    assert list(ps.monitors) == ["b"] and made[0].stopped
+
+
+async def test_watch_config_carries_on_after_a_file_it_cannot_read_or_apply(tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("port = 1000\n", encoding="utf-8")
+    seen: list[tuple[int | None, str | None]] = []
+
+    async def on_change(config, error):
+        seen.append((config.port if config else None, error))
+        if config and config.port == 1001:
+            raise RuntimeError("cannot apply")
+
+    stop = asyncio.Event()
+    task = asyncio.create_task(watch_config(cfg, on_change, stop, poll_s=0.01))
+
+    async def until(n):
+        async with asyncio.timeout(5):
+            while len(seen) < n:
+                await asyncio.sleep(0.01)
+
+    try:
+        await asyncio.sleep(0.05)
+        cfg.write_bytes("port = 1000\n".encode("utf-16"))
+        await until(1)
+        cfg.write_text("port = 1001\n", encoding="utf-8")
+        await until(3)
+        cfg.write_text("port = 1002\n", encoding="utf-8")
+        await until(4)
+    finally:
+        stop.set()
+        await task
+    assert "not UTF-8" in seen[0][1] and "cannot apply" in seen[2][1] and seen[3] == (1002, None)

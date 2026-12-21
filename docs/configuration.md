@@ -311,6 +311,15 @@ The signing algorithms Minuit accepts. Default: `["RS256", "ES256"]`. Allowed: `
 
 **Make sure only the sign-in service can reach Minuit.** The token proves who someone is only if it came through the service. With the default `host`, that holds when the service runs on this computer or reaches it through a tunnel.
 
+**Make your proxy pass on the visitor's host name, or add a forwarding header.** Minuit treats a request as coming from elsewhere if its `Host` isn't this computer, or if it carries a header that proxies add: `Forwarded`, `Via`, `X-Forwarded-For` (or any other `X-Forwarded-…`), `X-Real-IP`, `X-Client-IP`, `X-Original-Host` or `True-Client-IP`. Some proxies on this computer, nginx by default, send neither. They replace `Host` with `127.0.0.1`, and Minuit then can't tell a visitor from you and **lets them in without signing in**. For nginx, set both:
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $remote_addr;
+```
+
+To check any proxy, open Minuit through it without signing in. You should get **403 Forbidden**. This applies whatever `provider` is, `"none"` included.
+
 ### `[access]`: the older form
 
 Before `[auth]`, Cloudflare Access was set up with an `[access]` section. It still works and means `provider = "cloudflare-access"` with `required = true`:

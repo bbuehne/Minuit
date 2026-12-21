@@ -141,6 +141,12 @@ def test_unreachable_key_server_denies():
     ({b"host": b"127.0.0.1:8765", b"cf-ray": b"8f00"}, True),  # loopback Host rewritten, still from the edge
     ({b"host": b"127.0.0.1:8765", b"cf-connecting-ip": b"203.0.113.9"}, True),
     ({}, True),
+    # nginx's default: the Host becomes the address it forwards to (minuit-c5z)
+    ({b"host": b"127.0.0.1:8765", b"x-forwarded-for": b"203.0.113.9"}, True),
+    ({b"host": b"127.0.0.1:8765", b"x-forwarded-host": b"minuit.example.com"}, True),
+    ({b"host": b"127.0.0.1:8765", b"x-real-ip": b"203.0.113.9"}, True),
+    ({b"host": b"127.0.0.1:8765", b"forwarded": b"for=203.0.113.9"}, True),
+    ({b"host": b"127.0.0.1:8765", b"via": b"1.1 proxy"}, True),
 ])
 def test_remote_detection(headers, remote):
     assert is_remote(headers) is remote
@@ -170,6 +176,13 @@ def test_remote_with_bad_token_is_refused(client, keys):
     bad = token(keys[0], aud=["other-app"])
     response = client.get("/", headers={**REMOTE, "Cf-Access-Jwt-Assertion": bad})
     assert response.status_code == 403 and "invalid Cloudflare Access token" in response.text
+
+
+def test_a_forwarded_request_on_a_loopback_host_still_needs_a_token(client, keys):
+    forwarded = {"X-Forwarded-For": "203.0.113.9"}
+    assert client.get("/", headers=forwarded).status_code == 403
+    signed_in = {**forwarded, "Cf-Access-Jwt-Assertion": token(keys[0])}
+    assert client.get("/", headers=signed_in).status_code == 200
 
 
 def test_edge_headers_on_loopback_host_still_need_a_token(client):

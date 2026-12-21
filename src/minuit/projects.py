@@ -76,8 +76,13 @@ class Projects:
 
             added = [p for slug, p in wanted.items() if slug not in self.monitors]
             started = [self._make(p, bd) for p in added]  # type: ignore[arg-type]
-            await asyncio.gather(*(m.start() for m in started))
-            for m in started:
+            results = await asyncio.gather(*(m.start() for m in started), return_exceptions=True)
+            for m, result in zip(started, results, strict=True):
+                if isinstance(result, BaseException):  # one project never stops the others, or Minuit
+                    log.error("could not start watching %s", m.slug, exc_info=result)
+                    error = f"could not start watching {m.project.name}: {type(result).__name__}: {result}"
+                    await m.stop()
+                    continue
                 self.monitors[m.slug] = m
                 self._bd[m.slug] = bd  # type: ignore[assignment]
                 log.info("watching %s at %s", m.slug, m.project.path)
@@ -138,4 +143,8 @@ async def watch_config(path: Path, on_change: Callable[[Config | None, str | Non
             await on_change(None, str(exc))
             continue
         log.info("config changed: %d project(s)", len(config.projects))
-        await on_change(config, None)
+        try:
+            await on_change(config, None)
+        except Exception as exc:  # keep following the file: the next save may put it right
+            log.exception("could not apply the config")
+            await on_change(None, f"could not apply {path}: {type(exc).__name__}: {exc}")

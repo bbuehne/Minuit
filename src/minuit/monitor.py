@@ -66,6 +66,9 @@ SERVER_EVENTS_BATCH = 500
 SERVER_EVENTS_MAX_BATCHES = 20  # per refresh; the rest is read on the next one
 EVENTS_CURSOR = "events:"  # marks the stored read position as an events-table id
 
+Position = tuple[int, str | None]
+"""How far bd's log was read: an offset and first-line hash, or an events-table id (EVENTS_CURSOR)."""
+
 Publish = Callable[[dict[str, Any]], None]
 """Receives {"type": "events", "project", "events"} and {"type": "status", "project", "status"}."""
 
@@ -143,17 +146,21 @@ class ProjectMonitor:
             return
         try:
             meta = json.loads((self.project.path / ".beads" / "metadata.json").read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):  # missing, not JSON, or not UTF-8
             return
-        self.project_id = str(meta.get("project_id") or "")
+        if isinstance(meta, dict):
+            self.project_id = str(meta.get("project_id") or "")
 
     # -- lifecycle -------------------------------------------------------------
 
     async def start(self) -> None:
-        stored = await asyncio.to_thread(self.store.load_snapshot, self.slug)
-        if stored is not None:
-            self._adopt(stored.snapshot)
-            self._hash = stored.manifest_hash
+        try:
+            stored = await asyncio.to_thread(self.store.load_snapshot, self.slug)
+            if stored is not None:
+                self._adopt(stored.snapshot)
+                self._hash = stored.manifest_hash
+        except Exception:  # the last copy can't be read: the refresh below takes a new one
+            log.exception("%s: cannot use the stored snapshot", self.slug)
         if self.is_mirror:
             if self._mirror_ready():
                 self._learn_project_id()
@@ -201,8 +208,8 @@ class ProjectMonitor:
                         await asyncio.to_thread(self.runner.mirror_init, self.project.remote)
                         self._learn_project_id()
                         self._watch_heartbeats_once()
-            except BdError as exc:
-                self._fail(f"cannot update the team mirror from {self.project.remote}: {exc}")
+            except Exception as exc:  # bd's own errors, and a file in use in the mirror's folder
+                self._fail(f"cannot update the team mirror from {self.project.remote}: {self._describe(exc)}")
                 if self._retry_at is not None:
                     wait = max(1.0, min(wait, self._retry_at - time.monotonic()))
                 continue
@@ -236,6 +243,9 @@ class ProjectMonitor:
             return False
         except (OSError, SignalError) as exc:
             self._fail(f"cannot read the Dolt manifest: {exc}")
+            return False
+        except Exception as exc:
+            self._fail(self._describe(exc))
             return False
         if current != self._hash:
             return await self.refresh(reason)
@@ -282,31 +292,21 @@ class ProjectMonitor:
     # -- refresh -----------------------------------------------------------------
 
     async def refresh(self, reason: str) -> bool:
-        """Take a snapshot from bd and record what changed. Returns True on success."""
+        """Take a snapshot from bd and record what changed. Returns True on success.
+
+        Never raises: whatever goes wrong marks the project stale, says why, and is
+        tried again. An error that escaped would end the loop that called this, and
+        the page would show old data as current (minuit-9s0)."""
         async with self._lock:
             try:
-                snap, settled_hash = await self._settled_snapshot()
-            except (BdError, OSError, SignalError) as exc:
-                self._fail(str(exc))
+                added = await self._take_and_record()
+            except Exception as exc:
+                self._fail(self._describe(exc))
                 return False
-
-            previous = self.snapshot
-            now = snap.taken_at.isoformat()
-            diff_events: list[Event] = []
-            if previous is not None:
-                prev_issues = {i["id"]: Issue.from_bd(i) for i in previous.issues}
-                curr_issues = {i["id"]: Issue.from_bd(i) for i in snap.issues}
-                diff_events = diff(prev_issues, curr_issues, now,
-                                   previous.ready_ids, snap.ready_ids,
-                                   previous.blocked_ids, snap.blocked_ids)
-            interaction_events = await asyncio.to_thread(self._new_interactions)
-            events = merge(interaction_events, diff_events)
-
-            added = await asyncio.to_thread(self.store.add_events, self.slug, events)
-            await asyncio.to_thread(self.store.save_snapshot, self.slug, snap, settled_hash)
-            self._adopt(snap)
-            self._hash = settled_hash
-            await asyncio.to_thread(self._trim_heartbeats)
+            try:
+                await asyncio.to_thread(self._trim_heartbeats)
+            except Exception:  # housekeeping: the refresh itself is done; tried again in an hour
+                log.exception("%s: cannot drop old heartbeats", self.slug)
             self.status.refreshed_at = datetime.now(UTC)
             self.status.error = None
             self.status.error_at = None
@@ -318,6 +318,25 @@ class ProjectMonitor:
                               "events": [event_dict(i, e) for i, e in added]})
             self.publish({"type": "status", "project": self.slug, "status": self.summary()})
             return True
+
+    async def _take_and_record(self) -> list[tuple[int, Event]]:
+        """A new snapshot and what changed, stored together. Nothing is kept unless all of it is."""
+        snap, settled_hash = await self._settled_snapshot()
+        previous = self.snapshot
+        diff_events: list[Event] = []
+        if previous is not None:
+            prev_issues = {i["id"]: Issue.from_bd(i) for i in previous.issues}
+            curr_issues = {i["id"]: Issue.from_bd(i) for i in snap.issues}
+            diff_events = diff(prev_issues, curr_issues, snap.taken_at.isoformat(),
+                               previous.ready_ids, snap.ready_ids,
+                               previous.blocked_ids, snap.blocked_ids)
+        interaction_events, position = await asyncio.to_thread(self._new_interactions)
+        graph = self._read_graph(snap)  # before storing: a snapshot Minuit can't read is not kept
+        added = await asyncio.to_thread(self.store.record_refresh, self.slug, merge(interaction_events, diff_events),
+                                        snap, settled_hash, position)
+        self._adopt(snap, graph)
+        self._hash = settled_hash
+        return added
 
     async def _settled_snapshot(self) -> tuple[RawSnapshot, str]:
         """A snapshot during which the manifest did not change."""
@@ -332,7 +351,8 @@ class ProjectMonitor:
         log.info("%s: data kept changing during refresh; will refresh again", self.slug)
         return snap, before
 
-    def _new_interactions(self) -> list[Event]:
+    def _new_interactions(self) -> tuple[list[Event], Position | None]:
+        """Changes bd logged since the last read, and the new read position to store with them."""
         if self.on_server:
             return self._new_server_events()
         if self.is_mirror:
@@ -340,27 +360,25 @@ class ProjectMonitor:
             # database's events table (minuit-cvy). Without dolt the feed stays unnamed,
             # and no starting point is marked, so nothing old is replayed later.
             if not self.runner.can_read_events():
-                return []
+                return [], None
             try:
                 return self._new_server_events()
             except BdError as exc:
                 log.warning("%s: cannot read who made the mirror's changes: %s", self.slug, exc)
-                return []
+                return [], None
         offset, head = self.store.interactions_position(self.slug)
         path = self.project.path / ".beads" / "interactions.jsonl"
         entries, offset, head = read_new_interactions(path, offset, head)
-        self.store.set_interactions_position(self.slug, offset, head)
-        return [e for e in (from_interaction(x) for x in entries) if e is not None]
+        return [e for e in (from_interaction(x) for x in entries) if e is not None], (offset, head)
 
-    def _new_server_events(self) -> list[Event]:
+    def _new_server_events(self) -> tuple[list[Event], Position]:
         """Rows of the server's events table since the last read. The first read
         only marks where to start: the rows' own dates are not reliable, so
         history from before Minuit watched is not replayed."""
         _, head = self.store.interactions_position(self.slug)
         if not (head or "").startswith(EVENTS_CURSOR):
             latest = self.runner.latest_event_id()
-            self.store.set_interactions_position(self.slug, 0, EVENTS_CURSOR + (latest or ""))
-            return []
+            return [], (0, EVENTS_CURSOR + (latest or ""))
         last = head[len(EVENTS_CURSOR):] or None
         events: list[Event] = []
         for _ in range(SERVER_EVENTS_MAX_BATCHES):
@@ -371,8 +389,7 @@ class ProjectMonitor:
             events += [e for e in (from_server_event(r) for r in rows) if e is not None]
             if len(rows) < SERVER_EVENTS_BATCH:
                 break
-        self.store.set_interactions_position(self.slug, 0, EVENTS_CURSOR + (last or ""))
-        return events
+        return events, (0, EVENTS_CURSOR + (last or ""))
 
     def server_warnings(self) -> list[str]:
         """A folder whose own bd started a private server reads none of the team's
@@ -381,7 +398,7 @@ class ProjectMonitor:
             return []
         try:
             used = (self.project.path / ".beads" / "dolt-server.port").read_text(encoding="utf-8").strip()
-        except OSError:
+        except (OSError, ValueError):
             return []
         if used.isdigit() and int(used) != self.project.server_port:
             return [f"this folder's bd is using its own Dolt server on port {used}, not the shared one on "
@@ -488,8 +505,8 @@ class ProjectMonitor:
         async with self._hb_lock:
             try:
                 added, twins = await asyncio.to_thread(self._ingest_heartbeats)
-            except OSError as exc:
-                log.warning("%s: cannot read heartbeats: %s", self.slug, exc)
+            except Exception as exc:  # optional extras: they never stop the project's own updates
+                log.warning("%s: cannot read heartbeats: %s", self.slug, self._describe(exc))
                 return 0
         for m, theirs in [(self, added), *twins]:
             if theirs:
@@ -564,10 +581,12 @@ class ProjectMonitor:
         if removed:
             log.info("%s: dropped %d heartbeats of issues closed over a day ago", self.slug, removed)
 
-    def _adopt(self, snap: RawSnapshot) -> None:
-        self.snapshot = snap
-        self.graph = Graph.from_bd(snap.issues, snap.ready, snap.blocked, snap.done_statuses,
-                                   self.project.verified_label)
+    def _read_graph(self, snap: RawSnapshot) -> Graph:
+        return Graph.from_bd(snap.issues, snap.ready, snap.blocked, snap.done_statuses, self.project.verified_label)
+
+    def _adopt(self, snap: RawSnapshot, graph: Graph | None = None) -> None:
+        graph = self._read_graph(snap) if graph is None else graph
+        self.snapshot, self.graph = snap, graph
         warnings = []
         if snap.bd_version != TESTED_BD_VERSION:
             warnings.append(
@@ -585,6 +604,13 @@ class ProjectMonitor:
             warnings.append(f"This beads project is also registered as {', '.join(sorted(twins))}: "
                             "its changes and agent updates show under each.")
         self.status.warnings = warnings + self.server_warnings()
+
+    def _describe(self, exc: Exception) -> str:
+        """An error for the page. One Minuit didn't foresee is named, with its details in the log."""
+        if isinstance(exc, (BdError, OSError, SignalError)):
+            return str(exc)
+        log.error("%s: unexpected error", self.slug, exc_info=exc)
+        return f"unexpected error ({type(exc).__name__}: {exc})"
 
     def _fail(self, message: str) -> None:
         self.status.error = message
