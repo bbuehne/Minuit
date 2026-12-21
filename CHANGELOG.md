@@ -14,6 +14,8 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Read recent changes across all projects beside the list.
 - Cards fit a phone screen.
 
+- See what waits for you (optional): with an `[eponine]` section, each card shows how many of your sessions' questions and tasks wait for you in Eponine and the most urgent one's title, and the project page shows them in full. Minuit only reads them. From another device only the people you name see them.
+
 ### Project page and board
 
 - Open a project's own page for its counts (open, ready, blocked, in progress, deferred, closed, all as bd reports them), its epics with progress and what blocks them, and its recent changes.

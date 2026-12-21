@@ -254,6 +254,15 @@ def tour(config: Config, projects: list[ProjectFacts], listening_host: str | Non
               "See Minuit from your phone or another computer, through a tunnel with a sign-in in front.",
               DOCS + "docs/remote-access.md")
 
+    if config.eponine:
+        c.add("in_use", "eponine", "What waits for you ([eponine])",
+              "Minuit reads your queue in Eponine and shows each project's waiting questions and tasks to you.",
+              CONFIG + "#eponine-what-waits-for-you-optional")
+    else:
+        c.add("available", "eponine", "What waits for you ([eponine])",
+              "If your sessions queue questions with CC-Docket through an Eponine server, each project's card "
+              "can show how many wait for you.", CONFIG + "#eponine-what-waits-for-you-optional")
+
     c.add("unknown", "pages", "Insights, People, Search and the issue explorer",
           "Always there. Minuit doesn't keep track of which pages anyone opens. Insights (on each project page) "
           "has flow, cycle time and a forecast; People shows who is on what; the explorer draws an issue's "

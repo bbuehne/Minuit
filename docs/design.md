@@ -191,6 +191,16 @@ Clicking any issue centres it in a graph.
 - Read-only by decision (owner, 2026-12-12; minuit-hlu): `bd` names the program Minuit runs, so a route that wrote settings would let anyone who can reach Minuit, locally or through Access, choose what runs. Settings change only in `config.toml`, by hand or with `/minuit register`.
 - The Access audience tag is shown shortened. Docs are named, not linked, until the repository has a public URL.
 
+### What waits for the owner (Eponine; owner, 2026-12-21, docket q28)
+
+Optional (`[eponine]`; bead minuit-83b). The card shows a count and the most urgent item's title; the project page shows the items in full (context, options, steps, Claude's pick) and links to Eponine to answer. Minuit never answers.
+
+- **Source:** Eponine (the docket server), with a client key that may only `see`: `GET /v1/me`, `/v1/targets` and the `/v1/events` stream. This replaced the earlier idea of reading CC-Docket's plugin store, which held counts only. The stream only says that something changed; the queue is then read whole, at most once a second. Minuit reconnects every 15 minutes, which also catches changes Eponine sends no event for. Redirects are not followed.
+- **What counts** is Eponine's badge rule: open questions and tasks, sessions not ended, not set aside, no unsettled answer. Order: work stopped, then priority, then oldest.
+- **Matching** (`identity.py`; Folio's ADR 0847, shared by CC-Docket, Eponine and Folio): same computer, and the target's `project` equal to the registered folder's root, which is the main working tree of its git repository. Targets from senders that give no `project` fall back to `repoRoot`, then `root`, as text only: Minuit never opens a path another machine sent. Projects shared by others are left out, since Eponine gives only a name for them.
+- **Who sees it:** the items are one person's own, so from elsewhere only `[eponine] readers` see them, and the default is nobody. This is chosen by Minuit's orchestrator, not asked.
+- **Failure is said, not hidden:** while Eponine can't be reached the last items stay, with a line saying so; a refused key drops them.
+
 ### Feature tour (owner, 2026-12-12)
 
 - **On demand only.** The owner asked for a way for people to learn about features: look at which features are in use and, when asked, recommend others that could be useful. It never appears unasked and never watches usage: the Tour page (`/tour`, linked from Settings) and the companion mod's `/minuit tour` (the owner's main interest) show it when opened.
@@ -411,6 +421,7 @@ Questions the orchestrator should not decide alone. Ask the owner and record the
 | Question | What Minuit does | Where to change it |
 |---|---|---|
 | Stale threshold for in-progress work | 30 minutes, per project. | `stale_minutes` |
+| Who sees what waits in Eponine from another device | Nobody, until `[eponine] readers` names them. | `[eponine] readers` |
 | Who sees a project with no `readers` list (docket q18) | Everyone who gets past `[auth]`, as before `readers` existed. | `app.visible` |
 
 ### Open

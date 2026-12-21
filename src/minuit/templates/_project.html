@@ -1,4 +1,4 @@
-{% from "_macros.html" import issue_link, event_feed, stale_banner, roadmap_section with context %}
+{% from "_macros.html" import issue_link, event_feed, stale_banner, roadmap_section, eponine_problem, waiting_section with context %}
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
 <div class="lg:col-span-2">
   <section class="panel" data-project="{{ p.slug }}" data-stale="{{ 'true' if p.stale else 'false' }}">
@@ -26,6 +26,9 @@
     {% else %}
     <p class="muted">No data yet.</p>
     {% endif %}
+
+    {{ eponine_problem(eponine) }}
+    {% if p.waiting %}{{ waiting_section(p.waiting) }}{% endif %}
 
     {% if p.attention %}
     {% set a = p.attention %}

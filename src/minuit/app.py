@@ -25,6 +25,7 @@ from fastapi.templating import Jinja2Templates
 from minuit import charts, connector, feedview, insights, roadmap, settingsview, tour, views
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
 from minuit.bd import TESTED_BD_VERSION, BdError, resolve_bd
+from minuit.eponine import KEY_FILE, EponineClient
 from minuit.hub import Hub
 from minuit.monitor import ProjectMonitor
 from minuit.projects import Projects, file_digest
@@ -157,6 +158,9 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         projects = Projects(store, hub.publish, cfg.data_dir / "heartbeats")
         app.state.monitors = projects.monitors  # the same dict, kept current by projects
         app.state.config_error = app.state.config_error or await projects.apply(cfg)
+        eponine = EponineClient(cfg.data_dir / KEY_FILE, changed=lambda: hub.publish({"type": "waiting"}))
+        app.state.eponine = eponine
+        await eponine.apply(cfg.eponine)
 
         async def config_changed(new: Config | None, error: str | None) -> None:
             problem = network_anonymity_problem(new.auth, listen_host) if new is not None else None
@@ -175,6 +179,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                 app.state.config_loaded_at = datetime.now(UTC)
                 app.state.auth_gate = gate_for(new.auth, network)
                 app.state.config_error = await projects.apply(new)
+                await eponine.apply(new.eponine)
             hub.publish({"type": "resync"})  # open pages reload and show the new project list
 
         stop = asyncio.Event()
@@ -188,6 +193,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             stop.set()
             if watcher is not None:
                 await asyncio.gather(watcher, return_exceptions=True)
+            await eponine.stop()
             await projects.stop()
             store.close()
 
@@ -236,6 +242,17 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             return list(found)
         user = getattr(request.state, "user", None)
         return [p for p in found if p.readable_by(user)]
+
+    def eponine_for(request: Request) -> EponineClient | None:
+        """The owner's Eponine queue, if it is on and this reader may see it. From elsewhere only
+        those [eponine] readers names may: the items are one person's own questions, so seeing a
+        project isn't enough."""
+        client = getattr(app.state, "eponine", None)
+        if client is None or client.settings is None:
+            return None
+        if not getattr(request.state, "remote", True):
+            return client
+        return client if client.settings.readable_by(getattr(request.state, "user", None)) else None
 
     def config_problem(request: Request) -> str | None:
         """The config error, or, for a reader limited to some projects, only that there is one:
@@ -369,6 +386,8 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                 if "project" in message and message["project"] not in visible(request):
                     continue  # another team's project (checked each time: readers can change)
                 kind = message.get("type", "message")
+                if kind == "waiting" and eponine_for(request) is None:
+                    continue  # someone else's queue
                 event_id = None
                 if kind == "events" and message.get("events"):
                     event_id = str(max(e["id"] for e in message["events"]))
@@ -400,6 +419,8 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
 
     async def project_item(request: Request, m: ProjectMonitor, full: bool) -> dict:
         item = m.summary()
+        eponine = eponine_for(request)
+        item["waiting"] = eponine.waiting(m.project.root) if eponine else None
         if m.graph is not None:
             events = await project_events(request, m.slug)
             item["attention"] = views.attention(m.graph, events, m.project.stale_minutes)
@@ -424,6 +445,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             "event_days": event_days(request, await recent_events(request)),
             "config_error": config_problem(request),
             "problems": problems(request),
+            "eponine": eponine_for(request),
             "config_source": state.config.source,
         })
 
@@ -434,6 +456,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             raise HTTPException(404, f"no project {slug!r}")
         return page(request, "project", {
             "p": await project_item(request, m, full=True),
+            "eponine": eponine_for(request),
             "project": m.summary(),
             "event_days": event_days(request, await asyncio.to_thread(
                 request.app.state.store.events, slug, 0, RECENT_EVENTS)),
@@ -553,7 +576,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         data = settingsview.settings_page(
             cfg, config_path=config_path, file_exists=config_path.is_file(),
             loaded_at=getattr(state, "config_loaded_at", None), error=config_problem(request),
-            problems=problems(request),
+            problems=problems(request), eponine=eponine_for(request),
             listening_port=server[1] if server else None,
             listening_host=state.listen_host, bd_path=bd_path, bd_error=bd_error,
             bd_versions=versions, tested_bd_version=TESTED_BD_VERSION, environ=os.environ,

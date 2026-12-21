@@ -267,6 +267,7 @@
       lastChangeEl.textContent = new Date().toLocaleTimeString();
       scheduleRerender();
     });
+    source.addEventListener("waiting", () => { seen(); scheduleRerender(); });
     source.addEventListener("resync", () => window.location.reload());
   }
 

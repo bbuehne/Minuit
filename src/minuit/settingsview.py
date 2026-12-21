@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from minuit.eponine import EponineClient
 from minuit.registry import (
     DEFAULT_HOST,
     DEFAULT_POLL_SECONDS,
@@ -117,6 +118,7 @@ def settings_page(
     bd_versions: set[str],
     tested_bd_version: str,
     environ: Mapping[str, str],
+    eponine: EponineClient | None = None,
 ) -> SettingsPage:
     if environ.get("MINUIT_CONFIG"):
         chosen = "set by MINUIT_CONFIG"
@@ -204,6 +206,21 @@ def settings_page(
                 "not installable; nothing kept on devices"),
     ], anchor="features-optional-parts-optional")
 
+    sections = [general, access, features]
+    if eponine is not None and eponine.settings is not None:  # on, and this reader may see it
+        e, status = eponine.settings, eponine.status
+        state = "connected" if status.connected else "not connected" if status.error else "connecting"
+        sections.append(Section("Eponine", [
+            Setting("url", e.url, anchor="eponine-what-waits-for-you-optional"),
+            Setting("connection", state, note="; ".join(x for x in (status.error, status.note) if x) or None),
+            Setting("key file", str(eponine.key_file), note="the key itself is never shown"),
+            Setting("machine", eponine.machine, e.machine is None, "machine",
+                    "sessions on this computer are matched to projects by folder"),
+            Setting("readers", ", ".join(e.readers) or "only this computer", not e.readers, "eponine-readers",
+                    "who sees the waiting items from another computer"),
+        ], anchor="eponine-what-waits-for-you-optional",
+            note="What waits for you in Eponine, shown on each project's card and page. Minuit only reads it."))
+
     environment = [
         Setting(name, environ[name] if environ.get(name) else "not set", not environ.get(name),
                 note=None)
@@ -217,7 +234,7 @@ def settings_page(
         loaded_at=loaded_at,
         error=error,
         problems=problems,
-        sections=[general, access, features],
+        sections=sections,
         projects=[_project(p) for p in config.projects],
         environment=environment,
     )

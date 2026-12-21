@@ -17,7 +17,7 @@ If the file is missing, Minuit still starts. It watches no projects and its over
 
 Minuit checks the file every 2 seconds. When the file changes:
 
-- **Applied at once:** projects added, removed or changed, every per-project setting, `bd`, `[auth]` (or `[access]`) and `[features]`. Only the projects that changed restart their monitoring; the others carry on.
+- **Applied at once:** projects added, removed or changed, every per-project setting, `bd`, `[auth]` (or `[access]`), `[features]` and `[eponine]`. Only the projects that changed restart their monitoring; the others carry on.
 - **Applied at the next restart:** `port` and `host`. While Minuit listens where other computers can reach it, a change that would let them in without signing in is not applied (see [`allow_anonymous_on_network`](#allow_anonymous_on_network)).
 - **A problem with one project leaves out only that project.** If its repo is missing, its drive is offline, its entry has a mistake or its name repeats an earlier one, Minuit watches the others and shows "Not watching `<name>`" with the reason on the overview and the Settings page. It looks again every minute, so a repo that comes back is watched without a restart or an edit. People who aren't in the project's [`readers`](#readers) don't see the message.
 - **A mistake in the rest of the file changes nothing.** If the file no longer loads (a TOML error, a wrong `port` or `[auth]` setting), Minuit keeps watching what it already watched and shows the error on the overview until the file is fixed. The same happens if the file disappears for a moment while an editor saves it.
@@ -55,6 +55,9 @@ audience = "the Access application's AUD tag"
 
 [features]
 pwa = true
+
+[eponine]
+url = "https://docket.example.com"
 ```
 
 Only `path` or `remote` is required for each project. Everything else is optional.
@@ -346,6 +349,45 @@ Whether Minuit can be installed as an app (a PWA) and shows the last state it sa
 - **Off:** no manifest and nothing kept on devices. A device that installed Minuit while it was on removes its service worker and its copies the next time it opens Minuit.
 - An open page still shows the **PC offline since …** banner when it loses Minuit, either way.
 - It is mostly useful with [remote access](remote-access.md), for a phone. What the copies contain is in [privacy and security](privacy-and-security.md#data-kept-on-your-devices).
+
+## `[eponine]`: what waits for you (optional)
+
+[Eponine](https://github.com/bbuehne/eponine) is a server that keeps the questions and tasks your Claude Code sessions queue for you with CC-Docket. With this section, each project's card shows how many wait for you and the most urgent one's title, and the project's page shows them in full. Minuit only reads the queue; you answer in Eponine. Without this section, Minuit never contacts Eponine.
+
+```toml
+[eponine]
+url = "https://docket.example.com"
+readers = ["you@example.com"]   # optional: see the items when signed in from elsewhere
+# machine = "MY-PC"             # optional
+```
+
+To set it up:
+
+1. Issue a key that may only see. On the Eponine page's **keys** page, or on the server:
+
+   ```
+   uv run eponine key add <your name> --kind client --scopes see --label Minuit
+   ```
+
+2. Save the key, and nothing else, as `eponine.key` in Minuit's folder (`%USERPROFILE%\.minuit` on Windows, `~/.minuit` elsewhere, or `MINUIT_HOME`). Don't put it in `config.toml`: Minuit refuses settings it doesn't know there.
+3. Add the section above. The **Settings** page shows whether Minuit is connected, and if not, why.
+
+What is counted: open questions and tasks, in sessions that are still running, that you haven't set aside or already answered. This is the count Eponine's own badge shows. A project's items are the ones from sessions on this computer whose project folder is the repo Minuit watches; a git worktree counts as its main repo. Team mirrors (`remote`) and projects other people share with you in Eponine show nothing.
+
+### `url`
+
+Eponine's address. Required. It must start with `https://`; `http://` is accepted only for this computer, such as `http://127.0.0.1:7390`, because the key travels with each request. If a sign-in page stands in front of Eponine, its `/v1` addresses must be let through without it, as CC-Docket needs too.
+
+### Eponine: `readers`
+
+Who sees the waiting items when they open Minuit from another device: a list of sign-in emails or `*@domain`, as in a project's [`readers`](#readers).
+
+- **Default: nobody, only this computer.** This is the opposite of a project's `readers`. The items are your own questions, and someone who may see a project's issues may not be meant to see them.
+- People listed still see only the items of projects they may see.
+
+### `machine`
+
+This computer's name in Eponine, if Minuit gets it wrong. Default: the system's own name, as CC-Docket sends it. The Settings page says so when Eponine has running sessions but none on this computer.
 
 ## Environment variables
 

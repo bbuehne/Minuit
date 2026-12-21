@@ -217,6 +217,26 @@ The counts, the board and the ready and blocked marks still come from bd, so the
 
 **Fix.** Remove one of the dependencies in the loop with bd. The warning lists the issues in each loop.
 
+## What waits for you (Eponine)
+
+Only with an [`[eponine]`](configuration.md#eponine-what-waits-for-you-optional) section.
+
+### "What waits for you may be out of date or missing: …"
+
+Minuit can't read your queue. The message says why, and Settings shows the same. Minuit keeps trying, at least once a minute, and reads the key file again each time.
+
+- **"no key yet"**: save the key as `eponine.key` in the folder the message names.
+- **"doesn't accept the key"** or **"needs a client key that can see"**: issue a new key with `--kind client --scopes see` and replace the file's contents.
+- **"can't reach"**: check `url`, and that the server runs. The last known items stay on show.
+- **"answered with a redirect"**: a sign-in page stands in front of Eponine. Let its `/v1` addresses through without it.
+
+### Items wait in Eponine, but the card shows none
+
+- Only sessions that are still running count. A closed session's questions stay in Eponine and come back when the session is resumed.
+- The session must be on this computer. If Settings says that no running session is on this computer, set [`machine`](configuration.md#machine) to the name Eponine shows.
+- The session's project folder must be the repo Minuit watches, or a worktree of it.
+- From another device, you must be in [`[eponine]` `readers`](configuration.md#eponine-readers).
+
 ## Team projects
 
 Team setups are covered in the [teams guide](teams.md).

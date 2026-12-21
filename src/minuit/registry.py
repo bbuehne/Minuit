@@ -33,6 +33,11 @@ that app (docs/design.md, Companion Claude Code mod). Example:
     team_domain = "yourteam.cloudflareaccess.com"
     audience = "the Access application's AUD tag"
 
+    # Optional: show what waits for you in Eponine, the docket server. The key
+    # goes in eponine.key beside this file's folder, never here.
+    [eponine]
+    url = "https://docket.example.com"
+
 Adding a repo needs no code change.
 """
 
@@ -47,6 +52,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from minuit.identity import project_root
 
 DEFAULT_PORT = 8765
 DEFAULT_HOST = "127.0.0.1"  # this computer only; docs/configuration.md#host
@@ -80,6 +87,7 @@ class Project:
     # Who may read it from elsewhere: emails, or "*@domain" for everyone at a domain.
     # Empty: everyone who gets past [auth]. Requests on this computer always may.
     readers: tuple[str, ...] = ()
+    root: str = ""  # its root folder by the rule shared with Eponine (minuit.identity); "" for a mirror
 
     def readable_by(self, user: str | None) -> bool:
         """Whether a request from elsewhere, signed in as user (None: anonymous), may see this project."""
@@ -192,6 +200,20 @@ class Auth:
 
 
 @dataclass(frozen=True)
+class Eponine:
+    """[eponine]: read what waits for the owner in Eponine (minuit.eponine)."""
+
+    url: str  # no trailing slash
+    # Who may see the items from elsewhere. Unlike a project's readers, empty means nobody:
+    # they are one person's own questions. This computer always may.
+    readers: tuple[str, ...] = ()
+    machine: str | None = None  # this computer's name in Eponine, when it isn't the system's
+
+    def readable_by(self, user: str | None) -> bool:
+        return bool(self.readers) and may_read(self.readers, user)
+
+
+@dataclass(frozen=True)
 class Config:
     projects: tuple[Project, ...] = ()
     problems: tuple[ProjectProblem, ...] = ()  # entries left out, and why
@@ -202,6 +224,7 @@ class Config:
     data_dir: Path = field(default_factory=lambda: default_home())
     auth: Auth = Auth()
     pwa: bool = False  # [features] pwa: the installable app and its offline copy
+    eponine: Eponine | None = None  # None: off
 
     @property
     def access(self) -> Access | None:
@@ -403,6 +426,7 @@ def _project(entry: dict, index: int, base: Path) -> Project:
         remote=remote,
         pull_seconds=pull,
         readers=readers,
+        root="" if remote else project_root(path),
     )
 
 
@@ -452,7 +476,8 @@ def _load(path: Path) -> Config:
     if problem:
         raise RegistryError(f"{path}: {problem}")
     return Config(projects=projects, problems=problems, bd=Path(bd) if bd else None, port=port, host=host, source=path,
-                  auth=auth, pwa=_features(data.get("features"), path))
+                  auth=auth, pwa=_features(data.get("features"), path),
+                  eponine=_eponine(data.get("eponine"), path))
 
 
 def is_loopback(host: str) -> bool:
@@ -507,6 +532,27 @@ def _features(raw: object, path: Path) -> bool:
     if not isinstance(pwa, bool):
         raise RegistryError(f"{path}: [features] pwa must be true or false")
     return pwa
+
+
+def _eponine(raw: object, path: Path) -> Eponine | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise RegistryError(f"{path}: [eponine] must be a table")
+    unknown = sorted(set(raw) - {"url", "readers", "machine"})
+    if unknown:
+        # A key pasted here must not be repeated on the page, so only the setting's name is said.
+        raise RegistryError(f"{path}: [eponine] has no setting {', '.join(unknown)}; the settings are machine, "
+                            "readers and url (the key goes in the file eponine.key)")
+    url = raw.get("url")
+    if not isinstance(url, str) or not _keys_url(url.strip()) or urlsplit(url.strip()).query:
+        raise RegistryError(f"{path}: [eponine] url must be Eponine's https:// address "
+                            "(http:// only for this computer)")
+    machine = raw.get("machine")
+    if machine is not None and (not isinstance(machine, str) or not machine.strip()):
+        raise RegistryError(f"{path}: [eponine] machine must be this computer's name in Eponine")
+    return Eponine(url=url.strip().rstrip("/"), readers=_readers(raw.get("readers", []), f"{path}: [eponine]"),
+                   machine=machine.strip() if machine else None)
 
 
 CLOUDFLARE_KEYS = {"team_domain"}

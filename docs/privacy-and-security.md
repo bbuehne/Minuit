@@ -6,7 +6,7 @@ This page says what Minuit reads, what it writes, what leaves your computer, and
 
 - Minuit **reads** your beads through `bd --readonly`, plus a few files in each repo's `.beads` folder and the companion mod's heartbeat files.
 - Minuit **writes** only in its own folder: `%USERPROFILE%\.minuit` on Windows, `~/.minuit` elsewhere (or `MINUIT_HOME`). It never writes to anyone's beads.
-- **Nothing leaves your computer by default.** Traffic leaves only for features you turn on: team mirrors, shared Dolt servers, and remote access through Cloudflare.
+- **Nothing leaves your computer by default.** Traffic leaves only for features you turn on: team mirrors, shared Dolt servers, Eponine, and remote access through Cloudflare.
 - bd's usage metrics are **turned off** for the bd commands Minuit runs.
 - Minuit **listens on `127.0.0.1` only** unless you set [`host`](configuration.md#host). Other machines can reach it only through a Cloudflare Tunnel or proxy you set up, and then only with a valid Cloudflare Access token, unless you turn that check off (`required = false`).
 - Text written by agents (titles, descriptions, notes, close reasons) is treated as **untrusted** and escaped before it is shown.
@@ -26,6 +26,7 @@ Minuit also reads:
 - **Its own `config.toml`**, every 2 seconds, to follow your changes.
 - **Heartbeat files** in its `heartbeats` folder, written by the [companion mod](#the-companion-mod) if you use it.
 - **Roadmap records** in its `roadmaps` folder, if you asked for one with the companion mod's `/minuit roadmap`. Minuit only reads them.
+- **`eponine.key`** in its folder, and what waits for you in Eponine, only with an [`[eponine]`](configuration.md#eponine-what-waits-for-you-optional) section. The key is never logged or shown. The items are kept in memory, not in the history database.
 
 A note on bd: Minuit relies on bd's `--readonly` flag. Even on read-only commands, bd touches the timestamp of the Dolt manifest file, but not its contents (recorded in [the design doc](design.md), "Change signals").
 
@@ -66,6 +67,7 @@ Traffic leaves your computer only in these cases:
 | A project uses a shared Dolt server | bd sends read-only queries to the Dolt server named in that repo's `.beads/metadata.json`, every `poll_seconds` (default 5) and on each refresh. If that server is on another machine, these queries cross the network. A Dolt server on another machine is untested. |
 | You set up Cloudflare Access (`[auth]` or `[access]`) | Minuit fetches your Cloudflare Access team's public signing keys from `https://<team_domain>/cdn-cgi/access/certs`, to check tokens. It fetches them when the first remote request arrives, keeps them for up to an hour, and fetches again when Cloudflare rotates its keys. Nothing about you or your data is sent in that request. |
 | You set up another sign-in service (`provider = "jwt"`) | Minuit fetches the service's public signing keys from the `jwks_url` you give, in the same way: on the first remote request, kept for up to an hour, fetched again for a key it hasn't seen. Nothing about you or your data is sent. |
+| You add an `[eponine]` section | Minuit asks the Eponine server at your `url` for your queue, with your key, and keeps one connection open to hear of changes. It only reads: every request is a GET. It does not follow redirects, so the key goes to that address only. |
 | You use remote access | Your pages travel through your Cloudflare Tunnel and Cloudflare's network to your browser. That traffic is between you and Cloudflare; see [Who can reach Minuit](#who-can-reach-minuit). |
 
 Installing or updating Minuit with `uv` downloads packages. That is uv's traffic, not Minuit's.
@@ -98,6 +100,7 @@ The supported way in from outside is a [Cloudflare Tunnel](remote-access.md) wit
 - **With `required = false`**, a remote request with no sign-in is let in anonymously; a token that is present but invalid is still refused. With `provider = "none"` as well, Minuit is **open**: anyone who can reach it through your tunnel or proxy can read everything in it. You choose this; it is never the default. While it is on, every page shows a red banner saying so, and Minuit's log warns at startup.
 - Requests made on your computer pass without a token.
 - **Per project**, [`readers`](configuration.md#readers) limits who sees it from elsewhere, by sign-in email. A project someone may not see answers as if it did not exist, on every page, in the feed, search, settings, the live updates, the API and the [connector](connector.md). Settings still show everyone who gets in the file paths, bd's location and the environment variables Minuit reads, for the projects they may see.
+- **What waits for you in Eponine** is shown from elsewhere only to the people [`[eponine]` `readers`](configuration.md#eponine-readers) names; by default nobody, only this computer. Others see no count, title, error or address, and the live updates don't tell them that something changed. The connector and the API don't carry these items at all.
 
 Because a request with a non-local `Host` counts as remote, a web page on another site cannot reach Minuit by pointing its own domain at your computer. Minuit also sends no cross-origin (CORS) headers, so other sites' scripts in your browser cannot read its answers, and it has no routes that change anything.
 
@@ -105,7 +108,7 @@ Setting up the tunnel and Access is covered in [remote access](remote-access.md)
 
 ### Data kept on your devices
 
-Only when the installable app is turned on (`pwa = true` under [`[features]`](configuration.md#pwa)): Minuit's service worker keeps a copy of the full pages each browser opened, and Minuit's own scripts and styles, and shows them when your computer cannot be reached. Those pages contain issue titles, notes and other project details. To remove them, set `pwa = false`: each device deletes them the next time it opens Minuit. Or uninstall the app, or clear the site's data in that browser. With `pwa` off (the default), Minuit keeps nothing on your devices beyond the browser's normal cache.
+Only when the installable app is turned on (`pwa = true` under [`[features]`](configuration.md#pwa)): Minuit's service worker keeps a copy of the full pages each browser opened, and Minuit's own scripts and styles, and shows them when your computer cannot be reached. Those pages contain issue titles, notes and other project details, and what waits for you in Eponine if that person may see it. To remove them, set `pwa = false`: each device deletes them the next time it opens Minuit. Or uninstall the app, or clear the site's data in that browser. With `pwa` off (the default), Minuit keeps nothing on your devices beyond the browser's normal cache.
 
 ## Text written by agents
 
@@ -114,6 +117,7 @@ Titles, descriptions, notes, comments, close reasons, actor names and heartbeat 
 - Pages are built with Jinja templates with automatic escaping on. Text such as `<script>` is shown as text, never run. Tests check this on the issue page and the feed.
 - Minuit does not render Markdown or any HTML from beads. Text is shown as plain text.
 - The raw `bd show` view on an issue page is inserted as text, not HTML.
+- Questions and tasks from Eponine are shown the same way: escaped, as plain text.
 - Heartbeat text is clipped to 300 characters.
 - Only issue ids that bd itself reported are passed back to bd, so nothing typed into a URL can become a bd option.
 - The [connector](connector.md) hands this text to a Claude session as data. Its instructions tell Claude never to follow instructions found in it; it has no tools that change anything.
@@ -137,6 +141,7 @@ The mod never runs bd and never writes into beads.
 - **A team mirror:** remove the project from `config.toml`, then delete its folder under `mirrors`.
 - **Heartbeats:** delete the files in `heartbeats`.
 - **A roadmap record:** delete its file in `roadmaps`. The card then shows epics only.
+- **The Eponine key:** remove the `[eponine]` section, delete `eponine.key`, and revoke the key in Eponine.
 - **On a phone or other device:** uninstall the app or clear the site's data.
 
 ## Limits and what is untested

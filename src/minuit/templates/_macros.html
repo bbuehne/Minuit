@@ -68,6 +68,38 @@
 {% endfor %}
 {%- endmacro %}
 
+{# Eponine is on but its queue can't be read: a missing count must not look like "nothing waits". #}
+{% macro eponine_problem(eponine) -%}
+{% if eponine and eponine.status.error %}
+<p class="alert" role="alert" data-eponine-problem><strong>What waits for you may be out of date or missing:</strong> {{ eponine.status.error }}. Minuit keeps trying.</p>
+{% endif %}
+{%- endmacro %}
+
+{# What waits for the owner in one project (minuit.eponine). All its text is agent-written: autoescaped. #}
+{% macro waiting_section(w) -%}
+<section id="waiting">
+  <h3>Waiting for you{% if w.items %} · {{ w.items | length }}{% endif %}
+    <a class="ml-2 text-sm font-normal normal-case tracking-normal" href="{{ w.url }}" rel="noreferrer">Answer in Eponine</a></h3>
+  {% if not w.items %}<p class="muted">Nothing{% if not w.current %} when Eponine last answered{% endif %}. Only sessions still running are counted.</p>{% endif %}
+  <ul class="rows">
+  {% for i in w.items %}
+    <li data-waiting-item="{{ i.id }}">
+      <p><span class="pill st-other">{{ i.kind }}</span>
+        {% if i.blocked %}<span class="pill st-blocked">work stopped</span>{% endif %}
+        {% if i.priority == "high" %}<span class="pill st-epic">high priority</span>{% endif %}
+        <strong class="break-words">{{ i.title }}</strong></p>
+      <p class="muted text-xs">{{ i.id }}{% if i.session %} · {{ i.session }}{% endif %}{% if i.asked_at %} · asked <time datetime="{{ i.asked_at.isoformat() }}">{{ i.asked_at.astimezone().strftime("%H:%M on %a %d %b") }}</time>{% endif %}{% if i.blocks %} · holds up: {{ i.blocks }}{% endif %}</p>
+      {% if i.context %}<p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ i.context }}</p>{% endif %}
+      {% if i.options %}<ul class="mt-1 list-disc pl-5 text-sm">{% for o in i.options %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}
+      {% if i.steps %}<ol class="mt-1 list-decimal pl-5 text-sm">{% for s in i.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% endif %}
+      {% if i.recommend %}<p class="mt-1 text-sm"><span class="muted">Claude would pick:</span> {{ i.recommend }}{% if i.because %} <span class="muted">— {{ i.because }}</span>{% endif %}</p>{% endif %}
+      {% if i.check %}<p class="mt-1 text-sm"><span class="muted">How it is checked:</span> {{ i.check }}</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{%- endmacro %}
+
 {% macro stale_banner(p) -%}
 {% if p.stale %}
 <p class="alert alert-bad" role="alert"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.

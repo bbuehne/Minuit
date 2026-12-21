@@ -1,9 +1,10 @@
-{% from "_macros.html" import event_feed, stale_banner, issue_link, not_watched with context %}
+{% from "_macros.html" import event_feed, stale_banner, issue_link, not_watched, eponine_problem with context %}
 {% from "_card.html" import project_card with context %}
 {% if config_error %}
   <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ config_error }}</p>
 {% endif %}
 {{ not_watched(problems) }}
+{{ eponine_problem(eponine) }}
 {% if projects.total %}
 <div class="grid grid-cols-1 gap-4 xl:grid-cols-3">
   <section class="xl:col-span-2">
