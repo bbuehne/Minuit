@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 import threading
 from collections.abc import Collection, Iterable
@@ -19,6 +20,8 @@ from typing import Any
 
 from minuit.bd import RawSnapshot
 from minuit.events import INTERACTIONS, Event, normalise_time
+
+log = logging.getLogger("minuit.store")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS project_state (
@@ -70,11 +73,39 @@ class Store:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._lock = threading.Lock()
-        with self._lock, self._db:
-            self._db.executescript(SCHEMA)
-            if "project_id" not in {r["name"] for r in self._db.execute("PRAGMA table_info(project_state)")}:
-                self._db.execute("ALTER TABLE project_state ADD COLUMN project_id TEXT")  # before 2026-12-21
-            self._normalise_stored_times()
+        try:
+            with self._lock, self._db:
+                self._db.executescript(SCHEMA)
+                if "project_id" not in {r["name"] for r in self._db.execute("PRAGMA table_info(project_state)")}:
+                    self._db.execute("ALTER TABLE project_state ADD COLUMN project_id TEXT")  # before 2026-12-21
+                self._normalise_stored_times()
+        except BaseException:
+            self._db.close()  # or Windows keeps the file in use
+            raise
+
+    @classmethod
+    def open(cls, path: Path) -> tuple[Store, str | None]:
+        """The store at `path`, and what to tell people when it had to start again.
+
+        A damaged file (a disk error, a copy cut short) is set aside, never deleted, and a
+        new one is started: the issues come from bd anyway, and only history is lost. Any
+        other error, such as a locked file or no permission, is raised: the history is fine."""
+        try:
+            return cls(path), None
+        except sqlite3.DatabaseError as exc:
+            # The low byte is the main code; the rest says more about it.
+            if getattr(exc, "sqlite_errorcode", 0) & 0xFF not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+                raise
+            aside = path.with_name(f"{path.name}.damaged-{datetime.now():%Y%m%d-%H%M%S}")
+            log.error("%s is damaged (%s); starting a new history and keeping the old file as %s", path, exc, aside)
+            path.rename(aside)
+            for suffix in ("-journal", "-wal", "-shm"):  # they belong to the old file
+                extra = path.with_name(path.name + suffix)
+                if extra.exists():
+                    extra.rename(aside.with_name(aside.name + suffix))
+            return cls(path), (f"Minuit's stored history ({path.name}) was damaged, so a new one was started. "
+                               f"Issues are not affected, but earlier changes may be missing. "
+                               f"The old file is kept beside it as {aside.name}.")
 
     def _normalise_stored_times(self) -> None:
         """Rewrite times stored before they were normalised (minuit-6au). Rows already
@@ -342,7 +373,7 @@ def read_new_interactions(path: Path, offset: int, head: str | None) -> tuple[li
             continue
         try:
             entry = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (ValueError, RecursionError):  # not UTF-8, not JSON, or a number or nesting Python won't read
             continue
         if isinstance(entry, dict):
             entries.append(entry)

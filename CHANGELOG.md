@@ -60,6 +60,8 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Pages update by themselves: a bd change shows up in an open browser within a few seconds (about 2 seconds for a local project).
 - When bd fails or times out, Minuit keeps showing the last good state, marks it stale with the error, and retries. The same goes for any other error, such as a locked history database or a file in use: it shows on the page and is retried, one project's trouble doesn't stop the others or Minuit's start, and no change is lost or shown twice.
+- One line Minuit can't use in bd's log, or in the companion mod's heartbeat file, is left out. Before, it could stop that project's updates, or all its agent updates, for good; an agent's step cut in the middle of an emoji was enough.
+- If Minuit's own history database is damaged, Minuit sets it aside, starts a new one and says so on the overview. Before, it could not start.
 - Minuit warns when the installed bd version differs from the one it was tested against.
 - Each card and project page says when the project was last checked. If a project's checks stop for any reason, it is marked "not updating" within about ten minutes.
 

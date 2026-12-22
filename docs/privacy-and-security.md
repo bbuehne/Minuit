@@ -140,7 +140,7 @@ The mod never runs bd and never writes into beads.
 
 ## Removing Minuit's data
 
-- **History:** stop Minuit, then delete `minuit.db` in Minuit's folder. Minuit starts with an empty history the next time.
+- **History:** stop Minuit, then delete `minuit.db` in Minuit's folder. Minuit starts with an empty history the next time. If a damaged history was ever set aside, delete the `minuit.db.damaged-…` files too.
 - **A team mirror:** remove the project from `config.toml`, then delete its folder under `mirrors`.
 - **Heartbeats:** delete the files in `heartbeats`.
 - **A roadmap record:** delete its file in `roadmaps`. The card then shows epics only.

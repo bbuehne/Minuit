@@ -83,7 +83,7 @@ def _date(value: Any) -> str | None:
 def parse(text: str) -> Roadmap:
     try:
         data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError as exc:
+    except (tomllib.TOMLDecodeError, RecursionError) as exc:
         return Roadmap(error=f"not valid TOML: {exc}")
     raw = data.get("milestone", [])
     if not isinstance(raw, list):

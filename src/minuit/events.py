@@ -68,7 +68,14 @@ class Event:
 
 
 def _text(value: Any) -> str | None:
-    return None if value is None else str(value)
+    """A logged value as text that can be stored and shown. JSON can hold half of a
+    character pair (a program cut a text in the middle of an emoji); it becomes "?"."""
+    return None if value is None else str(value).encode("utf-8", "replace").decode("utf-8")
+
+
+def _named(value: Any) -> str | None:
+    """An id or a time: text, or the entry can't be used."""
+    return _text(value) if isinstance(value, str) and value.strip() else None
 
 
 def status_kind(old: str | None, new: str | None, done: Collection[str] = DONE_DEFAULT) -> str:
@@ -85,14 +92,14 @@ def from_heartbeat(entry: Mapping[str, Any]) -> Event | None:
     agent-written (untrusted), so it is clipped; templates escape it.
     Lines without an issue id or time are dropped, as the design requires.
     """
-    issue_id, at = entry.get("issue_id"), entry.get("at")
-    if not isinstance(issue_id, str) or not issue_id.strip() or not isinstance(at, str) or not at:
+    issue_id, at = _named(entry.get("issue_id")), _named(entry.get("at"))
+    if issue_id is None or at is None:
         return None
 
     def clip(value: Any) -> str | None:
-        if value is None or value == "":
+        text = _text(value)
+        if not text:
             return None
-        text = str(value)
         return text if len(text) <= HEARTBEAT_TEXT_LIMIT else text[: HEARTBEAT_TEXT_LIMIT - 1] + "…"
 
     tests = clip(entry.get("tests"))
@@ -105,19 +112,20 @@ def from_heartbeat(entry: Mapping[str, Any]) -> Event | None:
         actor=clip(entry.get("actor")),
         reason=f"tests: {tests}" if tests else None,
         source=HEARTBEAT,
-        source_id="hb:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32],
+        source_id="hb:" + hashlib.sha256(canonical.encode("utf-8", "replace")).hexdigest()[:32],
     )
 
 
 def from_interaction(entry: Mapping[str, Any], done: Collection[str] = DONE_DEFAULT) -> Event | None:
     """Turn one interactions.jsonl entry into an event. Unusable entries give None."""
-    issue_id = entry.get("issue_id")
-    at = entry.get("created_at")
-    if not issue_id or not at:
+    issue_id, at = _named(entry.get("issue_id")), _named(entry.get("created_at"))
+    if issue_id is None or at is None:
         return None
-    extra = entry.get("extra") or {}
-    kind = entry.get("kind") or "unknown"
-    field = extra.get("field")
+    extra = entry.get("extra")
+    if not isinstance(extra, dict):
+        extra = {}
+    kind = _text(entry.get("kind")) or "unknown"
+    field = _text(extra.get("field"))
     old, new = _text(extra.get("old_value")), _text(extra.get("new_value"))
     if kind == "field_change" and field == "status":
         kind = status_kind(old, new, done)
@@ -125,8 +133,8 @@ def from_interaction(entry: Mapping[str, Any], done: Collection[str] = DONE_DEFA
         kind = field
     return Event(
         at=at, kind=kind, issue_id=issue_id, field=field, old=old, new=new,
-        actor=entry.get("actor"), reason=extra.get("reason"),
-        source=INTERACTIONS, source_id=entry.get("id"),
+        actor=_text(entry.get("actor")), reason=_text(extra.get("reason")),
+        source=INTERACTIONS, source_id=_text(entry.get("id")),
     )
 
 
@@ -146,7 +154,7 @@ def _json_dict(value: Any) -> dict:
         return value
     try:
         parsed = json.loads(value) if isinstance(value, str) and value.strip() else None
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -179,10 +187,10 @@ def from_event_row(row: Mapping[str, Any], done: Collection[str] = DONE_DEFAULT,
     its created_at holds the writer's local time labelled as UTC. From 1.3 the id is a
     hash of the content, and created_at is UTC in whole seconds.
     """
-    row_id, issue_id, created = row.get("id"), row.get("issue_id"), row.get("created_at")
-    if not isinstance(row_id, str) or not row_id or not issue_id:
+    row_id, issue_id = _named(row.get("id")), _named(row.get("issue_id"))
+    if row_id is None or issue_id is None:
         return []
-    at = uuid7_time(row_id) or (created if isinstance(created, str) and created else None)
+    at = uuid7_time(row_id) or _named(row.get("created_at"))
     if at is None:
         return []
     changes = _row_changes(row)
@@ -190,11 +198,11 @@ def from_event_row(row: Mapping[str, Any], done: Collection[str] = DONE_DEFAULT,
     for field, old, new, reason in changes:
         kind = field
         if field == "status":
-            kind = str(row["event_type"]) if old is None else status_kind(old, new, done)
+            kind = (_text(row["event_type"]) or field) if old is None else status_kind(old, new, done)
         # Each stored event needs its own source id; the first keeps the row's.
         source_id = row_id if not events else f"{row_id}:{field}"
         events.append(Event(at=at, kind=kind, issue_id=issue_id, field=field, old=old, new=new,
-                            actor=row.get("actor"), reason=reason, source=source, source_id=source_id))
+                            actor=_text(row.get("actor")), reason=reason, source=source, source_id=source_id))
     return events
 
 

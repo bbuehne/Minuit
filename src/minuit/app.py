@@ -164,7 +164,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                         "[auth] decides what they need", listen_host)
         warn_if_anonymous(cfg, network)
 
-        store = Store(cfg.data_dir / "minuit.db")
+        store, app.state.history_problem = Store.open(cfg.data_dir / "minuit.db")
         app.state.store = store
         projects = Projects(store, hub.publish, cfg.data_dir / "heartbeats")
         app.state.monitors = projects.monitors  # the same dict, kept current by projects
@@ -473,6 +473,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             "shows": views.PROJECT_SHOWS,
             "event_days": event_days(request, await recent_events(request)),
             "config_error": config_problem(request),
+            "history_problem": getattr(state, "history_problem", None),
             "problems": problems(request),
             "eponine": eponine_for(request),
             "config_source": state.config.source,

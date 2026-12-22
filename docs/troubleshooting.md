@@ -180,8 +180,14 @@ The full message reads "Stale. Showing the last good data from `<time>`. Refresh
 | "no embedded Dolt manifest under `<path>`/.beads/embeddeddolt; only embedded-mode beads repos are supported" (sometimes after "cannot read the Dolt manifest:") | Minuit can't find the database file it watches for changes. The repo may not have a local beads database yet. Run any `bd` command there, such as `bd ready`, and check that it works. |
 | "more than one Dolt database under `<path>`/.beads/embeddeddolt: …" | The repo has two databases, so Minuit can't tell which one bd uses. Minuit can't watch this repo until there is one. |
 | "cannot reach the shared Dolt server: …" | See [Shared Dolt server projects](#a-shared-server-project-is-stale-dolt-server-unreachable). |
-| "unexpected error (`<kind>`: `<message>`)" | Something Minuit didn't foresee went wrong. "database is locked" means another program has Minuit's own `minuit.db` open. Minuit keeps retrying. If the message stays, please report it with the details from Minuit's log. |
+| "unexpected error (`<kind>`: `<message>`)" | Something Minuit didn't foresee went wrong. "database is locked" means another program has Minuit's own `minuit.db` open. "database or disk is full" means the disk that holds Minuit's folder has no room; free some. Minuit keeps retrying, and no change is lost meanwhile. If the message stays, please report it with the details from Minuit's log. |
 | "cannot update the team mirror from `<remote>`: …" | See [A team mirror can't pull](#a-team-mirror-cant-pull). |
+
+### "History problem: Minuit's stored history (minuit.db) was damaged"
+
+**Cause.** Minuit couldn't read its own database when it started, for example after a disk error or a copy that was cut short. It started a new one. Issues are not affected, because they come from bd. Earlier changes in the feed, and what Insights and People work out from them, may be missing.
+
+**Fix.** Nothing is needed to carry on. The old file is kept in Minuit's folder as `minuit.db.damaged-<date>`. If you have a backup of `minuit.db`, stop Minuit, put the backup in place and start it again. Delete the damaged file when you no longer want it. The message goes away the next time Minuit starts.
 
 ### "Not updating. Minuit's checks of this project have stopped"
 

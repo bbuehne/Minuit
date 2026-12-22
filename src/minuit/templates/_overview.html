@@ -3,6 +3,9 @@
 {% if config_error %}
   <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ config_error }}</p>
 {% endif %}
+{% if history_problem %}
+  <p class="alert alert-bad" role="alert"><strong>History problem:</strong> {{ history_problem }}</p>
+{% endif %}
 {{ not_watched(problems) }}
 {{ eponine_problem(eponine) }}
 {% if projects.total %}
