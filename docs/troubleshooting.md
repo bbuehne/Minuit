@@ -10,7 +10,7 @@ Minuit tells you about problems in four places.
 
 - **The overview page.** A config problem shows at the top as "Configuration problem: …". A project that can't refresh shows a "not updating" badge and a "Stale." message on its card. Warnings show on the card as "Warning: …".
 - **The settings page.** **Settings** in Minuit's menu shows the config file Minuit reads, when it last loaded it, the settings it is running with, the bd it found and its version, and any config problem.
-- **The health check.** `/healthz` reports whether Minuit is running, any config problem, and which projects are stale:
+- **The health check.** `/healthz` reports whether Minuit is running, any config problem, and which projects are stale or still loading:
 
   ```powershell
   Invoke-RestMethod http://127.0.0.1:8765/healthz
@@ -167,7 +167,7 @@ The full message reads "Stale. Showing the last good data from `<time>`. Refresh
 
 | Error | Cause and fix |
 |---|---|
-| "bd `<command>` timed out after 30s" | bd took too long, for example while an agent held the database for a long write. If it keeps happening, run the same bd command in the repo and see how long it takes. |
+| "bd `<command>` timed out after 30s" | bd took too long, for example while an agent held the database for a long write. Minuit stopped it, and anything it had started, such as git. If it keeps happening, run the same bd command in the repo and see how long it takes. |
 | "bd `<command>` failed (exit `<code>`): `<bd's message>`" | bd itself reported an error. The end of the message is bd's own text. Run `bd ready` in the repo to see the same error. |
 | "could not start bd: …" | Windows couldn't start the bd program. Check the `bd` setting. |
 | "bd `<command>` printed output that is not UTF-8", "… did not print valid JSON: …", "… did not print a list of issues", "could not read the bd version from: …" | bd's output wasn't what Minuit expects. This usually means a bd version Minuit wasn't tested with. See [the bd version warning](#warning-bd-is-version--minuit-was-tested-with-122). |
@@ -176,6 +176,12 @@ The full message reads "Stale. Showing the last good data from `<time>`. Refresh
 | "cannot reach the shared Dolt server: …" | See [Shared Dolt server projects](#a-shared-server-project-is-stale-dolt-server-unreachable). |
 | "unexpected error (`<kind>`: `<message>`)" | Something Minuit didn't foresee went wrong. "database is locked" means another program has Minuit's own `minuit.db` open. Minuit keeps retrying. If the message stays, please report it with the details from Minuit's log. |
 | "cannot update the team mirror from `<remote>`: …" | See [A team mirror can't pull](#a-team-mirror-cant-pull). |
+
+### The card says "checking for changes" or "loading"
+
+**Cause.** Minuit has just started, or the project was just added. Minuit shows its pages at once, with the data it saved last time, and asks bd for the current state in the background. "loading" means it has never read this project, so it has nothing to show yet.
+
+**Fix.** Wait. It normally takes a few seconds, longer for a large project or a team mirror's first copy. If bd fails or passes its time limit, the card changes to "not updating" and gives the reason.
 
 ### Changes take a while to appear, or don't appear, and there's no error
 
@@ -188,7 +194,7 @@ The full message reads "Stale. Showing the last good data from `<time>`. Refresh
 Some other things that look like "not updating":
 
 - **Only changes to bd's database count.** Minuit doesn't watch `.beads/issues.jsonl`. A change to that file alone, by hand or from git, starts no refresh. Whether bd itself picks such a change up has not been checked.
-- **The browser lost its live connection.** The page header says "Live: connected" when it is receiving changes. "reconnecting" or "update failed; retrying" means it is trying to reconnect. Reload the page if it stays that way.
+- **The browser lost its live connection.** The page header says "Live: connected" when it is receiving changes. "reconnecting" means it is trying to connect again. "update failed; retrying" means the page couldn't get the latest data; it asks again by itself, after 2 seconds at first and then up to once a minute. Reload the page if either stays.
 - **The task is quiet, not Minuit.** The project page's list "In progress, no update for more than N minutes" means the issue itself hasn't changed in bd, not that Minuit stopped updating. Change the time with `stale_minutes`.
 
 **Fix.** Wait for the interval that applies. If nothing appears after that, check `/healthz` and the log (see [First, where to look](#first-where-to-look)).

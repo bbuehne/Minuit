@@ -42,7 +42,7 @@ def wait_until_loaded(base: str, expected: int, timeout: float = 600) -> float:
         try:
             with urllib.request.urlopen(f"{base}/api/projects", timeout=30) as r:
                 projects = json.load(r)
-            if len(projects) >= expected and all(p["counts"].get("total") for p in projects):
+            if len(projects) >= expected and all(p["counts"].get("total") and not p["loading"] for p in projects):
                 return time.perf_counter() - start
         except OSError:
             pass

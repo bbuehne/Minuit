@@ -1,11 +1,11 @@
-{% from "_macros.html" import stale_banner, roadmap_section with context %}
+{% from "_macros.html" import stale_banner, no_data, roadmap_section with context %}
 {# One project on the dashboard. Chart rules: docs/design.md, Overview; colors in app.css (.viz). #}
 {% macro project_card(p) -%}
 {% set d = p.dash %}
 <article class="panel viz card-project" data-project="{{ p.slug }}" data-stale="{{ 'true' if p.stale else 'false' }}">
   <header class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
     <h2><a class="text-inherit" href="{{ url_for('project_page', slug=p.slug) }}">{{ p.name }}</a></h2>
-    {% if p.stale %}<span class="pill st-blocked">not updating</span>{% endif %}
+    {% if p.stale %}<span class="pill st-blocked">not updating</span>{% elif p.loading %}<span class="pill st-other" title="Minuit has just started and is asking bd{% if p.snapshot_taken_at %}. Showing the data from {{ p.snapshot_taken_at }}{% endif %}">{{ "checking for changes" if d else "loading" }}</span>{% endif %}
     {% if p.mode == "server" %}<span class="pill st-other" title="Shared Dolt server {{ p.server }}">shared server</span>{% endif %}
     {% if p.remote %}<span class="pill st-other" title="Minuit's copy, pulled from {{ p.remote }}">team mirror</span>{% endif %}
     {% if p.attention_count %}<span class="pill st-epic">{{ p.attention_count }} need{{ "s" if p.attention_count == 1 else "" }} attention</span>{% endif %}
@@ -21,7 +21,7 @@
   {% if p.waiting and p.waiting.top %}<p class="truncate text-sm" title="{{ p.waiting.top.title }}"><span class="muted">Waiting:</span> {{ p.waiting.top.title }}</p>{% endif %}
 
   {% if not d %}
-  <p class="muted">No data yet.</p>
+  {{ no_data(p) }}
   {% else %}
   <div>
     <p><span class="text-3xl font-semibold">{{ (d.done_share * 100) | round | int }}%</span>

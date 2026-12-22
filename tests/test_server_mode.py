@@ -124,7 +124,8 @@ async def test_a_failed_events_read_is_shown_and_retried(tmp_path):
     m = server_monitor(tmp_path, runner, published)
     object.__setattr__(m.project, "poll_seconds", 0.05)  # fast loop for the test
     await m.start()
-    poll = m._tasks[0]
+    await m.first_load
+    poll = next(t for t in m._tasks if t.get_name().startswith("fallback:"))
     try:
         real = runner.events_after
 

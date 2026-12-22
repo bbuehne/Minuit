@@ -107,6 +107,9 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - A project registered twice (a checkout and a mirror) says so on its page (naming the other entry only if both have the same `readers`), and both registrations keep every agent update when the heartbeat file rotates.
 - Tell "closed" from "closed and checked" with an optional [`verified_label`](docs/configuration.md#verified_label): closed issues carrying it get a **verified** tag, and project cards count them. Off by default; Minuit never adds the label.
 - If one project can't be watched (its repo is missing or offline, or its entry has a mistake), Minuit leaves out only that project, says why on the overview and Settings pages, and looks again every minute. Before, one missing repo at startup hid every project. `/healthz` lists these under `not_watched`, and the companion mod's `/minuit register` and `/minuit list` show them.
+- Minuit's pages open at once when it starts. Each project shows the data saved last time, marked "checking for changes", until bd has answered; before, no page opened until the slowest project had loaded.
+- If a page can't get an update, it now really tries again by itself, and a slow answer never replaces a newer one.
+- When bd takes too long, Minuit also stops the programs bd started, such as a git sign-in that hangs. On Windows one of those could block a project's updates for good.
 - If the file itself has a mistake of any kind (even one saved in the wrong encoding), Minuit keeps watching the projects it already has and shows the error on the overview.
 - See the settings Minuit is running with on its **Settings** page: the file it reads and when it loaded it, every setting with defaults marked, the bd it found, and the environment variables. The page is read-only; settings change in the file.
 

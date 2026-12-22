@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} · Minuit{% endblock %}
+{% block content %}
+<p class="muted mb-3 text-sm"><a href="{{ url_for('overview') }}">Overview</a> ›
+  <a href="{{ url_for('project_page', slug=project.slug) }}">{{ project.name }}</a></p>
+{# data-waits: another page belongs at this address, so live.js reloads once it answers. #}
+<div id="live" data-waits>{% include "_loading.html" %}</div>
+{% endblock %}

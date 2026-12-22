@@ -28,6 +28,7 @@ uv run pytest                          # everything
 uv run pytest -m "not integration"     # skip the tests that run the real bd
 ```
 
+- **The page script's update rules** (`tests/live_update.test.mjs`) run under Node, with a stand-in page and clock. `tests/test_live_js.py` starts them and skips if Node isn't installed.
 - **Integration tests** (marked `integration`) run the real bd against repos they build in a temporary folder. They skip themselves if bd isn't installed. The shared-server and mirror tests also need dolt, and skip without it; the mirror tests use git to make a local bare repository.
 - **A shared Dolt server's first start is slow on Windows** (about 22 seconds, bead minuit-cpr). The server-mode test waits up to 90 seconds for it and stops at once if dolt exits.
 - **CI** (`.github/workflows/tests.yml`) runs `pytest -m "not integration"` on Ubuntu, macOS and Windows with the Python in `.python-version`, and on Ubuntu with Python 3.11, the oldest `pyproject.toml` allows. It also checks the macOS and Linux run-at-login files with `plutil -lint` and `systemd-analyze verify`. CI doesn't install bd, so integration tests run only on your computer.

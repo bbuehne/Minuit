@@ -104,7 +104,14 @@
 {% if p.stale %}
 <p class="alert alert-bad" role="alert"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.
 Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}. Retrying automatically.</p>
+{% elif p.loading and p.snapshot_taken_at %}
+<p class="alert" role="status" data-loading><strong>Checking for changes.</strong> Minuit has just started. Showing the data from {{ p.snapshot_taken_at }} until bd answers.</p>
 {% endif %}
+{%- endmacro %}
+
+{# In place of the numbers of a project Minuit has never read. #}
+{% macro no_data(p) -%}
+<p class="muted">{% if p.loading %}Loading for the first time…{% else %}No data yet.{% endif %}</p>
 {%- endmacro %}
 
 {# The roadmap record next to the epics (docs/design.md, Roadmap record). All its text is agent-written: autoescaped. #}

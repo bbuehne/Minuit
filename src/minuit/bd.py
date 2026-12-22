@@ -7,7 +7,8 @@ with `bd init --remote` and keeps current with `bd dolt pull`. Those two
 commands refuse to run anywhere else, so no one's own repo is ever written. bd is started as
 bd.exe directly, never through the npm wrapper (bd.cmd -> node -> bd.exe; bd -> bd.js -> bd elsewhere),
 because killing the wrapper on a timeout can leave bd.exe running and holding
-the embedded Dolt lock that agents need (docs/design.md, Gotchas).
+the embedded Dolt lock that agents need (docs/design.md, Gotchas). Whatever bd
+starts itself (git, dolt) ends with it at the time limit (process.py).
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from minuit import process
 
 # The bd version these parsers were written and tested against.
 TESTED_BD_VERSION = "1.2.2"
@@ -51,9 +54,8 @@ def check_git_remote(remote: str) -> None:
     if git is None:
         return  # bd says so itself
     try:
-        proc = subprocess.run([git, "ls-remote", url, "refs/dolt/data"], capture_output=True,
-                              timeout=REMOTE_CHECK_TIMEOUT_S, stdin=subprocess.DEVNULL, env=bd_environment(),
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        proc = process.run([git, "ls-remote", url, "refs/dolt/data"], timeout_s=REMOTE_CHECK_TIMEOUT_S,
+                           env=bd_environment())
     except subprocess.TimeoutExpired as exc:
         raise BdError(f"git could not reach {remote} within {REMOTE_CHECK_TIMEOUT_S:g}s") from exc
     except OSError:
@@ -239,19 +241,10 @@ class BdRunner:
     def _exec(self, args: list[str], timeout_s: float) -> str:
         cmd = [str(self.bd), *args]
         try:
-            proc = subprocess.run(
-                cmd,
-                cwd=self.repo,
-                capture_output=True,
-                timeout=timeout_s,
-                # Nothing to type into: git must fail rather than wait for a password.
-                stdin=subprocess.DEVNULL,
-                env=bd_environment(),
-                # bd.exe has no console of its own to show.
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
+            # No input (git must fail rather than wait for a password), no window, and at the
+            # time limit everything bd started ends with it.
+            proc = process.run(cmd, cwd=self.repo, timeout_s=timeout_s, env=bd_environment())
         except subprocess.TimeoutExpired as exc:
-            # subprocess.run kills bd.exe itself (not a wrapper) before raising.
             raise BdError(f"bd {' '.join(args)} timed out after {timeout_s:g}s") from exc
         except OSError as exc:
             raise BdError(f"could not start bd: {exc}") from exc
@@ -406,9 +399,8 @@ class BdRunner:
         if not name or "/" in name or "\\" in name or name.startswith(".") or not folder.is_dir():
             raise BdError(f"the mirror has no embedded database folder for {name!r}")
         try:
-            proc = subprocess.run([dolt, "sql", "-r", "json", "-q", query], cwd=folder, capture_output=True,
-                                  timeout=self.timeout_s, stdin=subprocess.DEVNULL, env=bd_environment(),
-                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            proc = process.run([dolt, "sql", "-r", "json", "-q", query], cwd=folder, timeout_s=self.timeout_s,
+                               env=bd_environment())
         except subprocess.TimeoutExpired as exc:
             raise BdError(f"dolt sql timed out after {self.timeout_s:g}s") from exc
         except OSError as exc:

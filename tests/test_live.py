@@ -114,6 +114,9 @@ def server(tmp_path, beads_repo):
     while not srv.started:
         assert time.monotonic() < deadline, "server did not start"
         time.sleep(0.05)
+    while app.state.monitors["live"].status.loading:  # Minuit answers before bd does
+        assert time.monotonic() < deadline, "the project did not load"
+        time.sleep(0.05)
     yield app, f"http://127.0.0.1:{port}", repo, bd, issue_id
     srv.should_exit = True
     thread.join(timeout=10)

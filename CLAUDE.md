@@ -83,10 +83,11 @@ Run the build and commit its output after changing templates (Tailwind scans the
 The design, decisions and verified bd behaviour are in `docs/design.md`; read it before changing semantics.
 
 - `bd.py`: runs bd.exe (never the npm wrapper) with `--readonly`, UTF-8, timeout, and bd's usage metrics off (`bd_environment`); `RawSnapshot`; the guarded mirror commands (and `mirror_sql_rows`, `dolt sql` SELECTs on a mirror's own database for who made each change); `check_git_remote` before a mirror's first setup.
+- `process.py`: runs a program with a time limit that ends everything it started (Windows job object, process group elsewhere). Every bd, git and dolt call goes through it.
 - `signals.py`: the change signal, a hash of the embedded Dolt `noms/manifest` bytes. Shared-server projects (`dolt_mode: server`) use bd's database hash instead, polled by `monitor.py`, and read actors from the server's `events` table (`events.from_server_event`).
 - `model.py`: `Issue` parsing (tolerant) and `Graph` (blocking through parent epics, upstream/downstream, critical path, cycles). Ready/blocked shown to users always comes from bd.
 - `events.py` / `store.py`: feed events from `interactions.jsonl` plus snapshot diffs; SQLite history, owned by a beads project_id (`Store.claim`).
-- `monitor.py`: per-project watch, refresh, retry with backoff; `hub.py` fans events out.
+- `monitor.py`: per-project watch, refresh, retry with backoff; `start()` shows the stored snapshot and does the first refresh in the background (`first_load`, `Status.loading`); `hub.py` fans events out.
 - `registry.py`: the project list (TOML); an entry that can't be used goes to `Config.problems` and the rest still load. `projects.py`: follows config.toml while running and starts/stops monitors to match. `app.py`: FastAPI routes.
 - `views.py`: what each page shows (overview, board, issue detail, explorer, search, people), as pure functions of a `Graph`.
 - `settingsview.py`: what the read-only settings page shows, from the running `Config` and what the app found (bd, port, environment).

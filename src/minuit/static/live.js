@@ -162,6 +162,14 @@
   let opened = false;
   let retryDelay = 2000;
   let retryTimer = null;
+  // Updates of the page itself, numbered as they are asked for. `shown` is the newest one on
+  // the page: an answer older than that is dropped, so it never replaces newer data.
+  const FIRST_RETRY = 2000;
+  const REQUEST_LIMIT = 30000;  // a request that hangs must not count as "retrying"
+  let asked = 0;
+  let shown = 0;
+  let updateDelay = FIRST_RETRY;
+  let updateRetry = null;
 
   function setState(state, text) {
     stateEl.dataset.state = state;
@@ -206,24 +214,67 @@
 
   async function rerender() {
     pending = null;
+    clearTimeout(updateRetry);
+    updateRetry = null;
+    const mine = ++asked;
+    const url = partialUrl();
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), REQUEST_LIMIT);
+    let response, html;
     try {
-      const response = await fetch(partialUrl(), { credentials: "same-origin" });
-      if (response.headers.get("x-minuit") !== "1" && !response.redirected) {
-        showOffline();  // Cloudflare's page while the PC sleeps; keep what is shown
-        return;
-      }
-      // A redirect to a sign-in page (an expired Cloudflare Access session)
-      // or any non-HTML answer means the page must reload, not swap junk in.
-      if (response.redirected || !response.ok ||
-          !(response.headers.get("content-type") || "").startsWith("text/html")) {
-        window.location.reload();
-        return;
-      }
-      live.innerHTML = await response.text();
-      document.dispatchEvent(new CustomEvent("minuit:rerendered"));
+      response = await fetch(url, { credentials: "same-origin", signal: limit.signal });
+      html = await response.text();
     } catch (err) {
-      setState("error", "update failed; retrying");
+      updateFailed(mine);
+      return;
+    } finally {
+      clearTimeout(timer);
     }
+    if (mine < shown) return;  // a newer answer is on the page already
+    // A redirect goes to a sign-in page (an expired Cloudflare Access session): reload to sign in.
+    if (response.redirected) { window.location.reload(); return; }
+    if (response.headers.get("x-minuit") !== "1") {
+      showOffline();  // Cloudflare's page while the PC sleeps; keep what is shown
+      updateFailed(mine, "PC offline");
+      return;
+    }
+    if (live.dataset.waits !== undefined) {
+      // The project had no data when this page opened (loading.html). Once it has, the
+      // page that belongs here is another one: open it.
+      if (response.status !== 503) { window.location.reload(); return; }
+    } else if (response.status >= 500) {
+      updateFailed(mine);
+      return;
+    } else if (!response.ok || !(response.headers.get("content-type") || "").startsWith("text/html")) {
+      // Refused, gone, or not a page: reload rather than swap junk in.
+      window.location.reload();
+      return;
+    }
+    if (partialUrl() !== url) {
+      scheduleRerender();  // a filter changed meanwhile: this answers the old question
+      return;
+    }
+    shown = mine;
+    live.innerHTML = html;
+    document.dispatchEvent(new CustomEvent("minuit:rerendered"));
+    if (mine === asked) updateWorked();
+  }
+
+  // Try again by itself, waiting longer each time. Only the newest request speaks for the
+  // page: when an older one fails, a newer one is already on its way.
+  function updateFailed(mine, offline) {
+    if (mine !== asked) return;
+    setState(offline ? "offline" : "error", offline || "update failed; retrying");
+    updateRetry = setTimeout(rerender, updateDelay);
+    updateDelay = Math.min(updateDelay * 2, 60000);
+  }
+
+  function updateWorked() {
+    updateDelay = FIRST_RETRY;
+    if (stateEl.dataset.state !== "error" && stateEl.dataset.state !== "offline") return;
+    hideOffline();
+    const connected = source && source.readyState === EventSource.OPEN;
+    setState(connected ? "live" : "reconnecting", connected ? "connected" : "reconnecting");
   }
 
   function scheduleRerender() {

@@ -244,3 +244,39 @@ async def test_a_missing_repo_is_watched_once_it_is_back(tmp_path, monkeypatch):
     finally:
         stop.set()
         await task
+
+
+def test_minuit_answers_before_the_slowest_project_has_loaded(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from minuit.app import create_app
+    from minuit.bd import BdError, BdRunner
+
+    go = threading.Event()
+
+    def slow(self):
+        go.wait(10)
+        raise BdError("no real bd here")
+
+    monkeypatch.setattr(BdRunner, "snapshot", slow)
+    repo = fake_repo(tmp_path, "a")
+    noms = repo / ".beads" / "embeddeddolt" / "db" / ".dolt" / "noms"
+    noms.mkdir(parents=True)
+    (noms / "manifest").write_bytes(b"v1")
+    cfg = _write(tmp_path, config_text(fake_bd(tmp_path), f"path = '{repo}'"))
+    config = load_config(cfg)
+    began = time.monotonic()
+    try:
+        with TestClient(create_app(config), base_url="http://127.0.0.1") as client:
+            assert client.get("/healthz").json()["projects"] == {"a": {"stale": False, "loading": True}}
+            assert "loading</span>" in client.get("/").text
+            assert time.monotonic() - began < 5
+            go.set()
+            while client.get("/healthz").json()["projects"]["a"]["loading"]:
+                assert time.monotonic() - began < 10
+                time.sleep(0.02)
+    finally:
+        go.set()

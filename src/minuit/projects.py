@@ -7,6 +7,7 @@ project added or removed there (by hand, or by the companion mod's
 - Only the projects that changed are touched: an added project gets a monitor,
   a removed one has its monitor stopped, and a changed one (path, layers, or the
   bd executable) gets a fresh monitor. The rest keep running undisturbed.
+- Neither waits for bd: a new monitor shows its stored data and loads in the background.
 - A project whose entry can't be used (its repo is missing or offline, or the entry has
   a mistake) is left out, and tried again on a timer; the others are watched as usual.
 - A file that fails to load, or goes missing, changes nothing: the projects already watched stay,

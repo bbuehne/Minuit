@@ -413,3 +413,29 @@ def test_an_open_issue_with_the_label_is_not_verified(tmp_path):
     g = Graph.from_bd([{"id": "a", "status": "open", "labels": ["verified"]},
                        {"id": "b", "status": "closed", "labels": ["verified"]}], [], [], verified_label="verified")
     assert not g.is_verified("a") and g.is_verified("b") and not g.is_verified("missing")
+
+
+def test_pages_while_a_project_loads(client):
+    """Minuit answers before bd does (minuit-3qk): what shows says so, and nothing is raw JSON."""
+    m = client.app.state.monitors["syn"]
+    assert m.status.loading
+    card, page, board = (client.get(u).text for u in ("/", "/p/syn", "/p/syn/board"))
+    assert "checking for changes</span>" in card and "data-loading" not in card
+    assert "Checking for changes." in page and "Checking for changes." in board
+    assert client.get("/healthz").json()["projects"]["syn"] == {"stale": False, "loading": True}
+    m.status.loading = False
+    assert "hecking for changes" not in client.get("/").text + client.get("/p/syn").text
+
+    new = ProjectMonitor(Project(name="New", path=m.project.path, project_id="new"), m.store, ShowRunner())
+    client.app.state.monitors["new"] = new
+    assert "loading</span>" in client.get("/").text and "Loading for the first time" in client.get("/p/new").text
+    for path in ("/p/new/board", "/p/new/insights", "/p/new/issues/x", "/p/new/explore/x"):
+        r = client.get(path)
+        assert r.status_code == 503 and "data-waits" in r.text and "Loading for the first time" in r.text
+        assert r.headers["x-minuit"] == "1"
+    part = client.get("/p/new/board?partial=1")
+    assert part.status_code == 503 and "<html" not in part.text
+    assert client.get("/api/projects/new/issues/x").json() == {"detail": "no data yet for 'new'; bd has not answered"}
+    new._fail("bd list failed: <b>boom</b>")
+    text = client.get("/p/new/board").text
+    assert "can't read this project yet" in text and "&lt;b&gt;boom" in text and "No data yet." in text

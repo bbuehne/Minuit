@@ -11,6 +11,8 @@ snapshot -> diff it and read new interactions -> store -> publish events.
   ready, blocked and the issue list describe the same moment.
 - On failure the last good snapshot stays, marked stale with the error, and the
   refresh is retried with backoff. Nothing half-parsed is ever shown.
+- Starting never waits for bd: the snapshot stored last time shows at once, marked as
+  not checked yet (Status.loading), and the first refresh runs in the background.
 - A fallback re-hashes the manifest every minute without calling bd, in case a
   file notification is missed.
 - A project on a shared Dolt server (beads' server mode) has no local file to
@@ -75,6 +77,7 @@ Publish = Callable[[dict[str, Any]], None]
 
 @dataclass
 class Status:
+    loading: bool = True  # nothing asked of bd yet since Minuit started: what shows is from before
     refreshed_at: datetime | None = None
     error: str | None = None
     error_at: datetime | None = None
@@ -84,6 +87,11 @@ class Status:
     @property
     def stale(self) -> bool:
         return self.error is not None
+
+    @property
+    def current(self) -> bool:
+        """The data was checked with bd, and the last check worked."""
+        return not self.loading and not self.stale
 
 
 class ProjectMonitor:
@@ -117,6 +125,7 @@ class ProjectMonitor:
         self._lock = asyncio.Lock()
         self._stop = asyncio.Event()
         self._tasks: list[asyncio.Task] = []
+        self.first_load: asyncio.Task | None = None  # done once bd was asked, whatever it answered
         self._retry_at: float | None = None
         self.heartbeat_dir = heartbeat_dir
         self.roadmap_dir = roadmap_dir
@@ -179,27 +188,35 @@ class ProjectMonitor:
     # -- lifecycle -------------------------------------------------------------
 
     async def start(self) -> None:
+        """Take up the stored data, then ask bd in the background: returns without waiting for
+        bd, so one slow project never keeps the others, or the pages, waiting (minuit-3qk)."""
         try:
             await asyncio.to_thread(self._claim_history)
             await asyncio.to_thread(self._load_stored)
         except Exception as exc:  # each refresh tries again, and stores nothing until it works
             self._fail(self._describe(exc))
-        if self.is_mirror:
-            if self._mirror_ready():
+        self.first_load = asyncio.create_task(self._load_and_watch(), name=f"start:{self.slug}")
+        self._tasks.append(self.first_load)
+        self._watch_roadmap_once()
+
+    async def _load_and_watch(self) -> None:
+        """The first refresh, then the loops that keep the project current."""
+        try:
+            if not self.is_mirror or self._mirror_ready():
                 await self.refresh("start")
                 await self.read_heartbeats()
-                self._watch_heartbeats_once()
+        except Exception:  # neither should raise; the loops must start whatever happens
+            log.exception("%s: the first refresh failed", self.slug)
+        if self.is_mirror:
             self._tasks.append(asyncio.create_task(self._mirror_loop(), name=f"mirror:{self.slug}"))
-            self._watch_roadmap_once()
+            if self._mirror_ready():  # else the loop starts it, once the mirror is set up
+                self._watch_heartbeats_once()
             return
-        await self.refresh("start")
-        await self.read_heartbeats()
         # A shared server has no file to watch: polling is its only signal.
-        self._tasks = [asyncio.create_task(self._fallback(), name=f"fallback:{self.slug}")]
+        self._tasks.append(asyncio.create_task(self._fallback(), name=f"fallback:{self.slug}"))
         if not self.on_server:
             self._tasks.append(asyncio.create_task(self._watch(), name=f"watch:{self.slug}"))
         self._watch_heartbeats_once()
-        self._watch_roadmap_once()
 
     def _watch_roadmap_once(self) -> None:
         if self.roadmap_dir is not None:
@@ -329,6 +346,7 @@ class ProjectMonitor:
                 await asyncio.to_thread(self._trim_heartbeats)
             except Exception:  # housekeeping: the refresh itself is done; tried again in an hour
                 log.exception("%s: cannot drop old heartbeats", self.slug)
+            self.status.loading = False
             self.status.refreshed_at = datetime.now(UTC)
             self.status.error = None
             self.status.error_at = None
@@ -643,6 +661,7 @@ class ProjectMonitor:
         return f"unexpected error ({type(exc).__name__}: {exc})"
 
     def _fail(self, message: str) -> None:
+        self.status.loading = False
         self.status.error = message
         self.status.error_at = datetime.now(UTC)
         self.status.failures += 1
@@ -684,6 +703,7 @@ class ProjectMonitor:
             "refreshed_at": s.refreshed_at.isoformat() if s.refreshed_at else None,
             "snapshot_taken_at": self.snapshot.taken_at.isoformat() if self.snapshot else None,
             "bd_version": self.snapshot.bd_version if self.snapshot else None,
+            "loading": s.loading,
             "stale": s.stale,
             "error": s.error,
             "error_at": s.error_at.isoformat() if s.error_at else None,

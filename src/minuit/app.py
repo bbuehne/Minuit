@@ -17,7 +17,7 @@ from typing import Annotated
 from jinja2 import pass_context
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -95,6 +95,15 @@ def warn_if_anonymous(config: Config, network: bool) -> None:
     warning = anonymous_access_warning(config.auth, network)
     if warning:
         log.warning("%s Set required = true under [auth] in config.toml to require a sign-in.", warning)
+
+
+class NoDataYet(Exception):
+    """A watched project that has never been read: new, or bd has failed since it was added."""
+
+    def __init__(self, monitor: ProjectMonitor):
+        self.monitor = monitor
+        self.detail = f"no data yet for {monitor.slug!r}; bd has not answered"
+        super().__init__(self.detail)
 
 
 class Static(StaticFiles):
@@ -302,7 +311,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             "status": "ok",
             "version": app.version,
             "config_error": config_problem(request),
-            "projects": {slug: {"stale": m.status.stale} for slug, m in monitors.items()},
+            "projects": {slug: {"stale": m.status.stale, "loading": m.status.loading} for slug, m in monitors.items()},
             "not_watched": {p.slug: p.message for p in problems(request)},
         }
 
@@ -317,7 +326,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         out = []
         for slug, m in list(visible(request).items()):
             item: dict = {"slug": slug, "name": m.project.name, "project_id": m.project.project_id,
-                          "url": f"/p/{slug}", "stale": m.status.stale}
+                          "url": f"/p/{slug}", "stale": m.status.stale, "loading": m.status.loading}
             if m.graph is not None:
                 attention = views.attention(m.graph, await project_events(request, slug), m.project.stale_minutes)
                 item.update(views.status_line(m.graph, m.counts(), attention))
@@ -411,8 +420,18 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         if monitor is None:
             raise HTTPException(404, f"no project {slug!r}")
         if monitor.graph is None:
-            raise HTTPException(503, f"no data yet for {slug!r}; bd has not answered")
+            raise NoDataYet(monitor)
         return monitor
+
+    @app.exception_handler(NoDataYet)
+    async def no_data_yet(request: Request, exc: NoDataYet) -> Response:
+        """A project Minuit has never read: JSON for the API; elsewhere a page that opens the
+        one asked for as soon as there is data (live.js, data-waits)."""
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": exc.detail}, 503)
+        response = page(request, "loading", {"project": exc.monitor.summary()})
+        response.status_code = 503
+        return response
 
     async def project_events(request: Request, slug: str, limit: int = ATTENTION_EVENTS) -> list[dict]:
         return await asyncio.to_thread(request.app.state.store.events, slug, 0, limit)

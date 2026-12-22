@@ -1,0 +1,172 @@
+// How static/live.js keeps the page up to date (minuit-5u7), run by test_live_js.py with Node.
+// The page, the clock and the network are stand-ins, so each order of events can be played out.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import vm from "node:vm";
+
+const SCRIPT = readFileSync(new URL("../src/minuit/static/live.js", import.meta.url), "utf-8");
+
+function open({ waits = false } = {}) {
+  let now = 0, nextId = 1;
+  const timers = new Map();
+  const requests = [];
+  const element = (extra = {}) => ({ dataset: {}, textContent: "", innerHTML: "", hidden: true,
+    querySelector: () => element(), addEventListener() {}, ...extra });
+  const els = { live: element({ innerHTML: "first" }), "live-state": element(), "last-change": element(),
+    offline: element() };
+  if (waits) els.live.dataset.waits = "";
+  const location = { href: "http://minuit.test/", reloads: 0, reload() { this.reloads++; } };
+  class EventSource {
+    static OPEN = 1; static CLOSED = 2;
+    readyState = 1; on = {};
+    constructor() { EventSource.last = this; }
+    addEventListener(kind, fn) { this.on[kind] = fn; }
+    close() { this.readyState = 2; }
+  }
+  const setTimeout = (fn, ms) => { timers.set(nextId, { at: now + ms, fn }); return nextId++; };
+  const clearTimeout = (id) => timers.delete(id);
+  const context = vm.createContext({
+    document: { getElementById: (id) => els[id] ?? null, querySelectorAll: () => [], querySelector: () => null,
+      addEventListener() {}, dispatchEvent() {}, documentElement: { dataset: {} } },
+    window: { location, addEventListener() {}, isSecureContext: false },
+    navigator: {}, localStorage: { getItem: () => null, setItem() {} },
+    CustomEvent: class {}, EventSource, URL, AbortController, setTimeout, clearTimeout, setInterval() {}, Date,
+    fetch: (url, options) => new Promise((resolve, reject) => {
+      requests.push({ url, resolve, reject });
+      options.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    }),
+  });
+  vm.runInContext(SCRIPT, context);
+  const settle = async () => { for (let i = 0; i < 10; i++) await null; };
+  const page = {
+    els, location, requests, settle, stream: EventSource.last,
+    get state() { return els["live-state"].textContent; },
+    async pass(ms) {
+      const end = now + ms;
+      for (;;) {
+        const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        timers.delete(due[0]);
+        now = due[1].at;
+        due[1].fn();
+        await settle();
+      }
+      now = end;
+    },
+    async change() { page.stream.on.status(); await page.pass(150); return requests.at(-1); },
+    async answer(request, body, { status = 200, minuit = true, redirected = false } = {}) {
+      const headers = new Map([["content-type", "text/html"], ...(minuit ? [["x-minuit", "1"]] : [])]);
+      request.resolve({ ok: status < 400, status, redirected, headers, text: async () => body });
+      await settle();
+    },
+  };
+  page.stream.on.open();
+  return page;
+}
+
+test("a change is shown", async () => {
+  const p = open();
+  await p.answer(await p.change(), "second");
+  assert.equal(p.els.live.innerHTML, "second");
+  assert.equal(p.state, "connected");
+});
+
+test("a failed update is tried again without another change, and the state recovers", async () => {
+  const p = open();
+  (await p.change()).reject(new Error("network"));
+  await p.settle();
+  assert.equal(p.state, "update failed; retrying");
+  await p.pass(2000);
+  assert.equal(p.requests.length, 2);
+  await p.answer(p.requests[1], "", { status: 500 });
+  await p.pass(3900);
+  assert.equal(p.requests.length, 2);  // it waits longer each time
+  await p.pass(100);
+  assert.equal(p.requests.length, 3);
+  await p.answer(p.requests[2], "second");
+  assert.equal(p.els.live.innerHTML, "second");
+  assert.equal(p.state, "connected");
+  await p.pass(300000);
+  assert.equal(p.requests.length, 3);  // and then it stops
+  assert.equal(p.location.reloads, 0);
+});
+
+test("a request that hangs counts as failed", async () => {
+  const p = open();
+  await p.change();
+  await p.pass(30000);
+  assert.equal(p.state, "update failed; retrying");
+  await p.pass(2000);
+  assert.equal(p.requests.length, 2);
+});
+
+test("an older answer never replaces a newer one", async () => {
+  const p = open();
+  const older = await p.change(), newer = await p.change();
+  await p.answer(newer, "newer");
+  await p.answer(older, "older");
+  assert.equal(p.els.live.innerHTML, "newer");
+});
+
+test("answers that arrive in order are all shown, so a busy page keeps moving", async () => {
+  const p = open();
+  const one = await p.change(), two = await p.change();
+  await p.answer(one, "one");
+  assert.equal(p.els.live.innerHTML, "one");
+  await p.answer(two, "two");
+  assert.equal(p.els.live.innerHTML, "two");
+});
+
+test("an older failure says nothing about the page", async () => {
+  const p = open();
+  const older = await p.change(), newer = await p.change();
+  older.reject(new Error("network"));
+  await p.settle();
+  assert.equal(p.state, "connected");
+  await p.answer(newer, "newer");
+  await p.pass(300000);
+  assert.equal(p.requests.length, 2);
+});
+
+test("an answer to a filter that has changed since is asked again", async () => {
+  const p = open();
+  const request = await p.change();
+  p.location.href = "http://minuit.test/?q=new";
+  await p.answer(request, "old filter");
+  assert.equal(p.els.live.innerHTML, "first");
+  await p.pass(150);
+  assert.match(p.requests[1].url, /q=new/);
+  await p.answer(p.requests[1], "new filter");
+  assert.equal(p.els.live.innerHTML, "new filter");
+});
+
+test("Cloudflare's error page means offline, and is tried again", async () => {
+  const p = open();
+  await p.answer(await p.change(), "530", { status: 530, minuit: false });
+  assert.equal(p.state, "PC offline");
+  assert.equal(p.els.live.innerHTML, "first");
+  await p.pass(2000);
+  await p.answer(p.requests[1], "back");
+  assert.equal(p.els.live.innerHTML, "back");
+  assert.equal(p.state, "connected");
+  assert.equal(p.els.offline.hidden, true);
+});
+
+test("a sign-in page or a page that is gone reloads", async () => {
+  for (const options of [{ redirected: true, minuit: false }, { status: 404 }]) {
+    const p = open();
+    await p.answer(await p.change(), "x", options);
+    assert.equal(p.location.reloads, 1);
+    assert.equal(p.els.live.innerHTML, "first");
+  }
+});
+
+test("a page waiting for its project shows why, and opens the real page once there is data", async () => {
+  const p = open({ waits: true });
+  await p.answer(await p.change(), "still loading", { status: 503 });
+  assert.equal(p.els.live.innerHTML, "still loading");
+  assert.equal(p.location.reloads, 0);
+  await p.answer(await p.change(), "the board");
+  assert.equal(p.location.reloads, 1);
+});

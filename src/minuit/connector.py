@@ -162,7 +162,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         base, out = _base(request), []
         for slug, m in list(reader.visible(request).items()):
             item: dict[str, Any] = {"slug": slug, "name": m.project.name, "group": m.project.group,
-                                    "url": f"{base}/p/{slug}", "up_to_date": not m.status.stale}
+                                    "url": f"{base}/p/{slug}", "up_to_date": m.status.current}
             if m.status.error:
                 item["error"] = m.status.error
             if m.graph is not None:
@@ -197,7 +197,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         in_progress = [views.card(g, i.id) for i in g.issues.values() if i.status == "in_progress"]
         return {
             "slug": slug, "name": m.project.name, "url": f"{base}/p/{slug}",
-            "up_to_date": not m.status.stale, "refreshed_at": m.summary()["refreshed_at"],
+            "up_to_date": m.status.current, "refreshed_at": m.summary()["refreshed_at"],
             "total": dash["total"], "closed": dash["closed"],
             **({"verified": dash["verified"], "verified_label": m.project.verified_label}
                if dash["verified"] is not None else {}),

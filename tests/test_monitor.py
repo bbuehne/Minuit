@@ -4,6 +4,7 @@ import asyncio
 import json
 import sqlite3
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -133,6 +134,7 @@ async def test_restart_resumes_from_stored_snapshot(tmp_path):
     m2 = ProjectMonitor(m.project, Store(tmp_path / "m.db"), runner, lambda msg: published.extend(msg.get("events", [])))
     await m2.start()
     try:
+        await m2.first_load
         assert published == []  # nothing changed while stopped: no replayed events
         assert m2.snapshot is not None
     finally:
@@ -165,6 +167,7 @@ async def test_real_bd_write_is_seen_within_five_seconds(tmp_path, beads_repo):
                        lambda msg: published.extend(msg.get("events", [])))
     await m.start()
     try:
+        await m.first_load
         issue_id = m.snapshot.issues[0]["id"]
         started = time.monotonic()
         await asyncio.to_thread(subprocess.run, [str(bd), "update", issue_id, "--status", "in_progress"],
@@ -201,7 +204,8 @@ async def test_a_failed_save_keeps_the_loop_running_and_loses_nothing(tmp_path, 
     runner = FakeRunner()
     m = monitor(tmp_path, runner, fallback_s=0.05)
     await m.start()
-    fallback = m._tasks[0]
+    await m.first_load
+    fallback = next(t for t in m._tasks if t.get_name() == "fallback:test")
     try:
         # Fails after the events are written, before the snapshot is: the worst moment.
         real = Store._write_snapshot
@@ -248,6 +252,71 @@ async def test_start_survives_a_stored_snapshot_it_cannot_read(tmp_path):
     again = ProjectMonitor(m.project, m.store, FakeRunner())
     await again.start()
     try:
+        await again.first_load
         assert again.graph is not None and again.status.error is None
     finally:
         await again.stop()
+
+
+# --- starting never waits for bd (minuit-3qk) ---
+
+class SlowRunner(FakeRunner):
+    """bd that answers only when told to."""
+
+    def __init__(self):
+        super().__init__()
+        self.go = threading.Event()
+
+    def snapshot(self) -> RawSnapshot:
+        assert self.go.wait(10)
+        return super().snapshot()
+
+
+async def test_start_shows_the_stored_data_and_says_it_is_not_checked_yet(tmp_path):
+    first = monitor(tmp_path, FakeRunner())
+    await first.refresh("start")
+    runner, messages = SlowRunner(), []
+    runner.issues[0]["status"] = "closed"  # changed while Minuit was off
+    m = ProjectMonitor(first.project, first.store, runner, messages.append)
+    await asyncio.wait_for(m.start(), timeout=2)
+    try:
+        s = m.summary()
+        assert s["loading"] and not s["stale"] and not m.status.current and s["counts"]["open"] == 1
+        runner.go.set()
+        await m.first_load
+        s = m.summary()
+        assert not s["loading"] and m.status.current and s["counts"]["closed"] == 1
+        assert [e["kind"] for x in messages if x["type"] == "events" for e in x["events"]] == ["closed"]
+        assert messages[-1]["type"] == "status" and not messages[-1]["status"]["loading"]
+        assert {t.get_name().split(":")[0] for t in m._tasks} == {"start", "fallback", "watch"}
+    finally:
+        await m.stop()
+
+
+async def test_a_first_refresh_that_fails_is_no_longer_loading_and_is_retried(tmp_path):
+    runner = FakeRunner()
+    runner.fail = "bd list failed (exit 1): boom"
+    m = monitor(tmp_path, runner)
+    await m.start()
+    try:
+        await m.first_load
+        assert m.summary()["stale"] and not m.summary()["loading"] and m.graph is None
+        runner.fail = None
+        m._retry_at = time.monotonic()
+        async with asyncio.timeout(10):  # the loop that retries is running
+            while m.graph is None:
+                await asyncio.sleep(0.02)
+    finally:
+        await m.stop()
+
+
+async def test_stopping_during_the_first_refresh_leaves_nothing_running(tmp_path):
+    runner = SlowRunner()
+    m = monitor(tmp_path, runner)
+    await m.start()
+    await asyncio.sleep(0.05)
+    await asyncio.wait_for(m.stop(), timeout=2)
+    runner.go.set()
+    await asyncio.sleep(0.1)
+    assert m.first_load.cancelled() and m._tasks == [] and m.graph is None
+    assert m.store.load_snapshot("test") is None  # its answer came too late to be kept

@@ -1,0 +1,9 @@
+{% from "_macros.html" import stale_banner, no_data with context %}
+<section class="panel">
+  <h2>{{ project.name }}</h2>
+  {% if project.stale %}
+  <p class="alert alert-bad" role="alert"><strong>Minuit can't read this project yet:</strong> {{ project.error }}. Retrying automatically.</p>
+  {% endif %}
+  {{ no_data(project) }}
+  <p class="muted text-sm">This page opens by itself once there is data.</p>
+</section>
