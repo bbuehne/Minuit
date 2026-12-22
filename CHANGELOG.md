@@ -66,6 +66,12 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Minuit warns when the installed bd version differs from the one it was tested against.
 - Each card and project page says when the project was last checked. If a project's checks stop for any reason, it is marked "not updating" within about ten minutes.
 
+### Accessibility
+
+- Use Minuit with a keyboard: skip to the content, open any change with its "Show all" button, and keep your place (focus, opened sections, sideways scroll) when the page updates itself.
+- With a screen reader, hear new warnings, the PC going offline and coming back, and how many results a search or filter found, each once. Checked with automated rules, not yet with a real screen reader.
+- Text and its background meet WCAG 2.2 AA contrast in light and dark, and pages fit a 320 px wide screen.
+
 ### PWA and remote access
 
 - Install Minuit as an app from the browser, and keep it on a phone's home screen (optional: `pwa = true` under `[features]`; off by default).

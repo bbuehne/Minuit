@@ -77,7 +77,7 @@
       { selector: "node.blocked", style: { "border-color": "#dc2626" } },
       { selector: "node.ready", style: { "border-color": "#059669" } },
       { selector: "node.in_progress", style: { "background-color": "#e0f2fe", color: "#0c4a6e" } },
-      { selector: "node.closed", style: { opacity: 0.45 } },
+      { selector: "node.closed", style: { opacity: 0.7 } },
       { selector: "node.context", style: { "border-style": "dotted" } },
       { selector: "edge", style: {
         width: 1.5, "line-color": c.edge, "target-arrow-color": c.edge,

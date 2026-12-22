@@ -57,8 +57,9 @@
   // Change-list blocks (feedview, the event_feed macro) have a bounded height:
   // two-line titles and details, newest three changes. A block that hides
   // something is .expandable (measured here, since what is cut off depends on
-  // the width). Hover only highlights it; a click or tap anywhere but its links,
-  // or Enter, opens it in place, and again closes it. Only one block is open at
+  // the width). Hover only highlights it; a click or tap anywhere but its links
+  // opens it in place, and again closes it. Its button, seen only when focused,
+  // does the same for the keyboard and screen readers. Only one block is open at
   // a time (the owner's rule), and it stays open when the page re-renders on a
   // change: it is found again by its key (project, issue, oldest event), or by
   // its issue if that block has changed shape.
@@ -75,7 +76,7 @@
 
   function setOpen(group, open) {
     group.classList.toggle("open", open);
-    group.setAttribute("aria-expanded", String(open));
+    group.querySelector(".ev-more")?.setAttribute("aria-expanded", String(open));
   }
 
   function refreshBlocks() {
@@ -94,13 +95,8 @@
     for (const group of document.querySelectorAll(".ev-group")) {
       const expandable = group.classList.contains("open") || hidesSomething(group);
       group.classList.toggle("expandable", expandable);
-      if (expandable) {
-        group.tabIndex = 0;
-        if (!group.hasAttribute("aria-expanded")) group.setAttribute("aria-expanded", "false");
-      } else {
-        group.removeAttribute("tabindex");
-        group.removeAttribute("aria-expanded");
-      }
+      const button = group.querySelector(".ev-more");
+      if (button) button.hidden = !expandable;
     }
   }
 
@@ -117,18 +113,12 @@
 
   document.addEventListener("click", (event) => {
     const group = event.target.closest(".ev-group.expandable");
-    if (!group || event.target.closest("a, button, input, select, summary")) return;
+    if (!group) return;
+    if (event.target.closest(".ev-more")) { toggleBlock(group); return; }
+    if (event.target.closest("a, button, input, select, summary")) return;
     if (String(window.getSelection())) return;  // selecting text to copy, not a toggle
     toggleBlock(group);
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    const group = event.target;
-    if (!(group instanceof HTMLElement) || !group.matches(".ev-group.expandable")) return;
-    event.preventDefault();
-    toggleBlock(group);
-  });
-
   refreshBlocks();
   document.addEventListener("minuit:rerendered", refreshBlocks);
   document.addEventListener("htmx:afterSettle", refreshBlocks);
@@ -137,6 +127,78 @@
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(refreshBlocks, 150);
   });
+
+  // Said to a screen reader, seen by no one. The page's own warnings are not live regions:
+  // they are put back with every update, and would be read out again each time.
+  const announceEl = document.getElementById("announce");
+  function say(text) {
+    if (!announceEl || !text) return;
+    // The same words twice are only heard twice if the text differs.
+    announceEl.textContent = announceEl.textContent === text ? `${text}\u00a0` : text;
+  }
+
+  // Warnings by their words, so that a time or a count in one doesn't make it a new one.
+  function warnings() {
+    return new Map([...live.querySelectorAll(".alert")].map((el) => {
+      const text = el.textContent.replace(/\s+/g, " ").trim();
+      return [text.replace(/\d+/g, "#"), text];
+    }));
+  }
+
+  document.addEventListener("htmx:afterSettle", (event) => {
+    if (!live || event.detail?.target !== live) return;
+    const projects = live.querySelectorAll("article[data-project]").length;
+    say(live.querySelector("[data-summary]")?.dataset.summary
+      || (projects ? `${projects} project${projects === 1 ? "" : "s"} shown` : "List updated"));
+  });
+
+  // An update replaces everything in #live. Keep what the reader had there: the focused
+  // control, sections they opened, and how far they scrolled a wide board or table. A
+  // control is known again by its block and address (or words), and its place among equals.
+  const CONTROLS = "a, button, summary, input, select, textarea, [tabindex]";
+  const SCROLLERS = ".board, .overflow-x-auto";
+
+  function nameOf(el) {
+    const block = el.closest("[data-key]")?.dataset.key;
+    const project = el.closest("[data-project]")?.dataset.project;
+    const what = el.getAttribute("href") ?? (block ? "" : el.textContent.replace(/\d+/g, "#").trim());
+    return [el.tagName, block, project, what].join("|");
+  }
+
+  function named(selector) {
+    const seen = new Map();
+    return [...live.querySelectorAll(selector)].map((el) => {
+      const name = nameOf(el);
+      const n = seen.get(name) || 0;
+      seen.set(name, n + 1);
+      return [`${name}|${n}`, el];
+    });
+  }
+
+  function keepPlace() {
+    const active = document.activeElement;
+    const inside = Boolean(active) && active !== live && live.contains(active);
+    const focused = inside ? named(CONTROLS).find(([, el]) => el === active)?.[0] : null;
+    const opened = new Map(named("summary").map(([name, el]) => [name, el.parentElement.open]));
+    const scrolled = [...live.querySelectorAll(SCROLLERS)].map((el) => el.scrollLeft);
+    return {
+      sections() {
+        for (const [name, el] of named("summary")) {
+          if (opened.has(name)) el.parentElement.open = opened.get(name);
+        }
+        live.querySelectorAll(SCROLLERS).forEach((el, i) => { if (scrolled[i]) el.scrollLeft = scrolled[i]; });
+      },
+      focus() {
+        if (!inside) return;
+        let target = named(CONTROLS).find(([name]) => name === focused)?.[1];
+        if (!target || target.hidden) {  // gone from the page: stay here rather than start at the top
+          target = live;
+          live.tabIndex = -1;
+        }
+        target.focus({ preventScroll: true });
+      },
+    };
+  }
 
   // Raw `bd show` output: fetched only when its panel is opened.
   const raw = document.getElementById("raw");
@@ -185,12 +247,15 @@
     let since = null;
     try { since = localStorage.getItem(SEEN_KEY); } catch (err) { /* private mode */ }
     offlineEl.querySelector("[data-since]").textContent = since ? new Date(since).toLocaleString() : "unknown";
+    if (offlineEl.hidden) say("PC offline. Showing the last state this device saw.");
     offlineEl.hidden = false;
     setState("offline", "PC offline");
   }
 
   function hideOffline() {
-    if (offlineEl) offlineEl.hidden = true;
+    if (!offlineEl || offlineEl.hidden) return;
+    offlineEl.hidden = true;
+    say("The PC is back. Live updates resumed.");
   }
 
   // "up", "offline" or "signin".
@@ -258,8 +323,13 @@
       return;
     }
     shown = mine;
+    const place = keepPlace();
+    const known = warnings();
     live.innerHTML = html;
+    place.sections();
     document.dispatchEvent(new CustomEvent("minuit:rerendered"));
+    place.focus();
+    say([...warnings()].filter(([key]) => !known.has(key)).map(([, text]) => text).slice(0, 3).join(" "));
     if (mine === asked) updateWorked();
   }
 

@@ -63,7 +63,7 @@
   </div>
   <details class="mt-2">
     <summary class="muted cursor-pointer">Table of {{ unit }}s</summary>
-    <div class="overflow-x-auto"><table class="data-table">
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Opened, resolved and dismissed each {{ unit }}"><table class="data-table">
       <thead><tr><th>{{ "Day" if unit == "day" else "Week of" }}</th><th class="n">Opened</th><th class="n">Resolved</th><th class="n">Dismissed</th><th class="n">Deferred</th><th class="n">Total opened</th><th class="n">Total resolved</th><th class="n">Total dismissed</th></tr></thead>
       <tbody>{% for w in d.flow.periods|reverse %}<tr><td>{{ w.start }}</td><td class="n">{{ w.opened }}</td><td class="n">{{ w.resolved }}</td><td class="n">{{ w.dismissed }}</td><td class="n">{{ w.deferred }}</td><td class="n">{{ w.total_opened }}</td><td class="n">{{ w.total_resolved }}</td><td class="n">{{ w.total_dismissed }}</td></tr>{% endfor %}</tbody>
     </table></div>
@@ -124,7 +124,7 @@
   </div>
   <details class="mt-2">
     <summary class="muted cursor-pointer">Table of {{ unit }}s</summary>
-    <div class="overflow-x-auto"><table class="data-table">
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Issues opened each {{ unit }} by type, as a table"><table class="data-table">
       <thead><tr><th>{{ "Day" if unit == "day" else "Week of" }}</th>{% for col in d.types.columns %}<th class="n">{{ col }}</th>{% endfor %}<th class="n">All</th></tr></thead>
       <tbody>{% for w in d.types.periods|reverse %}<tr><td>{{ w.start }}</td>{% for col in d.types.columns %}<td class="n">{{ w.counts[col] }}</td>{% endfor %}<td class="n">{{ w.total }}</td></tr>{% endfor %}</tbody>
     </table></div>

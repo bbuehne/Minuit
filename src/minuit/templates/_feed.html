@@ -1,5 +1,5 @@
 {% from "_macros.html" import event_feed with context %}
-{% if scan_limit %}<p class="muted text-sm" role="status" data-scan-limit>These filters look at the newest {{ "{:,}".format(scan_limit) }} changes. Older ones may match too.</p>{% endif %}
+{% if scan_limit %}<p class="muted text-sm" data-scan-limit>These filters look at the newest {{ "{:,}".format(scan_limit) }} changes. Older ones may match too.</p>{% endif %}
 {% if event_days %}
 {{ event_feed(event_days, show_project=not filters.project) }}
 {% else %}<p class="muted">No matching changes.</p>{% endif %}

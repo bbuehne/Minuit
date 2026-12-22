@@ -4,7 +4,7 @@
   <section class="panel" data-project="{{ p.slug }}" data-stale="{{ 'true' if p.stale else 'false' }}">
     <div class="flex flex-wrap items-baseline gap-x-4">
       <h2>{{ p.name }}</h2>
-      <nav class="flex gap-3 text-sm">
+      <nav class="flex gap-3 text-sm" aria-label="{{ p.name }}">
         <a href="{{ url_for('board_page', slug=p.slug) }}">Board</a>
         <a href="{{ url_for('insights_page', slug=p.slug) }}">Insights</a>
         <a href="{{ url_for('feed_page') }}?project={{ p.slug }}">Feed</a>
@@ -12,7 +12,7 @@
       </nav>
     </div>
     {{ stale_banner(p) }}
-    {% for w in p.warnings %}<p class="alert" role="alert">Warning: {{ w }}</p>{% endfor %}
+    {% for w in p.warnings %}<p class="alert">Warning: {{ w }}</p>{% endfor %}
     {% if p.counts %}
     <p class="counts mt-2 flex flex-wrap gap-1.5">
       <span class="stat">{{ p.counts.total }} issues:</span>

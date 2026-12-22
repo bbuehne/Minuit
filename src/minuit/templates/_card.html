@@ -10,13 +10,13 @@
     {% if p.remote %}<span class="pill st-other" title="Minuit's copy, pulled from {{ p.remote }}">team mirror</span>{% endif %}
     {% if p.attention_count %}<span class="pill st-epic">{{ p.attention_count }} need{{ "s" if p.attention_count == 1 else "" }} attention</span>{% endif %}
     {% if p.waiting and p.waiting.items %}<a class="pill st-in_progress" data-waiting="{{ p.waiting.items | length }}" href="{{ url_for('project_page', slug=p.slug) }}#waiting" title="Questions and tasks waiting for you in Eponine{% if not p.waiting.current %} (last known){% endif %}">{{ p.waiting.items | length }} waiting for you</a>{% endif %}
-    <nav class="ml-auto flex gap-3 text-sm">
+    <nav class="ml-auto flex gap-3 text-sm" aria-label="{{ p.name }}">
       <a href="{{ url_for('board_page', slug=p.slug) }}">Board</a>
       <a href="{{ url_for('feed_page') }}?project={{ p.slug }}">Feed</a>
     </nav>
   </header>
   {% if p.stale %}{{ stale_banner(p) }}{% endif %}
-  {% for w in p.warnings %}<p class="alert" role="alert">Warning: {{ w }}</p>{% endfor %}
+  {% for w in p.warnings %}<p class="alert">Warning: {{ w }}</p>{% endfor %}
 
   {% if p.waiting and p.waiting.top %}<p class="truncate text-sm" title="{{ p.waiting.top.title }}"><span class="muted">Waiting:</span> {{ p.waiting.top.title }}</p>{% endif %}
 
@@ -34,7 +34,7 @@
     <h3 class="mt-0">Open work · {{ open_total }}</h3>
     <div class="seg" role="img" aria-label="Open work: {% for w in d.work if w.count %}{{ w.count }} {{ w.label | lower }}{% if not loop.last %}, {% endif %}{% endfor %}">
       {% for w in d.work if w.count %}
-      <span style="flex: {{ w.count }} 1 0; background: var(--work-{{ w.key }})" title="{{ w.label }}: {{ w.count }} ({{ (w.share * 100) | round | int }}%)">{% if w.share >= 0.12 %}{{ (w.share * 100) | round | int }}%{% endif %}</span>
+      <span style="flex: {{ w.count }} 1 0; background: var(--work-{{ w.key }}); color: var(--on-{{ w.key }})" title="{{ w.label }}: {{ w.count }} ({{ (w.share * 100) | round | int }}%)">{% if w.share >= 0.12 %}{{ (w.share * 100) | round | int }}%{% endif %}</span>
       {% endfor %}
     </div>
     <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -79,8 +79,8 @@
     </div>
     <div class="muted mt-1 flex justify-between text-xs"><span>{{ a.days[0].label }}</span>{% if a.peak %}<span>peak {{ a.peak }} a day</span>{% endif %}<span>today</span></div>
     <details class="mt-1 text-xs"><summary class="muted cursor-pointer">As a table</summary>
-      <table class="mt-1 tabular-nums"><tbody>
-      {% for day in a.days %}<tr><td class="pr-3">{{ day.label }}</td><td class="text-right">{{ day.count }}</td></tr>{% endfor %}
+      <table class="mt-1 tabular-nums"><caption class="sr-only">Issues closed per day</caption><tbody>
+      {% for day in a.days %}<tr><th scope="row" class="pr-3 text-left font-normal">{{ day.label }}</th><td class="text-right">{{ day.count }}</td></tr>{% endfor %}
       </tbody></table>
     </details>
   </div>

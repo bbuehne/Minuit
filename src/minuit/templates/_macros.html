@@ -28,11 +28,12 @@
 
 {# Changes as sentences, grouped by day and issue (feedview.feed_days).
    show_project: name the project on each block (lists that mix projects).
-   show_issue: a heading per block with the issue id and title (off on an issue's own history). #}
-{% macro event_feed(days, show_project=True, show_issue=True, headings=True) -%}
+   show_issue: a heading per block with the issue id and title (off on an issue's own history).
+   level: the day headings' level, one below the heading the list sits under. #}
+{% macro event_feed(days, show_project=True, show_issue=True, headings=True, level=3) -%}
 <div class="ev-feed">
 {%- for day in days %}
-{%- if headings %}<h4 class="ev-day">{{ day.label }}</h4>{% endif %}
+{%- if headings %}<h{{ level }} class="ev-day">{{ day.label }}</h{{ level }}>{% endif %}
 <ul class="ev-list">
 {%- for g in day.groups %}
 <li class="ev-group" data-event-id="{{ g.event_id }}" data-key="{{ g.key }}" data-issue="{{ g.project }}:{{ g.issue_id }}">
@@ -54,6 +55,8 @@
   <p class="ev-foot"><time datetime="{{ g.at.isoformat() if g.at else g.at_raw }}" title="{{ g.time_full }}"{% if g.at and day.label == "Today" %} data-rel{% endif %}>{{ g.time_label }}</time>
     {%- for actor in g.actors %} · <span class="ev-actor">{{ actor }}</span>{% endfor %}</p>
 </div>
+{# For the keyboard and screen readers; seen only when focused. live.js shows it when the block hides something. #}
+<button type="button" class="ev-more" hidden aria-expanded="false">Show all{% if show_issue %}<span class="sr-only"> of {{ g.title or g.issue_id }}</span>{% endif %}</button>
 </li>
 {%- endfor %}
 </ul>
@@ -64,14 +67,14 @@
 {# Projects in config.toml that can't be watched, each with why (registry.ProjectProblem). #}
 {% macro not_watched(problems) -%}
 {% for p in problems %}
-<p class="alert alert-bad" role="alert" data-not-watched="{{ p.slug }}"><strong>Not watching {{ p.name }}:</strong> {{ p.message }}. Minuit looks again every minute.</p>
+<p class="alert alert-bad" data-not-watched="{{ p.slug }}"><strong>Not watching {{ p.name }}:</strong> {{ p.message }}. Minuit looks again every minute.</p>
 {% endfor %}
 {%- endmacro %}
 
 {# Eponine is on but its queue can't be read: a missing count must not look like "nothing waits". #}
 {% macro eponine_problem(eponine) -%}
 {% if eponine and eponine.status.error %}
-<p class="alert" role="alert" data-eponine-problem><strong>What waits for you may be out of date or missing:</strong> {{ eponine.status.error }}. Minuit keeps trying.</p>
+<p class="alert" data-eponine-problem><strong>What waits for you may be out of date or missing:</strong> {{ eponine.status.error }}. Minuit keeps trying.</p>
 {% endif %}
 {%- endmacro %}
 
@@ -102,12 +105,12 @@
 
 {% macro stale_banner(p) -%}
 {% if p.quiet %}
-<p class="alert alert-bad" role="alert" data-quiet><strong>Not updating.</strong> Minuit's checks of this project have stopped, and it doesn't know why. Showing the data from {{ p.snapshot_taken_at or "before" }}. Restart Minuit to start them again. Its log, minuit.log, says more.</p>
+<p class="alert alert-bad" data-quiet><strong>Not updating.</strong> Minuit's checks of this project have stopped, and it doesn't know why. Showing the data from {{ p.snapshot_taken_at or "before" }}. Restart Minuit to start them again. Its log, minuit.log, says more.</p>
 {% elif p.stale %}
-<p class="alert alert-bad" role="alert"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.
+<p class="alert alert-bad"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.
 Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}. Retrying automatically.</p>
 {% elif p.loading and p.snapshot_taken_at %}
-<p class="alert" role="status" data-loading><strong>Checking for changes.</strong> Minuit has just started. Showing the data from {{ p.snapshot_taken_at }} until bd answers.</p>
+<p class="alert" data-loading><strong>Checking for changes.</strong> Minuit has just started. Showing the data from {{ p.snapshot_taken_at }} until bd answers.</p>
 {% endif %}
 {%- endmacro %}
 
@@ -127,7 +130,7 @@ Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}.
 <div class="roadmap">
   <h3 class="mt-0">Roadmap{% if r.rows %} · {{ done }} of {{ r.rows | length }} done{% endif %}
     {% if r.updated %}<span class="muted text-xs font-normal">· updated {{ r.updated }}</span>{% endif %}</h3>
-  {% if r.error %}<p class="alert" role="alert">The roadmap record can't be read: {{ r.error }}</p>{% endif %}
+  {% if r.error %}<p class="alert">The roadmap record can't be read: {{ r.error }}</p>{% endif %}
   {% if r.rows %}
   <ul class="space-y-2">
     {% for row in (r.rows if limit is none else r.rows[:limit]) %}
@@ -148,7 +151,7 @@ Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}.
       {% elif full and m.source %}<p class="muted text-xs">Source: {{ m.source }}</p>{% endif %}
       {% if full and m.note %}<p class="text-xs">{{ m.note }}</p>{% endif %}
       {% if m.target %}<p class="muted text-xs">Target {{ m.target }}</p>{% endif %}
-      {% for w in row.warnings %}<p class="alert text-xs" role="alert">{{ w }}</p>{% endfor %}
+      {% for w in row.warnings %}<p class="alert text-xs">{{ w }}</p>{% endfor %}
     </li>
     {% endfor %}
   </ul>

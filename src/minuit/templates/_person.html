@@ -23,7 +23,7 @@
 </section>
 <section class="panel">
   <h3>Recent changes</h3>
-  {% if event_days %}{{ event_feed(event_days) }}{% else %}<p class="muted">No changes recorded under this name.</p>{% endif %}
+  {% if event_days %}{{ event_feed(event_days, level=4) }}{% else %}<p class="muted">No changes recorded under this name.</p>{% endif %}
   {% if shown_limit %}<p class="muted text-sm" data-shown-limit>Showing the newest {{ shown_limit }}. There are older ones.</p>{% endif %}
 </section>
 </div>

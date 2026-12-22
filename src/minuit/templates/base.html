@@ -17,16 +17,18 @@
   <script src="{{ asset('live.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body class="min-h-screen">
+<body class="min-h-screen break-words">
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="border-b border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
     <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2">
       <h1 class="text-lg font-bold tracking-tight"><a class="text-inherit no-underline" href="{{ url_for('overview') }}">Minuit</a></h1>
-      <nav class="flex gap-4 text-sm">
-        <a href="{{ url_for('overview') }}">Overview</a>
-        <a href="{{ url_for('feed_page') }}">Feed</a>
-        <a href="{{ url_for('people_page') }}">People</a>
-        <a href="{{ url_for('search_page') }}">Search</a>
-        <a href="{{ url_for('settings') }}">Settings</a>
+      <nav class="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Main">
+        {% macro item(route, title) %}<a href="{{ url_for(route) }}"{% if request.url.path == url_for(route).path %} aria-current="page"{% endif %}>{{ title }}</a>{% endmacro %}
+        {{ item("overview", "Overview") }}
+        {{ item("feed_page", "Feed") }}
+        {{ item("people_page", "People") }}
+        {{ item("search_page", "Search") }}
+        {{ item("settings", "Settings") }}
       </nav>
       <p class="muted ml-auto text-xs">Live: <span id="live-state" data-state="connecting">connecting</span>
         · last change <span id="last-change">none yet</span></p>
@@ -41,11 +43,13 @@
     <a href="{{ url_for('settings') }}">Settings</a>
   </div>
   {% endif %}
-  <div id="offline" hidden class="alert alert-bad mx-auto mt-2 max-w-7xl" role="status">
+  <div id="offline" hidden class="alert alert-bad mx-auto mt-2 max-w-7xl">
     <strong>PC offline since <span data-since>unknown</span>.</strong>
     Showing the last state this device saw. Live updates resume when the PC is back.
   </div>
-  <main class="mx-auto max-w-7xl px-4 py-4">
+  {# live.js says here what a sighted reader would notice: a new warning, the connection, a search's result. #}
+  <p id="announce" class="sr-only" role="status"></p>
+  <main id="main" tabindex="-1" class="mx-auto max-w-7xl px-4 py-4">
     {% block crumbs %}{% endblock %}
     {% block content %}{% endblock %}
   </main>

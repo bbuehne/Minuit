@@ -3,7 +3,7 @@
 {% block crumbs %}{% set crumb = "explore " ~ ex.issue.id %}{% include "_crumbs.html" %}{% endblock %}
 {% block content %}
 <section class="panel mb-4 hidden lg:block" aria-label="Dependency graph">
-  <div id="graph" class="h-[30rem] w-full"
+  <div id="graph" role="img" aria-label="A drawing of the dependencies listed below" class="h-[30rem] w-full"
        data-src="{{ issue_url('api_graph', project.slug, ex.issue.id) }}{{ ex_query }}"
        data-explore="{{ issue_url('explore_page', project.slug, '__ID__') }}{{ ex_query }}"
        data-cytoscape="{{ asset('vendor/cytoscape.min.js') }}"></div>

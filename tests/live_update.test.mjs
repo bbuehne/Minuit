@@ -7,15 +7,31 @@ import vm from "node:vm";
 
 const SCRIPT = readFileSync(new URL("../src/minuit/static/live.js", import.meta.url), "utf-8");
 
-function open({ waits = false, times = [] } = {}) {
+// A control, section, scrolled box or warning inside #live.
+function part(tagName, { href = null, text = "", key, open: isOpen = false, ...extra } = {}) {
+  return { tagName, textContent: text, hidden: false, scrollLeft: 0, parentElement: { open: isOpen },
+    getAttribute: (name) => name === "href" ? href : null,
+    closest: (q) => q === "[data-key]" && key ? { dataset: { key } } : null,
+    focus() { this.focusedOn = true; }, ...extra };
+}
+
+function open({ waits = false, times = [], parts = {}, active = null } = {}) {
   let now = 0, nextId = 1;
   const timers = new Map();
   const requests = [];
   const element = (extra = {}) => ({ dataset: {}, textContent: "", innerHTML: "", hidden: true,
     querySelector: () => element(), addEventListener() {}, ...extra });
   const els = { live: element({ innerHTML: "first" }), "live-state": element(), "last-change": element(),
-    offline: element() };
+    offline: element(), announce: element() };
   if (waits) els.live.dataset.waits = "";
+  // What is inside #live: parts[html] says which controls and warnings that HTML holds.
+  const inside = (q) => (parts[els.live.innerHTML] ?? []).filter((el) =>
+    q === ".alert" ? el.alert : q === "summary" ? el.tagName === "SUMMARY"
+      : q.startsWith("a, button") ? !el.alert && !el.scroller : q.startsWith(".board") ? el.scroller : false);
+  els.live.querySelectorAll = inside;
+  els.live.querySelector = () => null;
+  els.live.contains = () => true;
+  els.live.focus = () => { page.focused = els.live; };
   const location = { href: "http://minuit.test/", reloads: 0, reload() { this.reloads++; } };
   class EventSource {
     static OPEN = 1; static CLOSED = 2;
@@ -27,7 +43,7 @@ function open({ waits = false, times = [] } = {}) {
   const setTimeout = (fn, ms) => { timers.set(nextId, { at: now + ms, fn }); return nextId++; };
   const clearTimeout = (id) => timers.delete(id);
   const context = vm.createContext({
-    document: { getElementById: (id) => els[id] ?? null, querySelectorAll: (q) => q.startsWith("time[") ? times : [], querySelector: () => null,
+    document: { activeElement: active, getElementById: (id) => els[id] ?? null, querySelectorAll: (q) => q.startsWith("time[") ? times : [], querySelector: () => null,
       addEventListener() {}, dispatchEvent() {}, documentElement: { dataset: {} } },
     window: { location, addEventListener() {}, isSecureContext: false },
     navigator: {}, localStorage: { getItem: () => null, setItem() {} },
@@ -191,4 +207,58 @@ test("a check that found nothing new only moves that project's time", async () =
   await p.pass(1000);
   assert.deepEqual(times.map((t) => t.textContent), ["just now", "10 min ago"]);
   assert.equal(p.requests.length, asked);
+});
+
+test("an update keeps the keyboard focus, opened sections and sideways scroll", async () => {
+  const was = part("A", { href: "/p/a/issues/a-1" });
+  const again = part("A", { href: "/p/a/issues/a-1" }), other = part("A", { href: "/p/a/issues/a-2" });
+  const section = part("SUMMARY", { text: "Closed (4)" }), board = part("DIV", { scroller: true });
+  const p = open({ active: was, parts: {
+    first: [was, part("SUMMARY", { text: "Closed (3)", open: true }), part("DIV", { scroller: true, scrollLeft: 240 })],
+    second: [other, again, section, board] } });
+  await p.answer(await p.change(), "second");
+  assert.equal(again.focusedOn, true);
+  assert.equal(other.focusedOn, undefined);
+  assert.equal(section.parentElement.open, true);
+  assert.equal(board.scrollLeft, 240);
+});
+
+test("when the focused control is gone, focus stays in the updated part of the page", async () => {
+  const was = part("A", { href: "/p/a/issues/a-1" });
+  const p = open({ active: was, parts: { first: [was], second: [] } });
+  await p.answer(await p.change(), "second");
+  assert.equal(p.focused, p.els.live);
+  assert.equal(p.els.live.tabIndex, -1);
+});
+
+test("an update leaves the focus alone when it was elsewhere", async () => {
+  const p = open({ parts: { second: [part("A", { href: "/" })] } });
+  await p.answer(await p.change(), "second");
+  assert.equal(p.focused, undefined);
+});
+
+test("a screen reader hears a new warning once, and nothing for one it has heard", async () => {
+  const old = (text) => part("P", { alert: true, text });
+  const p = open({ parts: { first: [old("a: quiet 5 min")], second: [old("a: quiet 6 min")],
+    third: [old("a: quiet 7 min"), old("b: bd failed")], fourth: [old("a: quiet 8 min"), old("b: bd failed")] } });
+  await p.answer(await p.change(), "second");
+  assert.equal(p.els.announce.textContent, "");
+  await p.answer(await p.change(), "third");
+  assert.equal(p.els.announce.textContent, "b: bd failed");
+  p.els.announce.textContent = "";
+  await p.answer(await p.change(), "fourth");
+  assert.equal(p.els.announce.textContent, "");
+});
+
+test("a screen reader hears that the PC went offline and came back, once each", async () => {
+  const p = open();
+  await p.answer(await p.change(), "530", { status: 530, minuit: false });
+  assert.match(p.els.announce.textContent, /^PC offline/);
+  p.els.announce.textContent = "";
+  await p.pass(2000);
+  await p.answer(p.requests[1], "530", { status: 530, minuit: false });
+  assert.equal(p.els.announce.textContent, "");
+  await p.pass(4000);
+  await p.answer(p.requests[2], "back");
+  assert.match(p.els.announce.textContent, /back/);
 });

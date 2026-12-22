@@ -1,10 +1,10 @@
 {% from "_macros.html" import event_feed, stale_banner, issue_link, not_watched, eponine_problem with context %}
 {% from "_card.html" import project_card with context %}
 {% if config_error %}
-  <p class="alert alert-bad" role="alert"><strong>Configuration problem:</strong> {{ config_error }}</p>
+  <p class="alert alert-bad"><strong>Configuration problem:</strong> {{ config_error }}</p>
 {% endif %}
 {% if history_problem %}
-  <p class="alert alert-bad" role="alert"><strong>History problem:</strong> {{ history_problem }}</p>
+  <p class="alert alert-bad"><strong>History problem:</strong> {{ history_problem }}</p>
 {% endif %}
 {{ not_watched(problems) }}
 {{ eponine_problem(eponine) }}

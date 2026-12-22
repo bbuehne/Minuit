@@ -220,7 +220,7 @@ def test_the_list_stays_short_and_links_to_the_rest(client):
                          bd_version="1.2.2"))
     page = client.get("/people").text
     assert '<a href="/people/max">4 more in progress</a>' in page and page.count("/issues/syn-m") == 5
-    assert '<a href="/people/general-purpose">All 9 subagents</a>' in page
+    assert '<a href="/people/general-purpose">All 9 general-purpose subagents</a>' in page
     assert "More on the boards:" in page and "/p/syn/board" in page
     assert client.get("/people/max").text.count("/issues/syn-m") == 9
     group = client.get("/people/general-purpose").text

@@ -37,6 +37,8 @@ uv run pytest -m "not integration"     # skip the tests that run the real bd
 - **If your own Minuit is running**, use `uv run --no-sync pytest`. A sync tries to replace the running `minuit.exe` and fails.
 - **The configuration reference is tested.** `tests/test_configuration_doc.py` fails if a setting or `MINUIT_` variable in the code is missing from [configuration.md](configuration.md), or if a documented default is wrong. Add new settings to the page in the same change.
 
+- **Accessibility rules in the markup** are in `tests/test_accessibility.py` (skip link, named menus, heading order, nothing announced twice). Contrast, zoom and focus need a browser: after changing colours or layout, run an axe or Lighthouse accessibility check in light and dark, and at 320 px wide. The rules are in [design.md](design.md#accessibility-minuit-88o-checked-2026-12-22).
+
 The companion mod has its own tests, run through Claude Code (no Node needed):
 
 ```sh

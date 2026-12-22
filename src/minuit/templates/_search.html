@@ -2,6 +2,8 @@
 {% if query.empty %}
 <p class="muted">Type a word or choose a filter. The address bar keeps the search, so it can be bookmarked.</p>
 {% else %}
+  {% set found = groups | sum(attribute="total") %}
+  <div hidden data-summary="{{ found }} {{ "match" if found == 1 else "matches" }}"></div>
   {% for g in groups %}
   <section class="mt-2">
     <h3>{{ g.project.name }}: {{ g.total }} {{ "match" if g.total == 1 else "matches" }}{% if g.total > g.results | length %} (first {{ g.results | length }} shown){% endif %}</h3>

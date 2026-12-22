@@ -3,7 +3,7 @@
 {{ stale_banner(project) }}
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
 <article class="panel lg:col-span-2">
-  <p class="issue-id text-stone-500">{{ i.id }}</p>
+  <p class="issue-id text-stone-500 dark:text-stone-400">{{ i.id }}</p>
   <h2>{{ i.title }}</h2>
   <p class="mt-1 text-sm">{{ i.issue_type }} · {{ (i.status or "?") | replace("_", " ") }} · priority {{ i.priority }}
     {% if i.ready %} · <strong>ready</strong>{% endif %}
@@ -11,7 +11,7 @@
     {% if i.verified %} · <strong>verified</strong>{% endif %}
     {% if i.labels %} · labels: {{ i.labels | join(", ") }}{% endif %}</p>
   {% if i.in_progress_but_blocked %}
-  <p class="alert" role="alert"><strong>In progress but blocked.</strong> Work has started while bd still reports this issue blocked.</p>
+  <p class="alert"><strong>In progress but blocked.</strong> Work has started while bd still reports this issue blocked.</p>
   {% endif %}
   {% if i.blocked %}
   <p class="mt-2 text-sm">bd says it is blocked by: {% for b in i.bd_blocked_by %}<a class="issue-id" href="{{ issue_url('issue_page', project.slug, b) }}">{{ b }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.
@@ -30,7 +30,7 @@
   {% endif %}
 
   <h3>History</h3>
-  {% if event_days %}{{ event_feed(event_days, show_project=False, show_issue=False) }}
+  {% if event_days %}{{ event_feed(event_days, show_project=False, show_issue=False, level=4) }}
   {% else %}<p class="muted">No changes recorded since Minuit started watching.</p>{% endif %}
 </article>
 

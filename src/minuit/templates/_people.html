@@ -1,7 +1,7 @@
 {% from "_macros.html" import issue_link with context %}
 {% from "_people_macros.html" import person_row, numbers with context %}
 {% set data = people %}
-{% for name in data.truncated %}<p class="alert" role="status">{{ name }} had more changes this week than Minuit reads for this page; the oldest are left out.</p>{% endfor %}
+{% for name in data.truncated %}<p class="alert">{{ name }} had more changes this week than Minuit reads for this page; the oldest are left out.</p>{% endfor %}
 {% if not data.rows and not data.unassigned %}
 <p class="muted">Nobody has worked on an issue in the last {{ data.window_days }} days.</p>
 {% endif %}
@@ -9,16 +9,16 @@
 {% for row in data.rows %}
   {% if row.group %}
   <li class="person">
-    <details>
+    <details data-key="group:{{ row.name }}">
       <summary class="person-head">
-        <a class="person-name" href="{{ row.href }}">{{ row.name }}</a>
+        <span class="person-name">{{ row.name }}</span>
         <span class="muted">{{ row.members | length }} subagent{{ "s" if row.members | length != 1 }}</span>
         {{ numbers(row.in_progress, row.stalled, row.closed_count, row) }}
       </summary>
       <ul class="people mt-2 ml-4">
       {% for m in row.members[:data.row_members] %}{{ person_row(m) }}{% endfor %}
       </ul>
-      {% if row.members | length > data.row_members %}<p class="muted text-sm ml-4"><a href="{{ row.href }}">All {{ row.members | length }} subagents</a></p>{% endif %}
+      <p class="muted text-sm ml-4"><a href="{{ row.href }}">{% if row.members | length > data.row_members %}All {{ row.members | length }} {{ row.name }} subagents{% else %}Changes by {{ row.name }} subagents{% endif %}</a></p>
     </details>
   </li>
   {% else %}
