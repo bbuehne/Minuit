@@ -16,8 +16,9 @@
         {{ numbers(row.in_progress, row.stalled, row.closed_count, row) }}
       </summary>
       <ul class="people mt-2 ml-4">
-      {% for m in row.members %}{{ person_row(m) }}{% endfor %}
+      {% for m in row.members[:data.row_members] %}{{ person_row(m) }}{% endfor %}
       </ul>
+      {% if row.members | length > data.row_members %}<p class="muted text-sm ml-4"><a href="{{ row.href }}">All {{ row.members | length }} subagents</a></p>{% endif %}
     </details>
   </li>
   {% else %}
@@ -27,8 +28,9 @@
 </ul>
 {% if data.unassigned %}
 <h3>In progress with no assignee</h3>
-<ul class="rows">{% for i in data.unassigned %}
+<ul class="rows">{% for i in data.unassigned_first %}
   <li{% if i.stalled %} class="stalled"{% endif %}>{{ issue_link(i.project, i) }} <span class="muted">· {{ i.project_name }}</span>
     {%- if i.stalled %} <span class="pill st-blocked">stalled: {{ i.stalled }}</span>{% endif %}</li>
 {% endfor %}</ul>
+{% if data.unassigned_more %}<p class="muted text-sm">More on the boards: {% for m in data.unassigned_more %}<a href="{{ url_for('board_page', slug=m.slug) }}">{{ m.name }} ({{ m.count }})</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
 {% endif %}

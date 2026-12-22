@@ -10,8 +10,8 @@
 </span>
 {%- endmacro %}
 
-{% macro work(p) -%}
-{%- for g in p.projects %}
+{% macro work(projects) -%}
+{%- for g in projects %}
 <p class="person-project">{{ g.name }}</p>
 <ul class="rows">{% for i in g.issues %}
   <li{% if i.stalled %} class="stalled"{% endif %}>{{ issue_link(g.slug, i) }}
@@ -20,22 +20,13 @@
 {%- endfor %}
 {%- endmacro %}
 
-{% macro closed_list(p) -%}
-{%- if p.closed %}
-<details class="mt-1"><summary class="muted text-sm">Closed in the last 7 days ({{ p.closed | length }})</summary>
-<ul class="rows">{% for c in p.closed %}
-  <li>{{ issue_link(c.project, c) }} <span class="muted">· {{ c.project_name }} · {{ c.closed_ago }}</span></li>
-{% endfor %}</ul></details>
-{%- endif %}
-{%- endmacro %}
-
 {% macro person_row(p) -%}
 <li class="person">
   <div class="person-head">
     <a class="person-name" href="{{ p.href }}">{{ p.name }}</a>
     {{ numbers(p.in_progress, p.stalled, p.closed | length, p) }}
   </div>
-  {{ work(p) }}
-  {{ closed_list(p) }}
+  {{ work(p.first) }}
+  {%- if p.more %}<p class="muted text-sm"><a href="{{ p.href }}">{{ p.more }} more in progress</a></p>{% endif %}
 </li>
 {%- endmacro %}

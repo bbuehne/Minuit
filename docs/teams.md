@@ -185,12 +185,12 @@ How this works:
 
 **People** in the top menu lists everyone who worked on the projects you can see in the last 7 days, across all of them. It works for projects on your own computer too, not only team ones. For each person it shows:
 
-- **In progress now**, grouped by project.
+- **In progress now**, grouped by project: the first five, stalled ones first, and how many more there are.
 - **Stalled** issues, marked in red with the reason: blocked by an open prerequisite, or quiet (no update for longer than the project's `stale_minutes`, 30 minutes by default). These are the same rules as the project page's "Needs attention".
-- **Closed in the last 7 days**: a count, and the list when you open it.
+- **Closed in the last 7 days**: a count. The list is on the person's own page.
 - **Last seen**: the time of their latest change or heartbeat.
 
-People with work in progress come first, then whoever was seen most recently. Each name opens that person's own page, with the same details and their recent changes.
+People with work in progress come first, then whoever was seen most recently. Each name opens that person's own page, with all of their work in progress, what they closed and their recent changes. An agent type shows its first five subagents, and its page shows them all. Work in progress that nobody has claimed is listed at the end: the first 20 issues, then a count per project that links to its board.
 
 Where the names come from:
 

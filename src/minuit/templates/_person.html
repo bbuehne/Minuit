@@ -1,5 +1,5 @@
 {% from "_macros.html" import event_feed, issue_link with context %}
-{% from "_people_macros.html" import person_row, numbers, work, closed_list with context %}
+{% from "_people_macros.html" import person_row, numbers, work with context %}
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
 <section class="panel lg:col-span-2">
 {% if person %}
@@ -7,7 +7,7 @@
   {% if person.agent_type %}<p class="muted text-sm">A {{ person.agent_type }} subagent, as the companion mod names them.</p>{% endif %}
   <p class="mt-1">{{ numbers(person.in_progress, person.stalled, person.closed | length, person) }}</p>
   <h3>In progress</h3>
-  {% if person.projects %}{{ work(person) }}{% else %}<p class="muted">Nothing in progress.</p>{% endif %}
+  {% if person.projects %}{{ work(person.projects) }}{% else %}<p class="muted">Nothing in progress.</p>{% endif %}
   <h3>Closed in the last {{ people.window_days }} days</h3>
   {% if person.closed %}
   <ul class="rows">{% for c in person.closed %}

@@ -99,6 +99,24 @@ def test_subagents_grouped_by_agent_type():
     assert [r["name"] for r in rows] == ["general-purpose", "orchestrator", "Explore"]
 
 
+def test_a_row_shows_the_first_few_issues_stalled_first_and_counts_the_rest():
+    app = source("app", [issue(f"a-{n}", "in_progress", "ann", updated=1) for n in range(6)])
+    web = source("web", [issue("w-0", "in_progress", "ann", updated=1), issue("w-1", "in_progress", "ann", updated=90)])
+    ann = views.people([app, web], now=NOW)["people"]["ann"]
+    assert [(g["name"], [i["id"] for i in g["issues"]]) for g in ann["first"]] == [
+        ("App", ["a-0", "a-1", "a-2", "a-3"]), ("Web", ["w-1"])]
+    assert ann["more"] == 3 and sum(len(g["issues"]) for g in ann["projects"]) == 8  # the page has them all
+
+
+def test_unclaimed_work_past_the_first_few_is_counted_per_project():
+    app = source("app", [issue(f"a-{n:02}", "in_progress", updated=1) for n in range(15)])
+    web = source("web", [issue(f"w-{n:02}", "in_progress", updated=90 if n == 9 else 1) for n in range(10)])
+    data = views.people([app, web], now=NOW)
+    assert len(data["unassigned"]) == 25 and len(data["unassigned_first"]) == views.UNASSIGNED_SHOWN
+    assert data["unassigned_first"][0]["id"] == "w-09"  # stalled, so it is never among the ones left out
+    assert data["unassigned_more"] == [{"slug": "web", "name": "Web", "count": 5}]
+
+
 def test_agent_type_reads_only_companion_names():
     assert views.agent_type("general-purpose-afccf9") == "general-purpose"
     assert views.agent_type("Explore-0a1b2c") == "Explore"
@@ -176,7 +194,7 @@ def test_people_page_lists_people_groups_stalled_and_unclaimed(client):
     assert "1 stalled" in page and "stalled: quiet" in page  # syn-p1, quiet 90 min past 30
     assert "general-purpose" in page and "1 subagent" in page and "general-purpose-aabbcc" in page
     assert "In progress with no assignee" in page and "syn-shb.2" in page  # the fixture's unclaimed issue
-    assert "Done this week" in page and "1 closed this week" in page
+    assert "1 closed this week" in page and "Done this week" not in page  # the list is on their own page
     assert '/people">People</a>' in client.get("/").text  # in the top menu
     partial = client.get("/people", params={"partial": "1"}).text
     assert "<html" not in partial and "general-purpose" in partial
@@ -188,6 +206,25 @@ def test_person_page_shows_their_work_and_changes(client):
     group = client.get("/people/general-purpose").text
     assert "general-purpose-aabbcc" in group and "Subagent work" in group and "tests passing" in group
     assert client.get("/people/nobody").status_code == 404
+
+
+def test_the_list_stays_short_and_links_to_the_rest(client):
+    def new(id, assignee=None):
+        return {"id": id, "title": id, "status": "in_progress", "issue_type": "task", "priority": 2,
+                "updated_at": ago_iso(1), **({"assignee": assignee} if assignee else {})}
+
+    m = client.app.state.monitors["syn"]
+    extra = ([new(f"syn-m{n}", "max") for n in range(9)] + [new(f"syn-u{n}") for n in range(30)]
+             + [new(f"syn-g{n}", f"general-purpose-aaaaa{n}") for n in range(8)])
+    m._adopt(RawSnapshot(issues=m.snapshot.issues + extra, ready=m.snapshot.ready, blocked=m.snapshot.blocked,
+                         bd_version="1.2.2"))
+    page = client.get("/people").text
+    assert '<a href="/people/max">4 more in progress</a>' in page and page.count("/issues/syn-m") == 5
+    assert '<a href="/people/general-purpose">All 9 subagents</a>' in page
+    assert "More on the boards:" in page and "/p/syn/board" in page
+    assert client.get("/people/max").text.count("/issues/syn-m") == 9
+    group = client.get("/people/general-purpose").text
+    assert all(f"general-purpose-aaaaa{n}" in group for n in range(8))
 
 
 def test_any_name_links_to_its_page(client):

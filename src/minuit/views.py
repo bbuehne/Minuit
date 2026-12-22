@@ -8,6 +8,7 @@ graph.bd_blocked_by); the graph supplies only explanations.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -808,6 +809,11 @@ def dashboard(graph: Graph, now: datetime | None = None) -> dict[str, Any]:
 # subagent `<agent type>-<6 hex>`; those are grouped by agent type.
 
 PEOPLE_WINDOW = timedelta(days=7)
+# What a row in a list of people shows; the rest is on the person's own page. On ten projects
+# of 2,000 issues the page was over 300 KB with everything on it, and nobody reads that far.
+ROW_ISSUES = 5
+ROW_MEMBERS = 5
+UNASSIGNED_SHOWN = 20
 SUBAGENT_ACTOR = re.compile(r"^(?P<kind>[A-Za-z][\w.-]*?)-[0-9a-f]{6}$")
 
 
@@ -859,12 +865,26 @@ def duration(minutes: int) -> str:
     return f"{days} day{'s' if days > 1 else ''}"
 
 
-def _closer(issue: Issue, events: list[Mapping[str, Any]]) -> str | None:
-    """Who closed an issue: the actor bd recorded for its latest close, else its assignee."""
-    for e in events:  # newest first
-        if e.get("issue_id") == issue.id and e.get("kind") == "closed" and e.get("actor"):
-            return e["actor"]
-    return issue.assignee or None
+def _closers(events: list[Mapping[str, Any]]) -> dict[str, str]:
+    """Who closed each issue: the actor bd recorded for its latest close (events newest first)."""
+    closers: dict[str, str] = {}
+    for e in events:
+        if e.get("kind") == "closed" and e.get("actor") and e.get("issue_id"):
+            closers.setdefault(e["issue_id"], e["actor"])
+    return closers
+
+
+def _first_issues(groups: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """The first issues of a per-project list, stalled ones first, still grouped by project."""
+    ranked = sorted((i["stalled"] is None, at) for at, i in enumerate(i for g in groups for i in g["issues"]))
+    kept = {at for _, at in ranked[:limit]}
+    out, at = [], 0
+    for g in groups:
+        issues = [i for n, i in enumerate(g["issues"], at) if n in kept]
+        at += len(g["issues"])
+        if issues:
+            out.append({**g, "issues": issues})
+    return out
 
 
 def people(sources: Iterable[PeopleSource], now: datetime | None = None) -> dict[str, Any]:
@@ -887,6 +907,7 @@ def people(sources: Iterable[PeopleSource], now: datetime | None = None) -> dict
             truncated.append(src.name)
         events = sorted(src.events, key=lambda e: e.get("at") or "", reverse=True)
         attn = attention(src.graph, events, src.stale_minutes, now)
+        closers = _closers(events)
         stalled = {i["id"]: "blocked" for i in attn["in_progress_but_blocked"]}
         for q in attn["quiet"]:
             stalled.setdefault(q["id"], f"quiet {duration(q['quiet_minutes'])}")
@@ -907,7 +928,7 @@ def people(sources: Iterable[PeopleSource], now: datetime | None = None) -> dict
                 closed_at = parse_time(issue.closed_at)
                 if closed_at is None or closed_at < since:
                     continue
-                who = _closer(issue, events)
+                who = closers.get(issue.id) or issue.assignee
                 if who:
                     person(who)["closed"].append({**card(src.graph, issue.id), "closed_at": closed_at,
                                                   "project": src.slug, "project_name": src.name})
@@ -925,6 +946,8 @@ def people(sources: Iterable[PeopleSource], now: datetime | None = None) -> dict
         for g in p["projects"]:
             g["issues"].sort(key=lambda i: (i["stalled"] is None, i["id"]))
         p["closed"].sort(key=lambda c: c["closed_at"], reverse=True)
+        p["first"] = _first_issues(p["projects"], ROW_ISSUES)
+        p["more"] = max(0, p["in_progress"] - ROW_ISSUES)
 
     def order(p: Mapping[str, Any]) -> tuple:
         seen = p["last_seen"].timestamp() if p["last_seen"] else 0.0
@@ -958,5 +981,10 @@ def people(sources: Iterable[PeopleSource], now: datetime | None = None) -> dict
         for c in p["closed"]:
             c["closed_ago"] = ago(c["closed_at"], now)
     unassigned.sort(key=lambda i: (i["project_name"].lower(), i["id"]))
-    return {"rows": rows, "people": found, "unassigned": unassigned, "since": since,
+    first = sorted(unassigned, key=lambda i: i["stalled"] is None)[:UNASSIGNED_SHOWN]
+    shown = {(i["project"], i["id"]) for i in first}
+    left = Counter((i["project"], i["project_name"]) for i in unassigned if (i["project"], i["id"]) not in shown)
+    return {"rows": rows, "people": found, "unassigned": unassigned, "since": since, "row_members": ROW_MEMBERS,
+            "unassigned_first": first,
+            "unassigned_more": [{"slug": slug, "name": name, "count": n} for (slug, name), n in left.items()],
             "truncated": truncated, "window_days": PEOPLE_WINDOW.days}
