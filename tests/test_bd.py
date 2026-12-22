@@ -192,7 +192,9 @@ def beads_repo(tmp_path_factory):
 @pytest.mark.integration
 def test_snapshot_from_real_bd(beads_repo):
     snap = BdRunner(beads_repo).snapshot()
-    assert snap.bd_version == bdmod.TESTED_BD_VERSION
+    # Whichever bd is installed: CI also tries newer ones (real-bd.yml).
+    said = subprocess.run([str(resolve_bd()), "version"], capture_output=True, encoding="utf-8", check=True).stdout
+    assert snap.bd_version and snap.bd_version in said
     assert [i["title"] for i in snap.issues] == ["First task"]
     assert snap.ready_ids == {snap.issues[0]["id"]} and snap.blocked == []
 

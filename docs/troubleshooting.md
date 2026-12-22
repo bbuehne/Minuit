@@ -223,6 +223,8 @@ The full message reads "bd is version `<version>`; Minuit was tested with 1.2.2.
 
 **Fix.** Compare the card with bd's own answers. In the repo, run `bd ready` and `bd blocked` and check that the counts match the card. If they match, you can carry on. If they don't, please report it, with both bd versions.
 
+**With bd 1.3 or newer, names go missing.** bd stopped recording by default what Minuit reads names from, so the feed shows changes without who made them, and on a shared server some changes may be missing. Counts and statuses are still read. For now, stay on bd 1.2.2 if you can.
+
 ### "Warning: Minuit's reading of blocked/ready differs from bd's: …"
 
 **Cause.** Minuit works out the dependency chains itself, for the dependency explorer. This warning means its own answer about which issues are ready or blocked differs from bd's. The list names the issues, grouped as `ready_only_in_bd`, `ready_only_in_minuit`, `blocked_only_in_bd` and `blocked_only_in_minuit`.

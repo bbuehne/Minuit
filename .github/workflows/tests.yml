@@ -38,7 +38,7 @@ jobs:
           git diff --cached --stat --exit-code || { echo "::error::run npm run build and commit its output"; exit 1; }
   companion:
     name: companion mod
-    runs-on: ubuntu-latest
+    runs-on: windows-latest  # its tests play out Windows paths
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0

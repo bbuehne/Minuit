@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -301,8 +302,10 @@ def short_tmp():
     paths on Windows (docs/design.md, Git-synced team mirrors), so the real test
     works in a short folder."""
     import tempfile
-    base = Path(Path(tempfile.gettempdir()).anchor) / "mt"
-    base.mkdir(exist_ok=True)
+    base = None  # the usual temporary folder
+    if sys.platform == "win32":
+        base = Path(Path(tempfile.gettempdir()).anchor) / "mt"
+        base.mkdir(exist_ok=True)
     folder = Path(tempfile.mkdtemp(dir=base))
     yield folder
     remove_tree(folder)
