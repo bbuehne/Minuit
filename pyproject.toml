@@ -26,6 +26,11 @@ minuit = "minuit:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# Named one by one: left to itself, the source archive takes in whatever lies in the folder
+# that the top .gitignore doesn't name, such as the beads database backups.
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "CHANGELOG.md", "LICENSE", "README.md", "SECURITY.md"]
+
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",

@@ -111,6 +111,15 @@ A change that a user or contributor can see updates the pages listed in [the doc
 - Commit messages start with a one-line summary of what changed for the reader, followed by the bead id in brackets, for example `Order the feed by when changes happened (minuit-6au)`. The body says why.
 - Before committing, run the tests and, if you changed templates or styles, the front-end build.
 
+## Making a release
+
+1. Set the version in `pyproject.toml` and `companion/minuit-companion/.claude-plugin/plugin.json`, run `uv lock`, and give the changelog section its date.
+2. Push, and wait for CI. Its package job builds Minuit, installs the result and checks that the source archive holds nothing but the files named in `pyproject.toml`. Left to itself the build would take in local files such as the beads database backups.
+3. Publish a GitHub release with the tag `v<version>` on that commit. Its notes are a short version of the changelog section, starting with anything a user must do.
+4. Install it with the tag, as in [getting started](getting-started.md#from-github), and check that `/healthz` shows the version.
+
+Minuit is installed from GitHub; it is not on PyPI.
+
 ## Reporting a security problem
 
 Don't open a public issue. See the [security policy](../SECURITY.md).

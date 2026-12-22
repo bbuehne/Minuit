@@ -17,7 +17,7 @@ Minuit is maintained by one person in their spare time. There is no fixed respon
 
 ## Supported versions
 
-Minuit has not had a release yet. Only the latest commit on `main` gets fixes.
+The latest release and the latest commit on `main`. A fix goes to `main` first and then into a new release; older releases are not patched.
 
 ## What counts
 

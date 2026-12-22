@@ -36,6 +36,31 @@ jobs:
         run: |
           git add -A src/minuit/static
           git diff --cached --stat --exit-code || { echo "::error::run npm run build and commit its output"; exit 1; }
+  package:
+    name: package installs and runs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.15"
+      - run: uv build
+      # A build takes in local files unless pyproject.toml names what belongs in it.
+      - name: Nothing unexpected in the source archive
+        run: |
+          tar tzf dist/minuit-*.tar.gz | sed 's|^[^/]*/||' > files
+          if grep -vE '^(src/minuit/.+|CHANGELOG\.md|LICENSE|README\.md|SECURITY\.md|pyproject\.toml|PKG-INFO|\.gitignore)$' files; then
+            echo "::error::the source archive holds files it should not (listed above)"; exit 1
+          fi
+          grep -q '^src/minuit/static/app.css$' files
+      - name: Install the wheel and open a page
+        run: |
+          uv tool install dist/minuit-*.whl
+          MINUIT_PORT=8799 "$(uv tool dir --bin)/minuit" & pid=$!
+          curl -sf --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8799/healthz
+          curl -sf http://127.0.0.1:8799/ | grep -q "No projects registered yet"
+          curl -sf http://127.0.0.1:8799/static/app.css -o /dev/null
+          kill $pid
   companion:
     name: companion mod
     runs-on: windows-latest  # its tests play out Windows paths

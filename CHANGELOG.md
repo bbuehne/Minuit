@@ -2,7 +2,7 @@
 
 All notable changes to Minuit are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 — unreleased
+## 0.1.0 — 2026-12-22
 
 The first version. Minuit is a read-only, near-real-time web app and PWA that watches one or more beads (`bd`) issue trackers on your computer and shows what agents and people are doing in them.
 
@@ -23,7 +23,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Track gates (optional): give a label, and each gate shows how many of its blockers are closed.
 - Use the board's columns (Ready, In progress, Blocked, Deferred, recently Closed), with optional lanes by label prefix such as `model:`.
 - See how a project grows and how work gets done on its **Insights** page: opened vs resolved and dismissed over time, throughput, cycle and lead time, backlog age, mix by type, how much each epic grew after work began, reopens, time spent blocked, and a forecast range per open epic. By day for young projects or short ranges, by week otherwise. Dismissed counts only what bd records (a custom done status, `bd supersede`) or an opt-in `dismissed_label`.
-- A project's own done statuses (for example `wontfix`, added with `bd config set status.custom "wontfix:done"`) count as closed everywhere, as bd counts them: they no longer show as open work or block other issues.
+- A project's own done statuses (for example `wontfix`, added with `bd config set status.custom "wontfix:done"`) count as closed everywhere, as bd counts them: they don't show as open work or block other issues.
 
 ### Issue page
 
@@ -38,7 +38,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - See which dependents become ready when this issue closes, and which still wait on others ("1 of N remaining").
 - See the critical path: the longest open chain behind the issue, highlighted.
 - On a PC the explorer is an interactive graph; on a phone it shows the same chains as indented lists.
-- Chains of thousands of issues open; before, a chain of about a thousand gave an error.
+- Chains of thousands of issues open.
 - Epics and gates collapse to one node by default to keep the graph readable.
 
 ### Feed
@@ -47,7 +47,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Changes read as short sentences, grouped by issue and by day, with relative times today and clock times before that. Each block is kept short; click or tap it to open the rest.
 - Filter by project, epic, label, actor and status.
 - Filtering by actor reaches the whole history. The feed says when it shows only the newest changes, or when a filter looked only at those.
-- Moving an issue from one done status to another reads as "Closed as wont fix" and no longer counts as a second close on Insights.
+- Moving an issue from one done status to another reads as "Closed as wont fix" and doesn't count as a second close on Insights.
 - `/api/projects/<slug>/events?after=<id>` returns the oldest changes first, so a client can read on without missing any.
 - See who made each status change, where bd records it. Works with bd 1.2 and with bd 1.3 and newer, which records it in a different place; only a team mirror on bd 1.3 or newer gets no names, because beads no longer sends them.
 
@@ -61,8 +61,8 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Pages update by themselves: a bd change shows up in an open browser within a few seconds (about 2 seconds for a local project).
 - When bd fails or times out, Minuit keeps showing the last good state, marks it stale with the error, and retries. The same goes for any other error, such as a locked history database or a file in use: it shows on the page and is retried, one project's trouble doesn't stop the others or Minuit's start, and no change is lost or shown twice.
-- One line Minuit can't use in bd's log, or in the companion mod's heartbeat file, is left out. Before, it could stop that project's updates, or all its agent updates, for good; an agent's step cut in the middle of an emoji was enough.
-- If Minuit's own history database is damaged, Minuit sets it aside, starts a new one and says so on the overview. Before, it could not start.
+- One line Minuit can't use in bd's log, or in the companion mod's heartbeat file, is left out.
+- If Minuit's own history database is damaged, Minuit sets it aside, starts a new one and says so on the overview.
 - Minuit warns when the installed bd version differs from the one it was tested against.
 - Each card and project page says when the project was last checked. If a project's checks stop for any reason, it is marked "not updating" within about ten minutes.
 
@@ -81,13 +81,13 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Show each project only to the people listed in its `readers` (emails or `*@domain`), when Minuit is reached from another device.
 - Use a sign-in service other than Cloudflare Access with `provider = "jwt"`: any service that adds a signed token to each request, checked against its published public keys.
 - Listen on another address with `host`, to reach Minuit from your own network. Requests from other computers then need a sign-in unless you set both `required = false` and `allow_anonymous_on_network = true`.
-- A request that carries a proxy's header (`X-Forwarded-For`, `Forwarded`, `Via` and similar) counts as from elsewhere, even when the proxy names this computer as the `Host`. Before, a proxy such as nginx with its default settings could let visitors in without signing in. If you reach Minuit through a proxy on this computer, it now needs a sign-in.
-- **If you use a proxy or port forward other than Cloudflare Tunnel, check it.** One that adds no forwarding header lets a visitor in who claims to be this computer, and the earlier documentation wrongly said that passing on the host name was enough. The new `proxy_port` closes this: a second port where every request counts as from elsewhere. See [what a proxy must do](docs/configuration.md#what-a-proxy-must-do).
+- A request that carries a proxy's header (`X-Forwarded-For`, `Forwarded`, `Via` and similar) counts as from elsewhere, even when the proxy names this computer as the `Host`.
+- `proxy_port` opens a second port where every request counts as from elsewhere. Use it with any proxy or port forward other than Cloudflare Tunnel: one that adds no forwarding header would otherwise let in a visitor who claims to be this computer. See [what a proxy must do](docs/configuration.md#what-a-proxy-must-do).
 - `[auth]` `hostnames` limits the host names Minuit answers to from elsewhere. Set it if you use `required = false`: otherwise a web page could reach Minuit under a name of its own.
-- Someone limited by `readers` no longer sees another project's folder and readers in Settings, or an error naming them, when that project failed to start.
+- Someone limited by `readers` doesn't see another project's folder or readers in Settings, or an error naming them, even when that project failed to start.
 - Live updates to another device stop when the sign-in runs out, and a signing key your service withdraws stops working within an hour.
-- With `provider = "jwt"`, only the token's `email` says who someone is; its `sub` no longer counts.
-- A very long search no longer holds Minuit up (200 characters are used), and an issue id with a slash in it no longer breaks the pages that list it.
+- With `provider = "jwt"`, only the token's `email` says who someone is; its `sub` doesn't count.
+- Only the first 200 characters of a search are used, so a very long one can't hold Minuit up.
 - A repo whose `project_id` isn't a plain id is refused, so it can't make Minuit read or remove a file elsewhere.
 - When a sign-in is not required, every page shows a red banner saying so and the log warns at startup and when `[auth]` changes.
 - Start Minuit at login on Windows with `scripts/install-startup.ps1`. It runs without a window and restarts Minuit if it stops; stopping the task stops Minuit.
@@ -104,7 +104,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Get a warning on the project card when a folder's bd has quietly started a private server instead of using the team's.
 - See who is on what across all projects on the People page: each person's work in progress by project, stalled issues marked, what they closed in the last 7 days and when they were last seen, with a page per person. The list shows each person's first few issues and counts the rest, so it stays short on large projects. Subagents named by the companion mod are grouped by agent type.
 - Watch a team that syncs beads through git by giving Minuit the team's Dolt remote. Minuit keeps its own copy and pulls it on a timer (every 60 seconds by default).
-- Point a project's name at another remote or repo and it starts fresh, with its own copy and history; the old history is set aside and comes back if you point it back. Before, a mirror went on showing the first team's issues. Mirrors made by an earlier version are fetched again once and start a new history; you can delete their old folders under `mirrors`.
+- Point a project's name at another remote or repo and it starts fresh, with its own copy and history; the old history is set aside and comes back if you point it back.
 
 ### Connector for Claude
 
@@ -123,28 +123,28 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 ### Configuration
 
 - Configure Minuit in one file, `config.toml`. Every setting and environment variable is listed in [docs/configuration.md](docs/configuration.md).
-- Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only a change of port needs a restart.
+- Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only `port`, `host` and `proxy_port` need a restart.
 - Minuit keeps a log file, `minuit.log`, in its own folder, so what went wrong can be read when it runs without a window. It trims itself.
-- Limit how long change history is kept with `history_days` (optional). By default Minuit keeps all of it, as before.
+- Limit how long change history is kept with `history_days` (optional). By default Minuit keeps all of it.
 - A port, `MINUIT_PORT` or `stale_minutes` that isn't a number is refused with a message naming the setting.
-- Minuit's own `dolt` commands (for team mirrors) no longer record Dolt usage metrics.
+- Minuit's own `dolt` commands (for team mirrors) don't record Dolt usage metrics.
 - **Feature tour**, only when you ask: the companion mod's `/minuit tour`, and a Feature tour page linked from Settings, list the optional features a project uses, the ones that might help with what Minuit saw that suggests them, and the rest. Worked out from what Minuit already holds; nothing new is tracked.
 - **Roadmap record**, only if you ask for one: the companion mod's `/minuit roadmap` has Claude collect a project's stated milestones (and inferred ones only if you ask, each marked) into a record in Minuit's folder. The project card shows them next to the epics, with each linked epic's real progress and a warning where the record and beads disagree. See the [companion mod](companion/minuit-companion/README.md).
 - A team mirror's feed names who changed a status or priority, as a shared server's does, when `dolt` is installed.
-- A team mirror pointed at a repo with no beads data, or one git can't sign in to, now says so at once instead of waiting 5 minutes and reporting a timeout. Minuit never opens a git sign-in window.
+- A team mirror pointed at a repo with no beads data, or one git can't sign in to, says so at once. Minuit never opens a git sign-in window.
 - A project registered twice (a checkout and a mirror) says so on its page (naming the other entry only if both have the same `readers`), and both registrations keep every agent update when the heartbeat file rotates.
 - Tell "closed" from "closed and checked" with an optional [`verified_label`](docs/configuration.md#verified_label): closed issues carrying it get a **verified** tag, and project cards count them. Off by default; Minuit never adds the label.
-- If one project can't be watched (its repo is missing or offline, or its entry has a mistake), Minuit leaves out only that project, says why on the overview and Settings pages, and looks again every minute. Before, one missing repo at startup hid every project. `/healthz` lists these under `not_watched`, and the companion mod's `/minuit register` and `/minuit list` show them.
-- Minuit's pages open at once when it starts. Each project shows the data saved last time, marked "checking for changes", until bd has answered; before, no page opened until the slowest project had loaded.
-- If a page can't get an update, it now really tries again by itself, and a slow answer never replaces a newer one.
-- When bd takes too long, Minuit also stops the programs bd started, such as a git sign-in that hangs. On Windows one of those could block a project's updates for good.
+- If one project can't be watched (its repo is missing or offline, or its entry has a mistake), Minuit leaves out only that project, says why on the overview and Settings pages, and looks again every minute. `/healthz` lists these under `not_watched`, and the companion mod's `/minuit register` and `/minuit list` show them.
+- Minuit's pages open at once when it starts. Each project shows the data saved last time, marked "checking for changes", until bd has answered.
+- If a page can't get an update, it tries again by itself, and a slow answer never replaces a newer one.
+- When bd takes too long, Minuit also stops the programs bd started, such as a git sign-in that hangs.
 - If the file itself has a mistake of any kind (even one saved in the wrong encoding), Minuit keeps watching the projects it already has and shows the error on the overview.
 - See the settings Minuit is running with on its **Settings** page: the file it reads and when it loaded it, every setting with defaults marked, the bd it found, and the environment variables. The page is read-only; settings change in the file.
 
 ### Privacy and safety
 
 - Minuit never writes to your beads: every bd call it makes is read-only. The one exception is the git mirror copies Minuit makes in its own folder, which it updates by pulling; it never pushes.
-- Minuit listens on 127.0.0.1 only. The only way in from outside is a tunnel you set up.
+- Minuit listens on 127.0.0.1 only, unless you set `host`. Nothing from outside gets in without a tunnel, proxy or address you set up.
 - Text written by agents (titles, descriptions, notes, close reasons) is escaped, so it cannot run scripts in the page.
 - Heartbeats never contain commands or full paths, only file names.
 - A mirror remote with a password or token in its URL is refused (over https, any user name too); credentials belong in git's credential manager. An SSH user name alone, as in `git+ssh://git@host/...`, is accepted.
@@ -163,3 +163,8 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - The issue page's side panel and comments show raw timestamps rather than friendly times, in mixed formats.
 - On Windows, `dolt sql-server` (dolt 2.1.10) pauses about 22 seconds on a cold start, so a shared-server project can take that long to appear after the server starts.
 - The feed can name an actor only where bd records one. Changes found by comparing snapshots (notes, new dependencies and similar) carry no actor.
+
+### If you installed Minuit before 0.1.0
+
+- **If you reach Minuit through a proxy or port forward other than Cloudflare Tunnel, check it.** Versions before 2026-12-22 could let its visitors in without signing in, and the documentation wrongly said that passing on the host name was enough. Update, then set [`proxy_port`](docs/configuration.md#what-a-proxy-must-do).
+- Team mirrors made by an earlier version are fetched again once and start a new history. You can delete their old folders under `mirrors`.
