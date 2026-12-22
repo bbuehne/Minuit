@@ -8,6 +8,7 @@ from test_registry import fake_repo
 import minuit.projects
 from minuit.projects import Projects, watch_config
 from minuit.registry import Config, load_config
+from minuit.store import Store
 
 
 class FakeMonitor:
@@ -41,7 +42,7 @@ def projects(made: list) -> Projects:
         m = FakeMonitor(project, bd)
         made.append(m)
         return m
-    return Projects(store=None, publish=lambda m: None, heartbeat_dir=Path("hb"), make_monitor=make)
+    return Projects(store=Store(":memory:"), publish=lambda m: None, heartbeat_dir=Path("hb"), make_monitor=make)
 
 
 async def test_apply_adds_removes_and_restarts_only_what_changed(tmp_path):

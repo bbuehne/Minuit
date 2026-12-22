@@ -29,6 +29,7 @@ To see the settings Minuit is running with, open **Settings** in Minuit's menu (
 
 ```toml
 port = 8765
+# history_days = 365
 # bd = "C:/path/to/bd.exe"
 
 [[project]]
@@ -71,6 +72,18 @@ The port Minuit serves on.
 - Default: `8765`
 - Allowed: a whole number from 1 to 65535
 - Takes effect at the next restart. `MINUIT_PORT` overrides it.
+
+### `history_days`
+
+How many days of change history Minuit keeps: what the feed, the People page and an issue's own history show. Minuit deletes older changes from its own database, for every project, also ones you no longer watch.
+
+- Default: not set. Minuit keeps all history until you delete it.
+- Allowed: a whole number from 30 to 36500
+- Takes effect within about a minute, then once an hour. **It can't be undone:** taking the setting out again doesn't bring deleted changes back.
+- Status changes (closed, reopened, blocked and so on) are kept, without who made them or why. [Insights](insights.md) needs them for cycle times and time spent blocked.
+- It changes nothing in beads, and nothing about issues: Minuit reads those from bd.
+
+You rarely need this for space: a few thousand changes take a few megabytes.
 
 ### `host`
 

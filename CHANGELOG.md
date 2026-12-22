@@ -111,6 +111,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Configure Minuit in one file, `config.toml`. Every setting and environment variable is listed in [docs/configuration.md](docs/configuration.md).
 - Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only a change of port needs a restart.
 - Minuit keeps a log file, `minuit.log`, in its own folder, so what went wrong can be read when it runs without a window. It trims itself.
+- Limit how long change history is kept with `history_days` (optional). By default Minuit keeps all of it, as before.
 - A port, `MINUIT_PORT` or `stale_minutes` that isn't a number is refused with a message naming the setting.
 - Minuit's own `dolt` commands (for team mirrors) no longer record Dolt usage metrics.
 - **Feature tour**, only when you ask: the companion mod's `/minuit tour`, and a Feature tour page linked from Settings, list the optional features a project uses, the ones that might help with what Minuit saw that suggests them, and the rest. Worked out from what Minuit already holds; nothing new is tracked.

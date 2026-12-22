@@ -58,6 +58,8 @@ from minuit.identity import project_root
 DEFAULT_PORT = 8765
 DEFAULT_HOST = "127.0.0.1"  # this computer only; docs/configuration.md#host
 DEFAULT_STALE_MINUTES = 30
+MIN_HISTORY_DAYS = 30  # less would cut into what the pages show, and a slip can't be undone
+MAX_HISTORY_DAYS = 36_500
 DEFAULT_POLL_SECONDS = 5.0
 DEFAULT_PULL_SECONDS = 60.0
 EMBEDDED, SERVER = "embedded", "server"
@@ -225,6 +227,7 @@ class Config:
     auth: Auth = Auth()
     pwa: bool = False  # [features] pwa: the installable app and its offline copy
     eponine: Eponine | None = None  # None: off
+    history_days: int | None = None  # how long change history is kept; None: until it is deleted
 
     @property
     def access(self) -> Access | None:
@@ -468,6 +471,11 @@ def _load(path: Path) -> Config:
     port = data.get("port", DEFAULT_PORT)
     if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
         raise RegistryError(f"{path}: port must be a number from 1 to 65535")
+    history = data.get("history_days")
+    if history is not None and (isinstance(history, bool) or not isinstance(history, int)
+                                or not MIN_HISTORY_DAYS <= history <= MAX_HISTORY_DAYS):
+        raise RegistryError(f"{path}: history_days must be a whole number from {MIN_HISTORY_DAYS} to "
+                            f"{MAX_HISTORY_DAYS}; leave it out to keep all history")
     host = data.get("host", DEFAULT_HOST)
     if not isinstance(host, str) or not _valid_host(host.strip()):
         raise RegistryError(f"{path}: host must be an IP address such as 127.0.0.1 or 0.0.0.0, or a host name")
@@ -478,7 +486,7 @@ def _load(path: Path) -> Config:
         raise RegistryError(f"{path}: {problem}")
     return Config(projects=projects, problems=problems, bd=Path(bd) if bd else None, port=port, host=host, source=path,
                   auth=auth, pwa=_features(data.get("features"), path),
-                  eponine=_eponine(data.get("eponine"), path))
+                  eponine=_eponine(data.get("eponine"), path), history_days=history)
 
 
 def is_loopback(host: str) -> bool:

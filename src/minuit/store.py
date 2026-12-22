@@ -14,7 +14,7 @@ import sqlite3
 import threading
 from collections.abc import Collection, Iterable
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +68,7 @@ class StoredSnapshot:
 class Store:
     def __init__(self, path: Path | str):
         self.path = path
+        self.history_days: int | None = None  # config's history_days, set by Projects; None: keep all
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, check_same_thread=False)
@@ -231,8 +232,13 @@ class Store:
 
     def _insert_events(self, project: str, events: Iterable[Event]) -> list[tuple[int, Event]]:
         added = []
+        cutoff = self._cutoff()
         for e in events:
             e = replace(e, at=normalise_time(e.at))
+            if cutoff is not None and e.at < cutoff:  # bd's log read again from its start
+                if e.kind not in self.STATUS_KINDS:
+                    continue
+                e = replace(e, actor=None, reason=None)
             cur = self._db.execute(
                 """INSERT OR IGNORE INTO events
                    (project, at, kind, issue_id, field, old, new, actor, reason, source, source_id)
@@ -282,6 +288,33 @@ class Store:
         args.append(limit)
         with self._lock:
             return [dict(r) for r in self._db.execute(sql, args).fetchall()]
+
+    def _cutoff(self) -> str | None:
+        """The oldest time history is kept from, as stored times are written."""
+        if self.history_days is None:
+            return None
+        return (datetime.now(UTC) - timedelta(days=self.history_days)).isoformat(timespec="microseconds")
+
+    def trim_history(self) -> int:
+        """Delete changes older than history_days, in every project's history, also that of
+        projects no longer watched. Returns how many were deleted.
+
+        Status changes stay, without who made them and why: Insights works out cycle times
+        and blocked spells from them, and they hold no text."""
+        cutoff = self._cutoff()
+        if cutoff is None:
+            return 0
+        marks = ", ".join("?" * len(self.STATUS_KINDS))
+        with self._lock:
+            with self._db:
+                removed = self._db.execute(f"DELETE FROM events WHERE at < ? AND kind NOT IN ({marks})",
+                                           (cutoff, *self.STATUS_KINDS)).rowcount
+                self._db.execute("UPDATE events SET actor = NULL, reason = NULL WHERE at < ? "
+                                 "AND (actor IS NOT NULL OR reason IS NOT NULL)", (cutoff,))
+            free, pages = (self._db.execute(f"PRAGMA {p}").fetchone()[0] for p in ("freelist_count", "page_count"))
+            if free * 4 > pages:  # give the space back to the disk
+                self._db.execute("VACUUM")
+        return removed
 
     def touched(self, project: str, actor: str) -> set[str]:
         """Every issue this actor is recorded as having changed."""

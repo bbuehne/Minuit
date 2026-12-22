@@ -157,6 +157,10 @@ def settings_page(
         Setting("port", str(config.port), config.port == DEFAULT_PORT, "port", port_note),
         Setting("host", config.host, config.host == DEFAULT_HOST, "host", host_note),
         Setting("bd", bd_value, config.bd is None, "bd", bd_note),
+        Setting("history_days", str(config.history_days) if config.history_days else "keep all",
+                config.history_days is None, "history_days",
+                "older changes are deleted; status changes are kept without names or reasons, for Insights"
+                if config.history_days else None),
         Setting("data folder", str(config.data_dir), not environ.get("MINUIT_HOME"),
                 note="minuit.db (history), minuit.log, heartbeats and mirrors live here"
                      + ("; set by MINUIT_HOME" if environ.get("MINUIT_HOME") else "")),

@@ -36,7 +36,7 @@ Minuit writes only inside its own folder. With the default location that is `%US
 
 | What | Where | What it holds |
 |---|---|---|
-| History database | `minuit.db` | For each project, the last copy of what bd listed (issue titles, descriptions, notes, statuses, dependencies), and the history of changes the feed shows (old and new values, who made them, close reasons). Change history is kept until you delete it, including after you remove a project. |
+| History database | `minuit.db` | For each project, the last copy of what bd listed (issue titles, descriptions, notes, statuses, dependencies), and the history of changes the feed shows (old and new values, who made them, close reasons). Change history is kept until you delete it, including after you remove a project, unless you set [`history_days`](configuration.md#history_days). |
 | Heartbeats | `heartbeats/` | Minuit reads these files and tidies them: past 256 KB it renames a file, reads the rest and deletes it. It also deletes stored heartbeats of issues closed more than a day ago. |
 | Team mirrors | `mirrors/<name>-<code>/` | Only for projects registered with `remote`. A full copy of that team's beads, made by Minuit with `bd init --remote` and kept current with `bd dolt pull`. |
 | Log | `minuit.log`, and up to three older ones (`minuit.log.1` to `.3`) of 1 MB each | What Minuit did and what went wrong: project names and folders, error messages from bd, and the path of each remote request it refused and why. Page requests, whose addresses can hold a search, are printed to the console only. |
@@ -140,7 +140,8 @@ The mod never runs bd and never writes into beads.
 
 ## Removing Minuit's data
 
-- **History:** stop Minuit, then delete `minuit.db` in Minuit's folder. Minuit starts with an empty history the next time. If a damaged history was ever set aside, delete the `minuit.db.damaged-…` files too.
+- **Old history only:** set [`history_days`](configuration.md#history_days). Minuit then deletes older changes by itself.
+- **All history:** stop Minuit, then delete `minuit.db` in Minuit's folder. Minuit starts with an empty history the next time. If a damaged history was ever set aside, delete the `minuit.db.damaged-…` files too.
 - **A team mirror:** remove the project from `config.toml`, then delete its folder under `mirrors`.
 - **Heartbeats:** delete the files in `heartbeats`.
 - **A roadmap record:** delete its file in `roadmaps`. The card then shows epics only.

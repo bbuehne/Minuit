@@ -39,6 +39,7 @@ CONFIG_POLL_S = 2.0
 # How often to look again at projects that could not be loaded. Not every poll: a path on
 # an offline network drive can take many seconds to answer.
 PROBLEM_RETRY_S = 60.0
+TRIM_EVERY_S = 3600.0  # how often changes older than history_days are deleted
 LISTEN_EVERY_S = 60.0  # how often to look for a project whose checks have gone quiet
 
 Publish = Callable[[dict[str, Any]], None]
@@ -57,6 +58,7 @@ class Projects:
         self._bd: dict[str, Path] = {}  # the bd each monitor was started with
         self._make = make_monitor or self._default_monitor
         self._lock = asyncio.Lock()
+        self._trim_at = 0.0  # when to look for old history next (time.monotonic)
 
     def _default_monitor(self, project: Project, bd: Path) -> ProjectMonitor:
         mirror_root = mirrors_root() if project.remote else None  # the only place bd may write
@@ -67,6 +69,9 @@ class Projects:
     async def apply(self, config: Config) -> str | None:
         """Make the running monitors match `config`. Returns an error to show, or None."""
         async with self._lock:
+            if self.store.history_days != config.history_days:
+                self.store.history_days = config.history_days
+                self._trim_at = 0.0
             bd: Path | None = None
             error = None
             if config.projects:
@@ -101,14 +106,28 @@ class Projects:
             self.monitors.update(ordered)
             return error
 
+    async def _trim_history(self) -> None:
+        if time.monotonic() < self._trim_at:
+            return
+        self._trim_at = time.monotonic() + TRIM_EVERY_S
+        try:
+            removed = await asyncio.to_thread(self.store.trim_history)
+        except Exception:  # housekeeping: tried again in an hour
+            log.exception("cannot delete old history")
+            return
+        if removed:
+            log.info("deleted %d changes older than %s days", removed, self.store.history_days)
+
     async def listen(self, stop: asyncio.Event) -> None:
-        """Look for projects that have gone quiet (ProjectMonitor.listen) until `stop`."""
+        """Until `stop`: look for projects that have gone quiet (ProjectMonitor.listen), and
+        delete history older than history_days."""
         while not stop.is_set():
             try:
                 await asyncio.wait_for(stop.wait(), timeout=LISTEN_EVERY_S)
                 return
             except TimeoutError:
                 pass
+            await self._trim_history()
             for monitor in list(self.monitors.values()):
                 try:
                     monitor.listen()
