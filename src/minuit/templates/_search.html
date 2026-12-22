@@ -11,6 +11,8 @@
         {% if r.matched and r.matched != ["title"] %}<span class="muted text-xs">· in {{ r.matched | join(", ") }}</span>{% endif %}
         {% if r.snippet %}<div class="muted pl-4 text-xs">{{ r.snippet }}</div>{% endif %}</li>
     {% endfor %}</ul>
+    {% if g.more %}<p class="mt-1 text-sm"><a href="{{ g.more }}">More matches in {{ g.project.name }}</a></p>
+    {% elif g.total > g.results | length %}<p class="muted mt-1 text-sm">Add a word or a filter to narrow the rest.</p>{% endif %}
     {% else %}<p class="muted">No matches.</p>{% endif %}
   </section>
   {% else %}<p class="muted">No project has data yet.</p>

@@ -228,6 +228,7 @@ Optional (`[eponine]`; bead minuit-83b). The card shows a count and the most urg
 
 - Free text over title, description and notes; filters on status, type, priority, label, assignee or actor, epic and ready/blocked.
 - Filter state lives in the URL so a view can be bookmarked.
+- Several projects at once: the first 25 matches of each; one project: the first 200.
 
 ### Project insights (approved and built 2026-12-12, epic minuit-2g1)
 
@@ -326,11 +327,12 @@ Measured 2026-12-12 (bead minuit-51c) on a 24-core Windows 11 PC with bd 1.2.2: 
 | Insights | 24-29 ms | 60 ms | 59 KB |
 | Issue | 15-16 ms | 41 ms | 4 KB |
 | Explorer (an epic) | 16-17 ms | 39 ms | 15 KB |
-| Search (two words, every project) | 188-214 ms | 325 ms | 714 KB |
+| Search (two words, every project) | 188-214 ms | 325 ms | 714 KB (smaller since 2026-12-22, see below) |
 | People | 56-63 ms | 71 ms | 329 KB (15 KB since 2026-12-21, see below) |
 | Feed, settings, /api/status | 16-31 ms | 43 ms | 2-55 KB |
 
 - **People, trimmed (minuit-aoe, 2026-12-21)**: a row shows the first five issues in progress (stalled first), an agent type its first five subagents, and the unclaimed list its first 20; the rest is counted and linked to the person's page or the board. The closed list is only on the person's page. On the same kind of data, made in memory: 303 KB before, 15 KB after. The connector's `people` tool still gets everything.
+- **Search, trimmed (minuit-6kh, 2026-12-22)**: a search of several projects shows 25 matches from each and links to that project's own list of up to 200. On data of the same shape made in memory (shorter text, so not comparable with the table): 432 KB before, 60 KB after.
 - One bd refresh of a 2,000-issue project takes 1.1-1.7 s; Minuit's own work on it (parsing, diff, graph, saving the snapshot) about 35 ms. Memory: about 255 MB with all 20,000 issues loaded.
 - **A change in one project** reaches an open browser 1.3-1.8 s after bd finishes writing (bd's own `update` took 0.5 s). Within target.
 - **All ten projects changing in the same second**: 3.4-6.5 s (median 4.0 and 5.4 s in two runs). Ten snapshots at once take 2.4-4.3 s each against 1.2 s alone: the bd processes compete for the CPU. Over target in this extreme case. What was tried (minuit-fc1, same PC, ten snapshots started together):

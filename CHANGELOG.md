@@ -55,6 +55,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Search titles, descriptions and notes, and filter by status, type, priority, label, assignee or actor, epic, and ready or blocked.
 - Bookmark a search: its filters live in the URL.
+- A search across several projects shows the first 25 matches in each, with a link to see up to 200 in one project. This keeps the page small on a phone.
 
 ### Live updates
 

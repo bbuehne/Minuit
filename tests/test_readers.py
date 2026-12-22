@@ -1,7 +1,9 @@
 """Per-project access (minuit-080): a reader from elsewhere sees only the projects whose
 `readers` list them, on every page, API, the feed, search, settings and the live stream."""
 
+import html
 import json
+import re
 from dataclasses import replace
 
 import pytest
@@ -10,6 +12,7 @@ from test_pages import ROLES, ShowRunner, snapshot
 from test_registry import fake_repo
 
 from minuit import create_app
+from minuit import pages_across as across
 from minuit.access import Gate
 from minuit.events import Event
 from minuit.monitor import ProjectMonitor
@@ -186,3 +189,21 @@ def test_a_project_left_out_is_hidden_from_those_who_may_not_read_it(client):
         assert ("Alpha" in page) is sees and ("alpha: something" in page) is (who == {})
         for path in ("/", "/feed"):
             assert ("marker-alpha" in client.get(path, headers=who).text) is (who == {})
+
+
+def test_a_search_of_several_projects_shows_a_few_from_each(client, monkeypatch):
+    monkeypatch.setattr(across, "SEARCH_EACH_LIMIT", 2)
+    params = {"q": "a", "status": "open"}
+    page = client.get("/search", params=params).text
+    links = {slug: page.count(f"/p/{slug}/issues/") for slug in ("alpha", "beta", "open")}
+    assert links == {"alpha": 2, "beta": 2, "open": 2} and "(first 2 shown)" in page
+    more = html.unescape(re.search(r'href="([^"]+)">More matches in Alpha<', page)[1])
+    assert "project=alpha" in more and "status=open" in more and "q=a" in more
+    one = client.get(more).text
+    assert one.count("/p/alpha/issues/") > 2 and "/p/beta/issues/" not in one and "More matches" not in one
+
+
+def test_a_reader_of_one_project_gets_its_full_list(client, monkeypatch):
+    monkeypatch.setattr(across, "SEARCH_EACH_LIMIT", 2)
+    page = client.get("/search", params={"q": "a"}, headers=EVE).text  # sees only Open
+    assert page.count("/p/open/issues/") > 2 and "More matches" not in page

@@ -16,7 +16,8 @@ from minuit.web import Web
 
 FEED_SCAN = 2000
 FEED_LIMIT = 300
-SEARCH_LIMIT = 200  # results shown per project
+SEARCH_LIMIT = 200  # results shown when searching one project
+SEARCH_EACH_LIMIT = 25  # per project when searching several: the page grows with every project
 
 
 def add_routes(app: FastAPI, web: Web) -> None:
@@ -114,6 +115,9 @@ def add_routes(app: FastAPI, web: Web) -> None:
         groups, actors = [], set()
         merged: dict[str, set[str]] = {}
         shown = web.visible(request)
+        filters = {"q": q, "project": project, "status": status, "type": issue_type, "priority": priority,
+                   "label": label, "assignee": assignee, "actor": actor, "epic": epic, "state": query.state}
+        limit = SEARCH_LIMIT if project or len(shown) == 1 else SEARCH_EACH_LIMIT
         for slug, m in shown.items():
             if (project and slug != project) or m.graph is None:
                 continue
@@ -125,11 +129,14 @@ def add_routes(app: FastAPI, web: Web) -> None:
                 continue
             touched = await asyncio.to_thread(app_state.store.touched, slug, actor) if actor else set()
             results = await asyncio.to_thread(views.search, m.graph, query, touched)
-            groups.append({"project": m.summary(), "results": results[:SEARCH_LIMIT], "total": len(results)})
+            more = None
+            if limit < len(results) and limit < SEARCH_LIMIT:
+                only_this = {k: v for k, v in {**filters, "project": slug}.items() if v}
+                more = str(request.url_for("search_page").include_query_params(**only_this))
+            groups.append({"project": m.summary(), "results": results[:limit], "total": len(results), "more": more})
         return web.page(request, "search", {
             "query": query,
-            "filters": {"q": q, "project": project, "status": status, "type": issue_type, "priority": priority,
-                        "label": label, "assignee": assignee, "actor": actor, "epic": epic, "state": query.state},
+            "filters": filters,
             "groups": groups,
             "projects": [m.summary() for m in shown.values()],
             "facets": {k: sorted(v) for k, v in merged.items()},
