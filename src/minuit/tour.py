@@ -67,6 +67,10 @@ class Tour:
     available: list[Line] = field(default_factory=list)
     unknown: list[Line] = field(default_factory=list)
 
+    def without(self, key: str) -> Tour:
+        return Tour(*([x for x in lines if x.key != key]
+                      for lines in (self.in_use, self.suggested, self.available, self.unknown)))
+
     def as_dict(self) -> dict:
         def lines(items: list[Line]) -> list[dict]:
             return [{"key": x.key, "title": x.title, "text": x.text, "doc": x.doc, "projects": x.projects}

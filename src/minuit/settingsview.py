@@ -113,6 +113,7 @@ def settings_page(
     problems: list[ProjectProblem],
     listening_port: int | None,
     listening_host: str = DEFAULT_HOST,
+    listening_proxy_port: int | None = None,
     bd_path: Path | None,
     bd_error: str | None,
     bd_versions: set[str],
@@ -141,6 +142,14 @@ def settings_page(
     else:
         host_note = "other computers on your network can reach Minuit; [auth] decides what they need"
 
+    if listening_proxy_port != config.proxy_port:
+        now = f"listening on {listening_proxy_port} for a proxy" if listening_proxy_port else "not listening for a proxy"
+        proxy_note = f"Minuit is {now}; restart it to use this"
+    elif config.proxy_port:
+        proxy_note = "every request on this port counts as coming from elsewhere"
+    else:
+        proxy_note = None
+
     if bd_path is not None:
         found = "the bd setting" if config.bd else ("MINUIT_BD" if environ.get("MINUIT_BD") else "PATH")
         bd_value = str(bd_path)
@@ -156,6 +165,8 @@ def settings_page(
     general = Section("General", [
         Setting("port", str(config.port), config.port == DEFAULT_PORT, "port", port_note),
         Setting("host", config.host, config.host == DEFAULT_HOST, "host", host_note),
+        Setting("proxy_port", str(config.proxy_port) if config.proxy_port else "none", config.proxy_port is None,
+                "proxy_port", proxy_note),
         Setting("bd", bd_value, config.bd is None, "bd", bd_note),
         Setting("history_days", str(config.history_days) if config.history_days else "keep all",
                 config.history_days is None, "history_days",
@@ -178,6 +189,9 @@ def settings_page(
     if auth.allow_anonymous_on_network:
         rows.append(Setting("allow_anonymous_on_network", "yes", False, "allow_anonymous_on_network",
                             "required = false is allowed while other computers on your network can reach Minuit"))
+    if auth.hostnames:
+        rows.append(Setting("hostnames", ", ".join(auth.hostnames), False, "hostnames",
+                            "a request from elsewhere under any other host name is refused"))
     if auth.jwt:
         t = auth.jwt
         rows += [

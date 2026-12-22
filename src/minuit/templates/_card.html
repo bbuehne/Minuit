@@ -56,7 +56,7 @@
       {% for e in ms.open[:4] %}
       <li class="text-sm">
         <div class="flex items-baseline gap-2">
-          <a class="min-w-0 flex-1 truncate" href="{{ url_for('issue_page', slug=p.slug, issue_id=e.id) }}" title="{{ e.title }}">{{ e.title }}</a>
+          <a class="min-w-0 flex-1 truncate" href="{{ issue_url('issue_page', p.slug, e.id) }}" title="{{ e.title }}">{{ e.title }}</a>
           <span class="muted tabular-nums whitespace-nowrap">{% if e.children_total %}{{ e.children_closed }} of {{ e.children_total }}{% else %}not broken down yet{% endif %}</span>
         </div>
         {% if e.children_total %}

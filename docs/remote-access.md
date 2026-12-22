@@ -16,7 +16,9 @@ The steps below were done on Windows, with `cloudflared` as a Windows service. Y
    ```
 
    Use your own port if you changed it (see [`port`](configuration.md#port)).
-3. Leave the tunnel's **HTTP Host Header** setting alone. Minuit uses the incoming host name to tell a request from the tunnel apart from one made on this computer.
+3. Leave the tunnel's **HTTP Host Header** setting alone. Minuit recognises a request from the tunnel by its host name and by the headers Cloudflare adds.
+
+As an extra safeguard you can set [`proxy_port`](configuration.md#proxy_port) in `config.toml`, restart Minuit, and route the tunnel to that port instead. Minuit then treats everything that arrives there as coming from outside, whatever its headers say.
 
 At this point, opening the hostname gives **Forbidden: remote access is not configured**. That is Minuit refusing the request, which is what you want until the next steps are done.
 
@@ -46,7 +48,7 @@ Now:
 - A request through the tunnel is let in only if it carries a valid Cloudflare Access token for that application. Anything else gets **403 Forbidden**.
 - Requests made on this computer don't need a token.
 - Without `[auth]` or `[access]`, every request through the tunnel is refused.
-- If you set `required = false`, a request through the tunnel with no token is let in too. Cloudflare Access still stops people at Cloudflare's edge, so that only matters if the Access policy is wrong or missing. Leave `required` at its default unless you have a reason.
+- If you set `required = false`, a request through the tunnel with no token is let in too. Cloudflare Access still stops people at Cloudflare's edge, so that mostly matters if the Access policy is wrong or missing. Also set [`hostnames`](configuration.md#hostnames) then, so that no web page can reach Minuit under a name of its own. Leave `required` at its default unless you have a reason.
 
 ## 4. Install it on your phone (optional)
 
@@ -80,4 +82,4 @@ The messages you may see, and their fixes, are in [troubleshooting](troubleshoot
 ## What is untested
 
 - macOS and Linux as the computer running Minuit and `cloudflared`.
-- Ways in other than Cloudflare Tunnel and Access. Another sign-in service that passes a signed token can be used with [`provider = "jwt"`](configuration.md#another-sign-in-service-provider--jwt); the check is tested with tokens signed locally, not against any particular service. Before you rely on another proxy, read [what it must pass on](configuration.md#another-sign-in-service-provider--jwt): one that hides where a request came from lets visitors in without signing in. Minuit refuses requests that don't come from this computer unless they carry a valid token, or you turn that off.
+- Ways in other than Cloudflare Tunnel and Access. Another sign-in service that passes a signed token can be used with [`provider = "jwt"`](configuration.md#another-sign-in-service-provider--jwt); the check is tested with tokens signed locally, not against any particular service. Point another proxy or port forward at [`proxy_port`](configuration.md#proxy_port), and read [what a proxy must do](configuration.md#what-a-proxy-must-do) first: on the ordinary port, one that hides where a request came from lets visitors in without signing in. Minuit refuses requests that don't come from this computer unless they carry a valid token, or you turn that off.

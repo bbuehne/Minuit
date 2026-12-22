@@ -48,8 +48,9 @@ import ipaddress
 import json
 import os
 import re
+import string
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -100,12 +101,17 @@ class Project:
         return slug_of(self.name)
 
 
+ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
 def may_read(readers: tuple[str, ...], user: str | None) -> bool:
     if not readers:
         return True
     if not user:
         return False
-    user = user.strip().lower()
+    # Only A to Z: str.lower also turns some other letters into plain ones (the Kelvin sign
+    # into "k"), which would make a different address match.
+    user = user.strip().translate(ASCII_LOWER)
     local, at, domain = user.rpartition("@")
     if not (local and at and domain):
         return False  # not an email (a token's subject, say); readers lists emails only
@@ -188,6 +194,8 @@ class Auth:
     # Owner's decision (minuit-j5u): with a host other computers can reach, required = false
     # is refused unless this says it is meant.
     allow_anonymous_on_network: bool = False
+    # The only host names a request from elsewhere may use; empty: any (minuit.access).
+    hostnames: tuple[str, ...] = ()
 
     @property
     def anonymous_allowed(self) -> bool:
@@ -222,6 +230,9 @@ class Config:
     bd: Path | None = None
     port: int = DEFAULT_PORT
     host: str = DEFAULT_HOST  # the address Minuit listens on; read at startup
+    # A second port for a proxy or tunnel, where every request counts as coming from
+    # elsewhere (minuit.access); read at startup. None: not used.
+    proxy_port: int | None = None
     source: Path | None = None
     data_dir: Path = field(default_factory=lambda: default_home())
     auth: Auth = Auth()
@@ -260,6 +271,15 @@ def read_beads_metadata(repo: Path) -> dict:
     if not isinstance(meta, dict):
         raise RegistryError(f"cannot read {meta_file}: it does not hold a JSON object")
     return meta
+
+
+# Minuit names files after it, and it comes from the repo, so it must not hold a path.
+PROJECT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def usable_project_id(value: object) -> str:
+    """The project_id in a repo's metadata, or "" when it is missing or not a plain id."""
+    return value if isinstance(value, str) and PROJECT_ID.fullmatch(value) else ""
 
 
 def _seconds(entry: dict, key: str, default: float, low: float, high: float, where: str) -> float:
@@ -361,7 +381,7 @@ def _project(entry: dict, index: int, base: Path) -> Project:
         meta_file = path / ".beads" / "metadata.json"
         # Before the first clone the mirror has no metadata; the monitor makes it.
         meta = read_beads_metadata(path) if meta_file.is_file() else {"dolt_mode": EMBEDDED}
-        project_id = meta.get("project_id") or ""
+        project_id = usable_project_id(meta.get("project_id"))
         mode = meta.get("dolt_mode")
         if mode != EMBEDDED:
             raise RegistryError(f"{where} ({path}): a mirror should be embedded mode, found {mode!r}")
@@ -378,9 +398,12 @@ def _project(entry: dict, index: int, base: Path) -> Project:
             raise RegistryError(
                 f"{where} ({path}): dolt_mode is {mode!r}; Minuit reads embedded and server modes"
             )
-        project_id = meta.get("project_id")
-        if not project_id:
+        if not meta.get("project_id"):
             raise RegistryError(f"{where} ({path}): .beads/metadata.json has no project_id")
+        project_id = usable_project_id(meta.get("project_id"))
+        if not project_id:
+            raise RegistryError(f"{where} ({path}): the project_id in .beads/metadata.json is not a plain id "
+                                "(letters, digits, dots, dashes and underscores)")
         name = str(entry.get("name") or path.name)
 
     lanes = entry.get("lane_prefixes", [])
@@ -471,6 +494,10 @@ def _load(path: Path) -> Config:
     port = data.get("port", DEFAULT_PORT)
     if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
         raise RegistryError(f"{path}: port must be a number from 1 to 65535")
+    proxy_port = data.get("proxy_port")
+    if proxy_port is not None and (isinstance(proxy_port, bool) or not isinstance(proxy_port, int)
+                                   or not 0 < proxy_port < 65536 or proxy_port == port):
+        raise RegistryError(f"{path}: proxy_port must be a number from 1 to 65535, and not the same as port")
     history = data.get("history_days")
     if history is not None and (isinstance(history, bool) or not isinstance(history, int)
                                 or not MIN_HISTORY_DAYS <= history <= MAX_HISTORY_DAYS):
@@ -485,7 +512,7 @@ def _load(path: Path) -> Config:
     if problem:
         raise RegistryError(f"{path}: {problem}")
     return Config(projects=projects, problems=problems, bd=Path(bd) if bd else None, port=port, host=host, source=path,
-                  auth=auth, pwa=_features(data.get("features"), path),
+                  proxy_port=proxy_port, auth=auth, pwa=_features(data.get("features"), path),
                   eponine=_eponine(data.get("eponine"), path), history_days=history)
 
 
@@ -566,7 +593,7 @@ def _eponine(raw: object, path: Path) -> Eponine | None:
 
 CLOUDFLARE_KEYS = {"team_domain"}
 JWT_KEYS = {"jwks_url", "issuer", "header", "algorithms"}
-AUTH_KEYS = {"provider", "required", "audience", "allow_anonymous_on_network"} | CLOUDFLARE_KEYS | JWT_KEYS
+AUTH_KEYS = {"provider", "required", "audience", "allow_anonymous_on_network", "hostnames"} | CLOUDFLARE_KEYS | JWT_KEYS
 HEADER_NAME = re.compile(r"^[A-Za-z0-9-]+$")
 
 
@@ -587,6 +614,7 @@ def _auth(raw: object, access_raw: object, path: Path) -> Auth:
     allow = raw.get("allow_anonymous_on_network", False)
     if not isinstance(allow, bool):
         raise RegistryError(f"{path}: [auth] allow_anonymous_on_network must be true or false")
+    base = Auth(required=required, allow_anonymous_on_network=allow, hostnames=_hostnames(raw.get("hostnames"), path))
     in_auth = {"team_domain", "audience"} & set(raw)
     if in_auth and access_raw is not None:
         raise RegistryError(f"{path}: give team_domain and audience in [auth] or in [access], not both")
@@ -600,15 +628,24 @@ def _auth(raw: object, access_raw: object, path: Path) -> Auth:
         if access_raw is not None or "team_domain" in raw:
             raise RegistryError(f'{path}: [auth] provider is "jwt", but Cloudflare Access settings are given; '
                                 'set provider = "cloudflare-access", or remove team_domain and [access]')
-        return Auth(provider=JWT, required=required, jwt=_token(raw, path), allow_anonymous_on_network=allow)
+        return replace(base, provider=JWT, jwt=_token(raw, path))
     if provider == NO_SIGN_IN:
         if access_raw is not None or in_auth:
             raise RegistryError(f'{path}: [auth] provider is "none", but Cloudflare Access settings are given; '
                                 'set provider = "cloudflare-access" or remove them')
-        return Auth(provider=NO_SIGN_IN, required=required, allow_anonymous_on_network=allow)
+        return replace(base, provider=NO_SIGN_IN)
     where = "[access]" if access_raw is not None else "[auth]"
-    return Auth(provider=CLOUDFLARE_ACCESS, required=required, access=_access(access_raw or raw, path, where),
-                allow_anonymous_on_network=allow)
+    return replace(base, provider=CLOUDFLARE_ACCESS, access=_access(access_raw or raw, path, where))
+
+
+def _hostnames(raw: object, path: Path) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if (not isinstance(raw, list) or not raw
+            or not all(isinstance(x, str) and _valid_host(x.strip()) for x in raw)):
+        raise RegistryError(f"{path}: [auth] hostnames must be a list of host names without a port, such as "
+                            '["minuit.example.com"]')
+    return tuple(dict.fromkeys(x.strip().lower().strip("[]") for x in raw))
 
 
 READER = re.compile(r"^(\*|[^@\s*]+)@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")

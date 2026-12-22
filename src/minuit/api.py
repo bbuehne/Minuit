@@ -3,19 +3,31 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterable
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from minuit import views
+from minuit.access import LEEWAY_SECONDS
 from minuit.bd import BdError
 from minuit.web import STATIC_DIR, Web, pwa_enabled
 
 # Missed events replayed to a reconnecting browser; beyond this it is told to reload.
 REPLAY_LIMIT = 500
+# How long a live stream to another device lasts at most. The page then reconnects by itself,
+# and the sign-in in front of Minuit and Minuit's own check see it again.
+REMOTE_STREAM_SECONDS = 30 * 60
+MAX_EVENT_ID = 2**63 - 1  # the largest number SQLite takes
+
+
+def _event_id(text: str | None) -> int | None:
+    if not text or len(text) > 19 or not (text.isascii() and text.isdigit()):
+        return None
+    return min(int(text), MAX_EVENT_ID)
 
 
 def add_routes(app: FastAPI, web: Web) -> None:
@@ -74,7 +86,8 @@ def add_routes(app: FastAPI, web: Web) -> None:
                                     for p in x.projects}), **result.as_dict()}
 
     @app.get("/api/projects/{slug}/events")
-    async def api_events(request: Request, slug: str, after: int | None = None, limit: int = 200) -> list[dict]:
+    async def api_events(request: Request, slug: str, after: Annotated[int | None, Query(ge=0, le=MAX_EVENT_ID)] = None,
+                         limit: int = 200) -> list[dict]:
         """The newest changes, newest first. With `after`, the ones stored after that id, oldest
         first: to read on, ask again with the last id received."""
         if slug not in web.visible(request):
@@ -88,12 +101,26 @@ def add_routes(app: FastAPI, web: Web) -> None:
     ) -> AsyncIterable[ServerSentEvent]:
         """Live updates. FastAPI adds a `: ping` comment after 15 s of silence,
         inside the 30 s the design requires for Cloudflare (which drops idle
-        connections after about 100 s)."""
+        connections after about 100 s).
+
+        A stream to another device ends when its sign-in runs out, when [auth] changes, or
+        after REMOTE_STREAM_SECONDS: the sign-in is only checked when a request arrives, and
+        a stream could otherwise outlive it by days."""
         state = request.app.state
+        remote = getattr(request.state, "remote", True)
+        auth = state.auth_gate.auth
+        ends: float | None = None  # on time.monotonic's clock
+        if remote:
+            lasts: float = REMOTE_STREAM_SECONDS
+            expires = getattr(request.state, "expires", None)
+            if expires is not None:
+                lasts = min(lasts, expires + LEEWAY_SECONDS - time.time())
+            ends = time.monotonic() + lasts
         async with state.hub.subscribe() as queue:
             yield ServerSentEvent(comment="minuit live stream", retry=3000)
-            if last_event_id and last_event_id.isdigit():
-                missed = await asyncio.to_thread(state.store.events, None, int(last_event_id), REPLAY_LIMIT + 1,
+            last_id = _event_id(last_event_id)
+            if last_id is not None:
+                missed = await asyncio.to_thread(state.store.events, None, last_id, REPLAY_LIMIT + 1,
                                                  None, web.only(request))
                 if len(missed) > REPLAY_LIMIT:
                     yield ServerSentEvent(data={"type": "resync"}, event="resync")
@@ -104,7 +131,12 @@ def add_routes(app: FastAPI, web: Web) -> None:
                 yield ServerSentEvent(data={"type": "status", "project": summary["slug"], "status": summary},
                                       event="status")
             while True:
-                message = await queue.get()
+                try:
+                    message = await asyncio.wait_for(queue.get(), None if ends is None else ends - time.monotonic())
+                except TimeoutError:
+                    return
+                if remote and state.auth_gate.auth != auth:
+                    return
                 if "project" in message and message["project"] not in web.visible(request):
                     continue  # another team's project (checked each time: readers can change)
                 kind = message.get("type", "message")

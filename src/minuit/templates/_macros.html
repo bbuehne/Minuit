@@ -9,7 +9,7 @@
 {%- endmacro %}
 
 {% macro issue_link(slug, c) -%}
-<a class="issue-id" href="{{ url_for('issue_page', slug=slug, issue_id=c.id) }}">{{ c.id }}</a>
+<a class="issue-id" href="{{ issue_url('issue_page', slug, c.id) }}">{{ c.id }}</a>
 {%- if c.title %} {{ c.title }}{% endif %}
 {%- if c.missing %} <span class="muted">(not in the data)</span>{% endif %}
 {{- pills(c) }}
@@ -22,7 +22,7 @@
 
 {% macro event_action(g, a) -%}
 <li class="ev-action"><span class="ev-dot tone-{{ a.tone }}" aria-hidden="true"></span><div class="min-w-0">
-  <span class="ev-text">{{ a.text }}{% if a.ref %} <a class="issue-id" href="{{ url_for('issue_page', slug=g.project, issue_id=a.ref) }}">{{ a.ref }}</a>{% endif %}</span>
+  <span class="ev-text">{{ a.text }}{% if a.ref %} <a class="issue-id" href="{{ issue_url('issue_page', g.project, a.ref) }}">{{ a.ref }}</a>{% endif %}</span>
   {{- event_detail(a) }}</div></li>
 {%- endmacro %}
 
@@ -39,7 +39,7 @@
 <div class="ev-body">
   {%- if show_issue %}
   <div class="ev-head">
-    <a class="ev-title" title="{{ g.title or g.issue_id }}" href="{{ url_for('issue_page', slug=g.project, issue_id=g.issue_id) }}">{{ g.title or g.issue_id }}</a>
+    <a class="ev-title" title="{{ g.title or g.issue_id }}" href="{{ issue_url('issue_page', g.project, g.issue_id) }}">{{ g.title or g.issue_id }}</a>
     <span class="ev-meta">
       {%- if g.title %}<span class="issue-id">{{ g.issue_id }}</span>{% endif %}
       {%- if show_project and g.project %}<span class="ev-project">{{ g.project_name }}</span>{% endif %}
@@ -136,7 +136,7 @@ Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}.
       <div class="flex items-baseline gap-2">
         <span class="pill {{ {'planned': 'st-other', 'active': 'st-in_progress', 'done': 'st-closed'}[m.status] }}">{{ m.status }}</span>
         {% set fit = "min-w-0 flex-1" ~ ("" if full else " truncate") %}
-        {% if e %}<a class="{{ fit }}" href="{{ url_for('issue_page', slug=slug, issue_id=e.id) }}" title="{{ m.title }}">{{ m.title }}</a>
+        {% if e %}<a class="{{ fit }}" href="{{ issue_url('issue_page', slug, e.id) }}" title="{{ m.title }}">{{ m.title }}</a>
         {% else %}<span class="{{ fit }}" title="{{ m.title }}">{{ m.title }}</span>{% endif %}
         {% if m.known == "inferred" %}<span class="pill st-deferred" title="Pieced together by an agent, not written down as a plan">inferred</span>{% endif %}
         <span class="muted tabular-nums whitespace-nowrap">{% if e and e.children_total %}{{ e.children_closed }} of {{ e.children_total }}{% elif e %}not broken down yet{% elif not m.epic %}not in beads yet{% endif %}</span>
@@ -160,7 +160,7 @@ Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}.
   <ul class="space-y-1">
     {% for e in r.others[:3] %}
     <li class="flex items-baseline gap-2 text-sm">
-      <a class="min-w-0 flex-1 truncate" href="{{ url_for('issue_page', slug=slug, issue_id=e.id) }}" title="{{ e.title }}">{{ e.title }}</a>
+      <a class="min-w-0 flex-1 truncate" href="{{ issue_url('issue_page', slug, e.id) }}" title="{{ e.title }}">{{ e.title }}</a>
       <span class="muted tabular-nums whitespace-nowrap">{% if e.children_total %}{{ e.children_closed }} of {{ e.children_total }}{% else %}not broken down yet{% endif %}</span>
     </li>
     {% endfor %}

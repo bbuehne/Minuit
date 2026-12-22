@@ -73,6 +73,20 @@ The port Minuit serves on.
 - Allowed: a whole number from 1 to 65535
 - Takes effect at the next restart. `MINUIT_PORT` overrides it.
 
+### `proxy_port`
+
+A second port, for a proxy or tunnel on this computer. Minuit treats every request that arrives on it as coming from elsewhere, whatever the request says about itself, so [`[auth]`](#auth-sign-in-optional) decides what it needs.
+
+- Default: not set. Minuit listens on `port` only.
+- Allowed: a whole number from 1 to 65535, not the same as `port`
+- Minuit listens on it at the same address as `port` ([`host`](#host)).
+- Takes effect at the next restart.
+- **Use it with any proxy or port forward other than Cloudflare Tunnel**, and point the proxy at this port instead of `port`. On `port`, Minuit has to work out from a request's headers whether it came through a proxy, and [some proxies give it nothing to go by](#what-a-proxy-must-do). With Cloudflare Tunnel it is an extra safeguard, not a need.
+
+```toml
+proxy_port = 8766
+```
+
 ### `history_days`
 
 How many days of change history Minuit keeps: what the feed, the People page and an issue's own history show. Minuit deletes older changes from its own database, for every project, also ones you no longer watch.
@@ -222,7 +236,7 @@ readers = ["alice@example.com", "*@team-a.example.com"]
 - Default: none, which means everyone who gets past [`[auth]`](#auth-sign-in-optional) sees the project.
 - A request on this computer sees every project.
 - A request from elsewhere sees a project only if its sign-in email is listed. Someone who isn't signed in (with `required = false`), or whose sign-in has no email, sees only projects without `readers`.
-- A project someone may not see is missing from every page for them: the overview, the feed, search, settings, the live updates and the API answer as if it did not exist (404). If the config has a problem, they are told only that there is one, because the message can name another team's folder.
+- A project someone may not see is missing from every page for them: the overview, the feed, search, settings, the live updates and the API answer as if it did not exist (404). If the config has a problem, anyone reading from elsewhere is told only that there is one, because the message can name another team's folder.
 - Needs a sign-in that says who someone is: `provider = "cloudflare-access"` or `"jwt"` under `[auth]`. With `provider = "none"`, nobody from elsewhere is signed in, so a project with `readers` is seen only on this computer.
 - Applies within a few seconds, like other project settings.
 
@@ -279,6 +293,16 @@ Says that you mean to let other computers on your network in without signing in.
 - `true` or `false`. Default: `false`.
 - Matters only when [`host`](#host) is an address other computers can reach and `required = false`. Minuit refuses that config without it, at startup and while running.
 
+### `hostnames`
+
+The host names people use to reach Minuit from elsewhere. A request from elsewhere under any other name gets 403.
+
+- A list of host names or IP addresses, without a port, such as `["minuit.example.com"]`. Case doesn't matter.
+- Default: none. Any host name is accepted.
+- **Set it whenever `required = false`.** Without it, a web page you or someone on your network opens could point its own domain name at this computer (DNS rebinding) and read the projects that have no `readers` through that browser. With `required = true` such a page has no sign-in and is refused anyway.
+- If your proxy replaces the host name, list the one it sends.
+- Requests made on this computer aren't affected.
+
 ### `team_domain`
 
 Your Cloudflare Zero Trust team domain, for example `yourteam.cloudflareaccess.com`. Required with `provider = "cloudflare-access"`.
@@ -292,7 +316,7 @@ Who the token is meant for: its `aud` claim. Required with `provider = "cloudfla
 
 ### Another sign-in service (`provider = "jwt"`)
 
-Use this when something other than Cloudflare Access signs people in in front of Minuit, and adds a signed token to each request it passes on. Minuit checks the token's signature against the service's public keys, and its issuer, audience and expiry. Minuit learns who someone is from the token's `email` claim, or its `sub` claim when there is no email. A token whose `email_verified` claim is false is refused, because its email could be anyone's; a token without that claim is accepted.
+Use this when something other than Cloudflare Access signs people in in front of Minuit, and adds a signed token to each request it passes on. Minuit checks the token's signature against the service's public keys, and its issuer, audience and expiry. Minuit learns who someone is from the token's `email` claim only. Someone whose token has no email is let in, but sees only projects without [`readers`](#readers). A token whose `email_verified` claim is false is refused, because its email could be anyone's; a token without that claim is accepted.
 
 ```toml
 [auth]
@@ -328,14 +352,29 @@ The signing algorithms Minuit accepts. Default: `["RS256", "ES256"]`. Allowed: `
 
 **Make sure only the sign-in service can reach Minuit.** The token proves who someone is only if it came through the service. With the default `host`, that holds when the service runs on this computer or reaches it through a tunnel.
 
-**Make your proxy pass on the visitor's host name, or add a forwarding header.** Minuit treats a request as coming from elsewhere if its `Host` isn't this computer, or if it carries a header that proxies add: `Forwarded`, `Via`, `X-Forwarded-For` (or any other `X-Forwarded-…`), `X-Real-IP`, `X-Client-IP`, `X-Original-Host` or `True-Client-IP`. Some proxies on this computer, nginx by default, send neither. They replace `Host` with `127.0.0.1`, and Minuit then can't tell a visitor from you and **lets them in without signing in**. For nginx, set both:
+### What a proxy must do
+
+This applies to any proxy, tunnel or port forward in front of Minuit, whatever `provider` is, `"none"` included.
+
+**Point it at [`proxy_port`](#proxy_port).** Every request there counts as coming from elsewhere, so nothing else depends on how the proxy is set up.
+
+If you point it at `port` instead, the proxy **must add a forwarding header to every request**: `Forwarded`, `Via`, `X-Forwarded-For` (or any other `X-Forwarded-…`), `X-Real-IP`, `X-Client-IP`, `X-Original-Host` or `True-Client-IP`. Cloudflare's own headers count too, so Cloudflare Tunnel needs nothing more. For nginx:
 
 ```nginx
-proxy_set_header Host $host;
 proxy_set_header X-Forwarded-For $remote_addr;
 ```
 
-To check any proxy, open Minuit through it without signing in. You should get **403 Forbidden**. This applies whatever `provider` is, `"none"` included.
+Passing on the visitor's host name isn't enough, because the visitor chooses it. Without a forwarding header, a visitor who sends `Host: 127.0.0.1` looks the same as you on this computer, and **Minuit lets them in without signing in**.
+
+A plain port forward, such as `netsh interface portproxy`, `ssh -R` or a router rule, can't add a header. Never point one at `port`; use `proxy_port`.
+
+To check a proxy, ask through it for Minuit's page as a visitor pretending to be this computer. Run this on another computer, with your proxy's address:
+
+```
+curl -i -H "Host: 127.0.0.1" http://proxy.example.com/
+```
+
+Any answer that isn't Minuit's page is fine: **403 Forbidden** from Minuit, or an error from the proxy. If you see Minuit's page and `required` is `true`, the proxy lets everyone in: change it before you use it.
 
 ### `[access]`: the older form
 

@@ -43,7 +43,7 @@ def warn_if_anonymous(config: Config, network: bool) -> None:
 
 
 def create_app(config: Config | None = None, watch_config: Path | None = None,
-               listen_host: str = DEFAULT_HOST) -> FastAPI:
+               listen_host: str = DEFAULT_HOST, proxy_port: int | None = None) -> FastAPI:
     """Build the app. Routes are read-only: nothing here calls a mutating bd command.
 
     With no config given, the registry file is read at startup. A broken
@@ -57,6 +57,9 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     reach it, a request counts as local only from a loopback address, and [auth]
     settings that would let them in without signing in are refused unless
     allow_anonymous_on_network says so (registry.network_anonymity_problem).
+
+    proxy_port is the second port the server listens on, if any: every request
+    that arrives there counts as coming from elsewhere (minuit.access).
     """
     hub = Hub()
     network = not is_loopback(listen_host)
@@ -80,7 +83,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         for p in cfg.problems:
             log.warning("not watching %s: %s", p.name, p.message)
         app.state.config_loaded_at = datetime.now(UTC) if app.state.config_error is None else None
-        app.state.auth_gate = gate_for(cfg.auth, network)
+        app.state.auth_gate = gate_for(cfg.auth, network, proxy_port)
         if network:
             log.warning("listening on %s: other computers on your network can reach Minuit; "
                         "[auth] decides what they need", listen_host)
@@ -108,11 +111,13 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                     log.warning("port changed to %d in the config; restart Minuit to use it", new.port)
                 if new.host != app.state.config.host:
                     log.warning("host changed to %s in the config; restart Minuit to use it", new.host)
+                if new.proxy_port != app.state.config.proxy_port:
+                    log.warning("proxy_port changed to %s in the config; restart Minuit to use it", new.proxy_port)
                 if new.auth != app.state.config.auth:
                     warn_if_anonymous(new, network)
                 app.state.config = new
                 app.state.config_loaded_at = datetime.now(UTC)
-                app.state.auth_gate = gate_for(new.auth, network)
+                app.state.auth_gate = gate_for(new.auth, network, proxy_port)
                 app.state.config_error = await projects.apply(new)
                 await eponine.apply(new.eponine)
             hub.publish({"type": "resync"})  # open pages reload and show the new project list
@@ -140,8 +145,9 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     app.state.hub = hub
     app.state.network = network
     app.state.listen_host = listen_host
+    app.state.proxy_port = proxy_port
     # set at startup from [auth]; until then remote requests are refused
-    app.state.auth_gate = gate_for(Config().auth, network)
+    app.state.auth_gate = gate_for(Config().auth, network, proxy_port)
     app.add_middleware(AccessGuard, gate=lambda: app.state.auth_gate)
 
     app.mount("/static", Static(directory=STATIC_DIR), name="static")

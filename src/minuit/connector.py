@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC
 from typing import Any
+from urllib.parse import quote
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -126,7 +127,7 @@ def _card(c: dict[str, Any], base: str, slug: str) -> dict[str, Any]:
         out["blocked"] = True
     if c.get("verified"):
         out["verified"] = True
-    out["url"] = f"{base}/p/{slug}/issues/{c['id']}"
+    out["url"] = f"{base}/p/{slug}/issues/{quote(str(c['id']), safe='')}"
     return out
 
 
@@ -231,7 +232,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         label: str = "", assignee: str = "", epic: str = "", state: str = "", limit: int = 50,
     ) -> dict[str, Any]:
         """Find issues. `text` matches when every word appears in the title, description
-        or notes (any case). Filters, all optional: `project` (slug or name; else every
+        or notes (any case); only its first 200 characters count. Filters, all optional: `project` (slug or name; else every
         project you can read), `status` (open, in_progress, blocked, deferred, closed or a
         project's own), `issue_type` (bug, feature, task, epic, chore...), `label`,
         `assignee`, `epic` (an epic's id: issues anywhere under it), and `state` ("ready"
@@ -248,7 +249,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
             m for m in reader.visible(request).values() if m.graph is not None]
         base, found, total = _base(request), [], 0
         for m in shown:
-            results = views.search(m.loaded_graph, query)
+            results = await asyncio.to_thread(views.search, m.loaded_graph, query)
             total += len(results)
             found += [{**_card(r, base, m.slug), "project": m.slug, "matched": r["matched"],
                        **({"snippet": r["snippet"]} if r["snippet"] else {})} for r in results]
@@ -268,7 +269,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         out = {k: v for k, v in detail.items() if v not in (None, [], {}, "") and k not in (
             "parent", "children", "waits_on", "waited_on_by", "related_out", "related_in", "root_blockers",
             "bd_blocked_by", "extra", "ready", "blocked", "missing")}
-        out["url"] = f"{base}/p/{slug}/issues/{detail['id']}"
+        out["url"] = f"{base}/p/{slug}/issues/{quote(str(detail['id']), safe='')}"
         out["ready"], out["blocked"] = detail["ready"], detail["blocked"]
         if detail["parent"]:
             out["parent"] = _card(detail["parent"], base, slug)
@@ -322,7 +323,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         base = _base(request)
 
         def issue_ref(i: dict[str, Any], slug: str) -> dict[str, Any]:
-            out = {"project": slug, "id": i["id"], "title": i.get("title"), "url": f"{base}/p/{slug}/issues/{i['id']}"}
+            out = {"project": slug, "id": i["id"], "title": i.get("title"), "url": f"{base}/p/{slug}/issues/{quote(str(i['id']), safe='')}"}
             if i.get("stalled"):
                 out["stalled"] = i["stalled"]
             return out

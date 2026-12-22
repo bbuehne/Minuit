@@ -1,7 +1,9 @@
 """Minuit: a live, read-only monitor for beads (bd) issue trackers."""
 
+import errno
 import logging
 import os
+import socket
 
 import uvicorn
 
@@ -30,6 +32,28 @@ def port_from(value: str | None, configured: int) -> int:
     return int(text)
 
 
+def listen_on(host: str, port: int) -> list[socket.socket]:
+    """Sockets listening on every address host stands for, as uvicorn opens them by itself."""
+    sockets: list[socket.socket] = []
+    missing: OSError | None = None
+    try:
+        for family, _, _, _, address in dict.fromkeys(
+                socket.getaddrinfo(host.strip("[]"), port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE)):
+            try:
+                sockets.append(socket.create_server(address[:2], family=family, backlog=2048))
+            except OSError as exc:
+                if exc.errno != errno.EADDRNOTAVAIL:
+                    raise
+                missing = exc  # localhost also stands for ::1, which a computer without IPv6 lacks
+        if missing and not sockets:
+            raise missing
+    except OSError:
+        for opened in sockets:
+            opened.close()
+        raise
+    return sockets
+
+
 def main() -> None:
     """Run the Minuit server.
 
@@ -49,20 +73,28 @@ def main() -> None:
     logging.getLogger("mcp").setLevel(logging.WARNING)
     try:
         config = load_config()
-        port, host = config.port, config.host
+        port, host, proxy_port = config.port, config.host, config.proxy_port
     except RegistryError as exc:
         config = None  # the app starts anyway and shows the error on its page
-        port, host = DEFAULT_PORT, DEFAULT_HOST
+        port, host, proxy_port = DEFAULT_PORT, DEFAULT_HOST, None
         log.error("%s; listening on %s only until it is fixed and Minuit restarts", exc, DEFAULT_HOST)
     try:
         port = port_from(os.environ.get("MINUIT_PORT"), port)
+        if port == proxy_port:  # a proxy's visitors would then count as this computer, or the other way round
+            raise SystemExit(f"MINUIT_PORT is {port}, the same as proxy_port in config.toml; give one of them another port")
     except SystemExit as exc:
         log.error("%s", exc)  # also in the file: started at login, nobody sees the console
         raise
     try:
         # log_config=None: uvicorn's own lines go the same way as Minuit's.
-        uvicorn.run(create_app(config, watch_config=default_config_path(), listen_host=host), host=host, port=port,
-                    log_config=None)
+        app = create_app(config, watch_config=default_config_path(), listen_host=host, proxy_port=proxy_port)
+        settings = uvicorn.Config(app, host=host, port=port, log_config=None)
+        if proxy_port is None:
+            uvicorn.Server(settings).run()
+        else:
+            sockets = listen_on(host, port) + listen_on(host, proxy_port)
+            log.info("listening on %s port %d, and port %d for a proxy", host, port, proxy_port)
+            uvicorn.Server(settings).run(sockets=sockets)
     except Exception:
         log.exception("Minuit stopped")
         raise

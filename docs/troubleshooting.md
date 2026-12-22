@@ -113,6 +113,7 @@ Messages about one project begin with "project #N", counting `[[project]]` table
 | "project #N: give either path (a repo on this computer) or remote (a team mirror), not both" | Remove one of them. |
 | "project #N (`<path>`): dolt_mode is `<mode>`; Minuit reads embedded and server modes" | The repo uses a beads storage mode Minuit doesn't read. |
 | "project #N (`<path>`): .beads/metadata.json has no project_id" | The repo's metadata has no `project_id`, which Minuit needs to tell projects apart. Minuit can't watch the repo until it has one. |
+| "project #N (`<path>`): the project_id in .beads/metadata.json is not a plain id …" | The `project_id` holds something other than letters, digits, dots, dashes and underscores. bd doesn't make ids like that, so check where the repo came from before you use it. |
 | "project #N: remote must be the team's Dolt remote URL, e.g. git+https://host/org/repo.git" | `remote` is empty or isn't text. |
 | "project #N: remote must not contain a user name or token; let git's credential manager supply them" | The URL has a password (`name:secret@`) before the host, or, over https, any `name@` or `token@`. Remove it, and let git's credential manager supply them. Over SSH a user name alone (`git+ssh://git@host/...`) is accepted. See [A team mirror can't pull](#a-team-mirror-cant-pull). |
 | "project #N (`<path>`): a mirror should be embedded mode, found `<mode>`" | Minuit's own copy of a team's beads, under `mirrors`, isn't what it expects. See [A team mirror can't pull](#a-team-mirror-cant-pull). |
@@ -406,6 +407,18 @@ Minuit decides a request is remote when it carries any header Cloudflare adds, o
 **Cause.** With `provider = "jwt"`, the request had no token in the header Minuit reads, or the token failed the check. "invalid" is followed by the reason, such as an expired token, a wrong issuer or audience, or a signature that doesn't match the keys at `jwks_url`.
 
 **Fix.** Check that your sign-in service adds the token to requests it passes on, in the header `header` names (with `Authorization`, as `Bearer <token>`), and that `issuer` and `audience` match the token's `iss` and `aud` exactly. Decoding one of its tokens (they are readable, only signed) shows those values. Minuit's log records each refused request with the reason.
+
+### "Forbidden: this host name is not in [auth] hostnames"
+
+**Cause.** `config.toml` lists `hostnames` under `[auth]`, and the request came from elsewhere under another name, or your proxy replaces the name.
+
+**Fix.** Add the name or IP address you use, without the port, to [`hostnames`](configuration.md#hostnames). It applies within a few seconds.
+
+### "Forbidden: another web site made this request"
+
+**Cause.** A page on another site asked your Minuit for something in the background. Minuit refuses that; following a link works.
+
+**Fix.** Nothing to fix in Minuit. Open Minuit directly.
 
 ### A project is missing when you open Minuit from another device
 

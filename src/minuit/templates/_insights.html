@@ -103,7 +103,7 @@
   </div>
   <p class="muted mt-2">{{ b.open }} open, typically {{ b.median_age }} old. Oldest:</p>
   <ul class="rows">
-    {% for o in b.oldest %}<li><a class="issue-id" href="{{ url_for('issue_page', slug=project.slug, issue_id=o.id) }}">{{ o.id }}</a> {{ o.title }} <span class="muted">· {{ o.age }}</span></li>{% endfor %}
+    {% for o in b.oldest %}<li><a class="issue-id" href="{{ issue_url('issue_page', project.slug, o.id) }}">{{ o.id }}</a> {{ o.title }} <span class="muted">· {{ o.age }}</span></li>{% endfor %}
   </ul>
   {% else %}<p class="muted">Nothing open.</p>{% endif %}
 </section>
@@ -141,7 +141,7 @@
   <ul class="rows mt-1">
     {% for r in rows %}
     <li>
-      <div class="flex flex-wrap items-baseline gap-x-2"><a class="issue-id" href="{{ url_for('issue_page', slug=project.slug, issue_id=r.id) }}">{{ r.id }}</a> <span class="min-w-0 break-words">{{ r.title }}</span>{% if r.closed %}<span class="pill st-closed">closed</span>{% endif %}</div>
+      <div class="flex flex-wrap items-baseline gap-x-2"><a class="issue-id" href="{{ issue_url('issue_page', project.slug, r.id) }}">{{ r.id }}</a> <span class="min-w-0 break-words">{{ r.title }}</span>{% if r.closed %}<span class="pill st-closed">closed</span>{% endif %}</div>
       {% if r.began %}
       <div class="seg-thin mt-1" style="width: {{ (r.children / biggest * 100)|round(1) }}%" title="Planned {{ r.planned }}; added {{ r.added }} ({{ r.found }} found while working, {{ r.other }} other)">
         {% if r.planned %}<span class="sw-opened" style="flex: {{ r.planned }}"></span>{% endif %}
@@ -163,7 +163,7 @@
   <p class="muted">An estimate, not a promise: the open children divided by the epic's own daily pace over its recent days (up to 4 weeks). Earliest uses a good day's pace, typical the average day, latest a slow day.</p>
   <ul class="rows mt-1">
     {% for f in d.forecast %}
-    <li><a class="issue-id" href="{{ url_for('issue_page', slug=project.slug, issue_id=f.id) }}">{{ f.id }}</a> {{ f.title }} <span class="muted">· {{ f.remaining }} open</span><br>
+    <li><a class="issue-id" href="{{ issue_url('issue_page', project.slug, f.id) }}">{{ f.id }}</a> {{ f.title }} <span class="muted">· {{ f.remaining }} open</span><br>
       {% if f.estimate %}{% set e = f.estimate %}
       <span class="text-sm">Typical: around <strong>{{ e.typical }}</strong>; earliest {{ e.earliest }}, latest {{ e.latest or "none at a slow day's pace (a quarter of recent days closed nothing)" }}.</span>
       <span class="muted">About {{ e.per_week }} a week over the last {{ e.days }} days.</span>

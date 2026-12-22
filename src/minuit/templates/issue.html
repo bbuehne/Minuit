@@ -3,7 +3,7 @@
 {% block crumbs %}{% include "_crumbs.html" %}{% endblock %}
 {% block content %}
 <div id="live">{% include "_issue.html" %}</div>
-<details id="raw" class="panel mt-4" data-src="{{ url_for('api_issue_raw', slug=project.slug, issue_id=issue.id) }}">
+<details id="raw" class="panel mt-4" data-src="{{ issue_url('api_issue_raw', project.slug, issue.id) }}">
   <summary class="cursor-pointer text-sm font-medium">Raw bd show output</summary>
   <pre class="mt-2 max-h-[32rem] overflow-auto text-xs">Loading when opened…</pre>
 </details>

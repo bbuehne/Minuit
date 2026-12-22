@@ -63,7 +63,7 @@ from minuit.events import (
 )
 from minuit.events import SERVER as SERVER_TABLE
 from minuit.model import Graph, Issue
-from minuit.registry import SERVER, Project
+from minuit.registry import SERVER, Project, usable_project_id
 from minuit.signals import SignalError, manifest_hash, manifest_path
 from minuit.store import Store, event_dict, read_new_interactions
 
@@ -203,7 +203,7 @@ class ProjectMonitor:
         except (OSError, ValueError):  # missing, not JSON, or not UTF-8
             return
         if isinstance(meta, dict):
-            self.project_id = str(meta.get("project_id") or "")
+            self.project_id = usable_project_id(meta.get("project_id"))
 
     def _claim_history(self) -> None:
         """Make sure the history stored under this name is this project's own, not that of
@@ -211,7 +211,7 @@ class ProjectMonitor:
         if self.is_mirror:
             self._learn_project_id()
             if self._mirror_ready() and not self.project_id:
-                raise BdError(f"{self.project.path / '.beads' / 'metadata.json'} has no project_id")
+                raise BdError(f"{self.project.path / '.beads' / 'metadata.json'} has no project_id Minuit can use")
             owner = self.project_id  # empty until the mirror is set up
         else:
             owner = self.project_id or str(self.project.path)
@@ -604,6 +604,8 @@ class ProjectMonitor:
         cached = self._comments.get(issue_id)
         if cached is not None and cached[0] == issue.comment_count:
             return cached[1]
+        if issue_id.startswith("-"):
+            return None  # bd would take it for an option
         try:
             found = await asyncio.to_thread(self.runner.comments, issue_id)
         except BdError as exc:
@@ -660,7 +662,7 @@ class ProjectMonitor:
     def heartbeat_file(self) -> Path | None:
         if self.heartbeat_dir is None:
             return None
-        if not self.project_id:
+        if not usable_project_id(self.project_id):  # never a path from the repo's own files
             return None
         return self.heartbeat_dir / f"{self.project_id}.jsonl"
 

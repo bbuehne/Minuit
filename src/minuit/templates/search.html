@@ -7,7 +7,7 @@
       hx-get="{{ url_for('search_page') }}" hx-target="#live" hx-push-url="true"
       hx-trigger="submit, change from:select, input changed delay:300ms from:input">
   <label class="grow">Words in title, description or notes
-    <input type="search" name="q" value="{{ filters.q }}" placeholder="for example: printer timeout" autofocus></label>
+    <input type="search" name="q" maxlength="200" value="{{ filters.q }}" placeholder="for example: printer timeout" autofocus></label>
   <label>Project
     <select name="project"><option value="">All</option>
     {% for p in projects %}<option value="{{ p.slug }}"{% if filters.project == p.slug %} selected{% endif %}>{{ p.name }}</option>{% endfor %}

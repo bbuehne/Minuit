@@ -526,9 +526,12 @@ def _snippet(text: str, word: str) -> str:
     return ("…" if start else "") + " ".join(text[start:end].split()) + ("…" if end < len(text) else "")
 
 
+MAX_SEARCH_TEXT = 200  # characters; every word is looked for in every issue
+
+
 def search(graph: Graph, q: SearchQuery, touched_by_actor: Iterable[str] = ()) -> list[dict[str, Any]]:
     """Issues matching the query, with which fields matched and a snippet from the first one."""
-    words = [w for w in q.text.lower().split() if w]
+    words = list(dict.fromkeys(q.text[:MAX_SEARCH_TEXT].lower().split()))
     touched = frozenset(touched_by_actor)
     results = []
     for issue in graph.issues.values():

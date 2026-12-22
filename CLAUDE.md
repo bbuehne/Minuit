@@ -107,6 +107,7 @@ The design, decisions and verified bd behaviour are in `docs/design.md`; read it
 
 - Minuit never writes to anyone's beads. Every bd call passes `--readonly`; no route may run a mutating bd command. The one exception (owner's decision, 2026-12-11): a team mirror Minuit made itself under `~/.minuit/mirrors`, which `BdRunner.mirror_init` sets up with `bd init --remote` and `mirror_pull` updates with `bd dolt pull`. Both refuse any folder outside the mirrors folder, as does `mirror_sql_rows`, which reads the mirror's events table with `dolt sql` (SELECT only; dolt keeps lock and stats files there). Minuit never pushes.
 - Do not recompute ready/blocked for display; `Graph.disagreements()` exists only to warn when Minuit's reading differs from bd.
-- Agent-written text (titles, descriptions, notes, close reasons) is untrusted: Jinja autoescape stays on.
+- Agent-written text (titles, descriptions, notes, close reasons) is untrusted: Jinja autoescape stays on. That includes ids: templates link to an issue with `issue_url(...)`, never `url_for`, and a `project_id` goes into a file name only through `registry.usable_project_id`.
+- What a request from elsewhere may see goes by `readable_by` on the config (`Web.visible`, `Web.config_for`), never by comparing which monitors run.
 - Docs are part of done: a change a user or contributor can see updates the pages listed in `docs/documentation-plan.md` in the same commit or the one before, and the bead's close reason names them.
 - Verify bd behaviour with real bd (see `scripts/make_synthetic.py`) before relying on it, and record it in `docs/design.md`.

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-from dataclasses import replace
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -78,7 +77,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
     async def settings(request: Request) -> HTMLResponse:
         """The settings Minuit is running with. Read-only: settings change only in config.toml."""
         state = request.app.state
-        cfg = state.config
+        cfg = web.config_for(request)
         try:
             bd_path, bd_error = await asyncio.to_thread(resolve_bd, cfg.bd), None
         except BdError as exc:
@@ -86,15 +85,14 @@ def add_routes(app: FastAPI, web: Web) -> None:
         shown = web.visible(request)
         versions = {m.snapshot.bd_version for m in shown.values()
                     if m.snapshot is not None and m.snapshot.bd_version}
-        if len(shown) != len(state.monitors):  # a reader limited to some projects sees only those
-            cfg = replace(cfg, projects=tuple(p for p in cfg.projects if p.slug in shown))
         server = request.scope.get("server")
         config_path = web.watch_config or cfg.source or default_config_path()
         data = settingsview.settings_page(
             cfg, config_path=config_path, file_exists=config_path.is_file(),
             loaded_at=getattr(state, "config_loaded_at", None), error=web.config_problem(request),
             problems=web.problems(request), eponine=web.eponine_for(request),
-            listening_port=server[1] if server else None,
+            listening_port=server[1] if server and server[1] != state.proxy_port else None,
+            listening_proxy_port=state.proxy_port,
             listening_host=state.listen_host, bd_path=bd_path, bd_error=bd_error,
             bd_versions=versions, tested_bd_versions=TESTED_BD_VERSIONS, environ=os.environ,
         )
@@ -107,8 +105,9 @@ def add_routes(app: FastAPI, web: Web) -> None:
         assignee: str = "", actor: str = "", epic: str = "", state: str = "",
     ) -> HTMLResponse:
         """Free text and filters, all in the URL so a view can be bookmarked."""
+        q = q.strip()[:views.MAX_SEARCH_TEXT]
         query = views.SearchQuery(
-            text=q.strip(), status=status, issue_type=issue_type, priority=priority, label=label,
+            text=q, status=status, issue_type=issue_type, priority=priority, label=label,
             assignee=assignee, actor=actor, epic=epic, state=state if state in views.SEARCH_STATES else "",
         )
         app_state = request.app.state
@@ -120,12 +119,12 @@ def add_routes(app: FastAPI, web: Web) -> None:
                 continue
             events = await asyncio.to_thread(app_state.store.events, slug, None, FEED_SCAN)
             actors |= {e["actor"] for e in events if e.get("actor")}
-            for key, values in views.facets(m.graph).items():
+            for key, values in (await asyncio.to_thread(views.facets, m.graph)).items():
                 merged.setdefault(key, set()).update(values)
             if query.empty:
                 continue
             touched = await asyncio.to_thread(app_state.store.touched, slug, actor) if actor else set()
-            results = views.search(m.graph, query, touched)
+            results = await asyncio.to_thread(views.search, m.graph, query, touched)
             groups.append({"project": m.summary(), "results": results[:SEARCH_LIMIT], "total": len(results)})
         return web.page(request, "search", {
             "query": query,

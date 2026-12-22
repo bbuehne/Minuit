@@ -2,7 +2,7 @@
 {# Dependency explorer as indented lists: the phone view from the design doc,
    and the text form of the graph above it on a PC. Every id re-centres it. #}
 {% macro explore_link(c) -%}
-<a class="issue-id" href="{{ url_for('explore_page', slug=project.slug, issue_id=c.id) }}{{ ex_query }}">{{ c.id }}</a>
+<a class="issue-id" href="{{ issue_url('explore_page', project.slug, c.id) }}{{ ex_query }}">{{ c.id }}</a>
 {%- if c.title %} {{ c.title }}{% endif %}
 {%- if c.missing %} <span class="muted">(not in the data)</span>{% endif %}
 {{- pills(c) }}
@@ -11,10 +11,10 @@
 <div class="panel">
 <h2>Dependencies of {{ issue_link(project.slug, i) }}</h2>
 <p class="mt-1 flex flex-wrap gap-x-4 text-sm">
-  {% if ex.include_closed %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}{% if ex.expand %}?expand=1{% endif %}">Hide closed prerequisites</a>
-  {% else %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}?closed=1{% if ex.expand %}&amp;expand=1{% endif %}">Show closed prerequisites</a>{% endif %}
-  {% if ex.expand %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}{% if ex.include_closed %}?closed=1{% endif %}">Collapse gates and epics</a>
-  {% else %}<a href="{{ url_for('explore_page', slug=project.slug, issue_id=i.id) }}?expand=1{% if ex.include_closed %}&amp;closed=1{% endif %}">Expand gates and epics</a>{% endif %}
+  {% if ex.include_closed %}<a href="{{ issue_url('explore_page', project.slug, i.id) }}{% if ex.expand %}?expand=1{% endif %}">Hide closed prerequisites</a>
+  {% else %}<a href="{{ issue_url('explore_page', project.slug, i.id) }}?closed=1{% if ex.expand %}&amp;expand=1{% endif %}">Show closed prerequisites</a>{% endif %}
+  {% if ex.expand %}<a href="{{ issue_url('explore_page', project.slug, i.id) }}{% if ex.include_closed %}?closed=1{% endif %}">Collapse gates and epics</a>
+  {% else %}<a href="{{ issue_url('explore_page', project.slug, i.id) }}?expand=1{% if ex.include_closed %}&amp;closed=1{% endif %}">Expand gates and epics</a>{% endif %}
 </p>
 {% if i.blocked %}
 <p class="mt-2 text-sm">bd says it is blocked by: {{ ex.bd_blocked_by | join(", ") }}.

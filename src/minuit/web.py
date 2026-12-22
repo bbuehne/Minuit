@@ -11,6 +11,7 @@ import hashlib
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -47,6 +48,14 @@ def asset(context, path: str) -> str:
     """URL of a static file with its version, e.g. /static/app.css?v=1a2b3c4d5e6f."""
     url = context["request"].url_for("static", path=path)
     return f"{url}?v={asset_version(STATIC_DIR / path)}"
+
+
+@pass_context
+def issue_url(context, route: str, slug: str, issue_id: str) -> str:
+    """URL of one of an issue's routes. An id is whatever the tracker's data says, and url_for
+    fails on one with a slash in it, which would take down every page that lists the issue."""
+    url = str(context["request"].url_for(route, slug=slug, issue_id="__ID__"))
+    return url.replace("__ID__", quote(str(issue_id), safe="") or "-")
 
 
 def pwa_enabled(request: Request) -> bool:
@@ -106,6 +115,7 @@ class Web:
         self.watch_config = watch_config
         self.templates = Jinja2Templates(directory=TEMPLATES_DIR)
         self.templates.env.globals["asset"] = asset
+        self.templates.env.globals["issue_url"] = issue_url
         self.templates.env.globals["pwa"] = pwa
         self.templates.env.globals["ago"] = feedview.ago
         self.templates.env.globals["anonymous_access"] = anonymous_access
@@ -145,14 +155,23 @@ class Web:
         return client if client.settings.readable_by(getattr(request.state, "user", None)) else None
 
     def config_problem(self, request: Request) -> str | None:
-        """The config error, or, for a reader limited to some projects, only that there is one:
-        the message can name another team's project or folder."""
+        """The config error, or, for a request from elsewhere, only that there is one: the
+        message can name a folder, or a project that reader may not see."""
         error = getattr(request.app.state, "config_error", None)
-        limited = (len(self.visible(request)) < len(getattr(self.app.state, "monitors", {}))
-                   or len(self.problems(request)) < len(getattr(self.app.state, "config", Config()).problems))
-        if error and limited:
+        if error and getattr(request.state, "remote", True):
             return "Minuit's config.toml has a problem. Whoever runs Minuit can see it on that computer."
         return error
+
+    def config_for(self, request: Request) -> Config:
+        """The running settings, with only the projects this reader may know of. Goes by each
+        project's readers, not by which are being watched: one that failed to start is in the
+        settings but not among the monitors."""
+        cfg = self.app.state.config
+        if not getattr(request.state, "remote", True):
+            return cfg
+        user = getattr(request.state, "user", None)
+        return replace(cfg, projects=tuple(p for p in cfg.projects if p.readable_by(user)),
+                       problems=tuple(p for p in cfg.problems if p.readable_by(user)))
 
     def summaries(self, request: Request) -> list[dict]:
         return [m.summary() for m in self.visible(request).values()]
@@ -231,7 +250,8 @@ class Web:
             counts = await asyncio.to_thread(store.actor_counts, slug)
             facts.append(tour.ProjectFacts(name=m.project.name, project=m.project, graph=m.graph,
                                            has_roadmap=m.roadmap() is not None, actor_counts=counts))
-        cfg = state.config
-        if project_id is None and len(shown) != len(state.monitors):  # a reader limited to some projects
-            cfg = replace(cfg, projects=tuple(p for p in cfg.projects if p.slug in shown))
-        return tour.tour(cfg, facts, state.listen_host)
+        result = tour.tour(self.config_for(request), facts, state.listen_host)
+        # The owner's own queue: whether it is on is for those who may see it.
+        if getattr(request.state, "remote", True) and self.eponine_for(request) is None:
+            result = result.without("eponine")
+        return result

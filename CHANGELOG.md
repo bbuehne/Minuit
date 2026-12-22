@@ -74,7 +74,14 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Show each project only to the people listed in its `readers` (emails or `*@domain`), when Minuit is reached from another device.
 - Use a sign-in service other than Cloudflare Access with `provider = "jwt"`: any service that adds a signed token to each request, checked against its published public keys.
 - Listen on another address with `host`, to reach Minuit from your own network. Requests from other computers then need a sign-in unless you set both `required = false` and `allow_anonymous_on_network = true`.
-- A request that carries a proxy's header (`X-Forwarded-For`, `Forwarded`, `Via` and similar) counts as from elsewhere, even when the proxy names this computer as the `Host`. Before, a proxy such as nginx with its default settings could let visitors in without signing in. If you reach Minuit through a proxy on this computer, it now needs a sign-in. See [what a proxy must pass on](docs/configuration.md#another-sign-in-service-provider--jwt).
+- A request that carries a proxy's header (`X-Forwarded-For`, `Forwarded`, `Via` and similar) counts as from elsewhere, even when the proxy names this computer as the `Host`. Before, a proxy such as nginx with its default settings could let visitors in without signing in. If you reach Minuit through a proxy on this computer, it now needs a sign-in.
+- **If you use a proxy or port forward other than Cloudflare Tunnel, check it.** One that adds no forwarding header lets a visitor in who claims to be this computer, and the earlier documentation wrongly said that passing on the host name was enough. The new `proxy_port` closes this: a second port where every request counts as from elsewhere. See [what a proxy must do](docs/configuration.md#what-a-proxy-must-do).
+- `[auth]` `hostnames` limits the host names Minuit answers to from elsewhere. Set it if you use `required = false`: otherwise a web page could reach Minuit under a name of its own.
+- Someone limited by `readers` no longer sees another project's folder and readers in Settings, or an error naming them, when that project failed to start.
+- Live updates to another device stop when the sign-in runs out, and a signing key your service withdraws stops working within an hour.
+- With `provider = "jwt"`, only the token's `email` says who someone is; its `sub` no longer counts.
+- A very long search no longer holds Minuit up (200 characters are used), and an issue id with a slash in it no longer breaks the pages that list it.
+- A repo whose `project_id` isn't a plain id is refused, so it can't make Minuit read or remove a file elsewhere.
 - When a sign-in is not required, every page shows a red banner saying so and the log warns at startup and when `[auth]` changes.
 - Start Minuit at login on Windows with `scripts/install-startup.ps1`. It runs without a window and restarts Minuit if it stops; stopping the task stops Minuit.
 - Start Minuit at login on macOS (a launchd agent) or Linux (a systemd user unit) with `scripts/install-startup.sh` (untested on a real computer).
