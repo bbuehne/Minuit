@@ -215,15 +215,25 @@ Some other things that look like "not updating":
 
 ## Warnings on a project card
 
-### "Warning: bd is version …; Minuit was tested with 1.2.2"
+### "Warning: bd is version …; Minuit was tested with 1.2.2 and 1.4.2"
 
-The full message reads "bd is version `<version>`; Minuit was tested with 1.2.2. Check that counts still match bd."
+The full message reads "bd is version `<version>`; Minuit was tested with 1.2.2 and 1.4.2. Check that counts still match bd."
 
 **Cause.** Your bd is a different version from the one Minuit was tested with. Minuit keeps working, but a new bd may report things differently.
 
 **Fix.** Compare the card with bd's own answers. In the repo, run `bd ready` and `bd blocked` and check that the counts match the card. If they match, you can carry on. If they don't, please report it, with both bd versions.
 
-**With bd 1.3 or newer, names go missing.** bd stopped recording by default what Minuit reads names from, so the feed shows changes without who made them, and on a shared server some changes may be missing. Counts and statuses are still read. For now, stay on bd 1.2.2 if you can.
+### Changes show without a name
+
+The feed names who made a status change, claim, close or priority change. Other changes (notes, labels, new issues) never carry a name.
+
+**Cause and fix.** It depends on where the project comes from:
+
+- **A team mirror with bd 1.3 or newer.** The names don't reach the mirror. From 1.3 on, beads keeps the record of who did what only in the clone where it was done. Minuit can't get around this. To see names for a team on a newer bd, use a [shared Dolt server](teams.md).
+- **A team mirror with bd 1.2.** Install [Dolt](https://github.com/dolthub/dolt), which Minuit uses to read the names.
+- **Your own project, after a `bd dolt pull`.** Teammates' changes arrive without names if the team uses bd 1.3 or newer, for the same reason.
+- **Many issues changed at once.** With bd 1.3 or newer, Minuit asks bd about each changed issue, and stops at 40 per update. The rest show without a name.
+- **Anything else.** Look in the log for "cannot read who made the changes".
 
 ### "Warning: Minuit's reading of blocked/ready differs from bd's: …"
 
@@ -231,7 +241,7 @@ The full message reads "bd is version `<version>`; Minuit was tested with 1.2.2.
 
 The counts, the board and the ready and blocked marks still come from bd, so they are right. What may be wrong is how the explorer draws the chains for the issues named.
 
-**Fix.** Check for the bd version warning above; a new bd that changed its rules is the likely cause. If your bd is version 1.2.2, please report it with the issue ids from the warning.
+**Fix.** Check for the bd version warning above; a new bd that changed its rules is the likely cause. If your bd is one of the tested versions, please report it with the issue ids from the warning.
 
 ### "Warning: Dependency cycles found: …"
 

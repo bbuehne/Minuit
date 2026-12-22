@@ -49,7 +49,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Filtering by actor reaches the whole history. The feed says when it shows only the newest changes, or when a filter looked only at those.
 - Moving an issue from one done status to another reads as "Closed as wont fix" and no longer counts as a second close on Insights.
 - `/api/projects/<slug>/events?after=<id>` returns the oldest changes first, so a client can read on without missing any.
-- See who made each status change, where bd records it.
+- See who made each status change, where bd records it. Works with bd 1.2 and with bd 1.3 and newer, which records it in a different place; only a team mirror on bd 1.3 or newer gets no names, because beads no longer sends them.
 
 ### Search
 

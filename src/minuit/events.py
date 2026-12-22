@@ -1,4 +1,4 @@
-"""Feed events: from interactions.jsonl, and from diffs between snapshots.
+"""Feed events: from bd's record of who changed what, and from diffs between snapshots.
 
 interactions.jsonl records only status and priority changes, with the actor
 and any close reason. Everything else (notes, comments, labels, dependencies,
@@ -6,6 +6,9 @@ new issues, title and assignee changes) is found by comparing the previous
 snapshot with the new one; those events carry no actor. When both sources
 describe the same change, the interactions entry is kept and the diff is
 dropped (docs/design.md, Live feed).
+
+bd 1.3 and newer don't write interactions.jsonl by default. There, and on a shared
+Dolt server, the same changes come from rows of beads' events table (from_event_row).
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from minuit.model import DONE_DEFAULT, Issue
 
 INTERACTIONS = "interactions"
 SERVER = "server"  # the events table of a shared Dolt server
+HISTORY = "history"  # the events table of a local project, from `bd history --events` (bd 1.3+)
 DIFF = "diff"
 HEARTBEAT = "heartbeat"  # the companion mod's local file; never beads data
 HEARTBEAT_TEXT_LIMIT = 300
@@ -147,33 +151,78 @@ def _json_dict(value: Any) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def from_server_event(row: Mapping[str, Any], done: Collection[str] = DONE_DEFAULT) -> Event | None:
-    """One row of a shared Dolt server's `events` table, as an event with an actor.
-
-    Like interactions.jsonl in embedded mode, only status and priority changes
-    are taken; the snapshot diff covers the rest. The time comes from the
-    UUIDv7 id: the row's created_at holds the writer's local time labelled as
-    UTC (docs/design.md, Shared Dolt server mode).
-    """
-    row_id, issue_id = row.get("id"), row.get("issue_id")
-    at = uuid7_time(row_id) if isinstance(row_id, str) else None
-    if not issue_id or not at:
-        return None
-    kind, actor = row.get("event_type"), row.get("actor")
+def _row_changes(row: Mapping[str, Any]) -> list[tuple[str, str | None, str | None, str | None]]:
+    """The status and priority changes in one events-table row: (field, old, new, reason)."""
+    kind, old_text, new_text = row.get("event_type"), _text(row.get("old_value")), _text(row.get("new_value"))
     old_issue, new_values = _json_dict(row.get("old_value")), _json_dict(row.get("new_value"))
-    old_status = _text(old_issue.get("status"))
-    if kind == "closed":
-        return Event(at=at, kind="closed", issue_id=issue_id, field="status", old=old_status, new="closed",
-                     actor=actor, reason=_text(row.get("new_value")) or None, source=SERVER, source_id=row_id)
+    if kind in ("closed", "reopened") and not old_issue:
+        # `bd close` and `bd reopen` leave the old value empty and write the reason as the new one.
+        return [("status", None, "closed" if kind == "closed" else "open", new_text or None)]
+    if kind == "lease_reclaimed":  # an abandoned claim taken back: the old value is who held it
+        return [("status", "in_progress", "open", None)]
+    if kind == "status_changed" and not old_issue and not new_values and old_text and new_text:
+        return [("status", old_text, new_text, None)]  # a deferred issue waking up
+    changes: list[tuple[str, str | None, str | None, str | None]] = []
     if "status" in new_values:
-        new = _text(new_values["status"])
-        return Event(at=at, kind=status_kind(old_status, new, done), issue_id=issue_id, field="status",
-                     old=old_status, new=new, actor=actor, source=SERVER, source_id=row_id)
+        reason = _text(new_values.get("close_reason")) or None
+        changes.append(("status", _text(old_issue.get("status")), _text(new_values["status"]), reason))
     if "priority" in new_values:
-        return Event(at=at, kind="priority", issue_id=issue_id, field="priority",
-                     old=_text(old_issue.get("priority")), new=_text(new_values["priority"]),
-                     actor=actor, source=SERVER, source_id=row_id)
-    return None
+        changes.append(("priority", _text(old_issue.get("priority")), _text(new_values["priority"]), None))
+    return [c for c in changes if c[1] != c[2]]
+
+
+def from_event_row(row: Mapping[str, Any], done: Collection[str] = DONE_DEFAULT, source: str = SERVER) -> list[Event]:
+    """The changes in one row of beads' `events` table, as events with an actor.
+
+    Like interactions.jsonl, only status and priority changes are taken; the snapshot
+    diff covers the rest. Before bd 1.3 a row's id is a UUIDv7 and gives the time, since
+    its created_at holds the writer's local time labelled as UTC. From 1.3 the id is a
+    hash of the content, and created_at is UTC in whole seconds.
+    """
+    row_id, issue_id, created = row.get("id"), row.get("issue_id"), row.get("created_at")
+    if not isinstance(row_id, str) or not row_id or not issue_id:
+        return []
+    at = uuid7_time(row_id) or (created if isinstance(created, str) and created else None)
+    if at is None:
+        return []
+    changes = _row_changes(row)
+    events: list[Event] = []
+    for field, old, new, reason in changes:
+        kind = field
+        if field == "status":
+            kind = str(row["event_type"]) if old is None else status_kind(old, new, done)
+        # Each stored event needs its own source id; the first keeps the row's.
+        source_id = row_id if not events else f"{row_id}:{field}"
+        events.append(Event(at=at, kind=kind, issue_id=issue_id, field=field, old=old, new=new,
+                            actor=row.get("actor"), reason=reason, source=source, source_id=source_id))
+    return events
+
+
+def in_order(events: Iterable[Event], status: str | None, done: Collection[str] = DONE_DEFAULT) -> list[Event]:
+    """One issue's table events in the order they happened, starting from `status`.
+
+    From bd 1.3 the times are whole seconds and the ids carry no order, so an agent that
+    claims and closes within a second leaves two rows that tie. The one that starts from
+    the status the issue had comes first. A close or reopen row doesn't say what the
+    status was before; it is filled in here.
+    """
+    def fit(e: Event) -> int:
+        if e.field != "status" or e.old == status:
+            return 0
+        # Doesn't say what it started from: possible, but a row that does say goes first.
+        return 1 if e.old is None and (e.kind == "reopened") == (status in done) else 2
+
+    waiting, ordered = sorted(events, key=lambda e: normalise_time(e.at)), []
+    while waiting:
+        second = waiting[0].at[:19]
+        e = min((e for e in waiting if e.at[:19] == second), key=fit)
+        waiting.remove(e)
+        if e.field == "status":
+            e = replace(e, old=status) if e.old is None else e
+            status = e.new
+        if e.old != e.new:
+            ordered.append(e)
+    return ordered
 
 
 def diff(

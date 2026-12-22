@@ -116,7 +116,7 @@ def settings_page(
     bd_path: Path | None,
     bd_error: str | None,
     bd_versions: set[str],
-    tested_bd_version: str,
+    tested_bd_versions: tuple[str, ...],
     environ: Mapping[str, str],
     eponine: EponineClient | None = None,
 ) -> SettingsPage:
@@ -147,8 +147,8 @@ def settings_page(
         if bd_versions:
             versions = ", ".join(sorted(bd_versions))
             found += f"; version {versions}"
-            if bd_versions != {tested_bd_version}:
-                found += f" (Minuit was tested with {tested_bd_version})"
+            if not bd_versions <= set(tested_bd_versions):
+                found += f" (Minuit was tested with {' and '.join(tested_bd_versions)})"
         bd_note: str | None = f"found through {found}"
     else:
         bd_value, bd_note = str(config.bd) if config.bd else "not found", bd_error

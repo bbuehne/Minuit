@@ -15,7 +15,7 @@ This page says what Minuit reads, what it writes, what leaves your computer, and
 
 For each project you register, Minuit reads:
 
-- **bd's answers**, by running bd with `--readonly` on every call: `bd list`, `bd ready`, `bd blocked`, `bd show`, `bd comments`, `bd version`, and, for shared-server projects, read-only `bd sql` queries. bd itself refuses to write when `--readonly` is passed.
+- **bd's answers**, by running bd with `--readonly` on every call: `bd list`, `bd ready`, `bd blocked`, `bd show`, `bd comments`, `bd version`, `bd history --events` (bd 1.3 and newer, for issues that just changed, to see who changed them), and, for shared-server projects, read-only `bd sql` queries. bd itself refuses to write when `--readonly` is passed.
 - **`.beads/metadata.json`**, for the project's id and whether it uses a shared Dolt server.
 - **`.beads/interactions.jsonl`**, for who changed what. Minuit reads new lines only.
 - **The Dolt manifest file** under `.beads/embeddeddolt`. Minuit hashes its contents to notice changes. It does not parse your data from it.

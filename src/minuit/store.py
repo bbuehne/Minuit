@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from minuit.bd import RawSnapshot
-from minuit.events import Event, normalise_time
+from minuit.events import INTERACTIONS, Event, normalise_time
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS project_state (
@@ -184,6 +184,14 @@ class Store:
         sql = "SELECT source, actor, COUNT(*) AS n FROM events WHERE project = ? GROUP BY source, actor"
         with self._lock:
             return {(r["source"], r["actor"] or ""): r["n"] for r in self._db.execute(sql, (project,)).fetchall()}
+
+    def logged_changes(self, project: str, since: str) -> list[Event]:
+        """Status and priority changes already taken from interactions.jsonl since a time."""
+        sql = ("SELECT at, kind, issue_id, field, new FROM events WHERE project = ? AND at >= ? "
+               "AND source = ? AND field IS NOT NULL")
+        with self._lock:
+            rows = self._db.execute(sql, (project, normalise_time(since), INTERACTIONS)).fetchall()
+        return [Event(r["at"], r["kind"], r["issue_id"], r["field"], new=r["new"], source=INTERACTIONS) for r in rows]
 
     def add_events(self, project: str, events: Iterable[Event]) -> list[tuple[int, Event]]:
         """Insert events; ones whose source_id was already stored are skipped. Returns (id, event) added."""

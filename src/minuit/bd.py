@@ -23,14 +23,14 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from minuit import process
 
-# The bd version these parsers were written and tested against.
-TESTED_BD_VERSION = "1.2.2"
+# The bd versions the integration tests run with on every change (.github/workflows/real-bd.yml).
+TESTED_BD_VERSIONS = ("1.2.2", "1.4.2")
 
 DEFAULT_TIMEOUT_S = 30.0
 MIRROR_TIMEOUT_S = 300.0  # a first fetch of a team's history can take a while
@@ -153,6 +153,20 @@ def dolt_environment(settings: Path) -> dict[str, str]:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps({"metrics.disabled": "true", "versioncheck.disabled": "true"}), encoding="utf-8")
     return {**bd_environment(), "DOLT_ROOT_PATH": str(settings)}
+
+
+# bd 1.3 stopped writing interactions.jsonl by default, gave its events table ids that no
+# longer sort by time, and added `bd history <id> --events` (docs/design.md, Names with bd 1.3).
+HISTORY_SINCE = (1, 3)
+HISTORY_WORKERS = 5
+HISTORY_SQL_IDS = 200  # issue ids per query, well inside Windows' command line limit
+ISSUE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def keeps_history(version: str) -> bool:
+    """Whether this bd has `bd history --events`. A version that can't be read counts as old."""
+    m = re.match(r"v?(\d+)\.(\d+)", version)
+    return m is not None and (int(m[1]), int(m[2])) >= HISTORY_SINCE
 
 
 EVENT_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -447,6 +461,38 @@ class BdRunner:
         where = f"where id > '{last_id}' " if last_id else ""
         return self._event_rows("select id, issue_id, event_type, actor, old_value, new_value from events "
                              f"{where}order by id limit {int(limit)}")
+
+    def issue_history(self, issue_ids: list[str]) -> list[dict[str, Any]]:
+        """The events table's rows for these issues, from `bd history <id> --events` (bd 1.3
+        and newer). One bd process per issue, a few at a time."""
+        ids = [i for i in issue_ids if ISSUE_ID.match(i)]
+        if not ids:
+            return []
+        with ThreadPoolExecutor(max_workers=HISTORY_WORKERS, thread_name_prefix="bd-history") as pool:
+            answers = list(pool.map(lambda i: self.run_json("history", i, "--events"), ids))
+        rows: list[dict[str, Any]] = []
+        for answer in answers:
+            if answer is None:  # no events
+                continue
+            if not isinstance(answer, list) or not all(isinstance(x, dict) for x in answer):
+                raise BdError("bd history --events --json did not print a list of events")
+            rows += answer
+        return rows
+
+    def server_issue_history(self, issue_ids: list[str], since: datetime) -> list[dict[str, Any]]:
+        """The same rows from a shared server, in one query for many issues. `since` only
+        limits how much is read: it is taken a day early, because rows from before bd 1.3
+        hold the writer's local time; the caller checks each row's own time."""
+        ids = [i for i in issue_ids if ISSUE_ID.match(i)]
+        start = (since.astimezone(UTC) - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+        rows: list[dict[str, Any]] = []
+        for at in range(0, len(ids), HISTORY_SQL_IDS):
+            wanted = ", ".join(f"'{i}'" for i in ids[at:at + HISTORY_SQL_IDS])
+            rows += self.sql_rows(
+                "select id, issue_id, event_type, actor, old_value, new_value, "
+                "date_format(created_at, '%Y-%m-%dT%H:%i:%sZ') as created_at "
+                f"from events where issue_id in ({wanted}) and created_at >= '{start}'")
+        return rows
 
     def show(self, issue_id: str) -> Any:
         """Raw `bd show <id> --json`, fetched only when the issue panel opens."""

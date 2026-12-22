@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from minuit.bd import BdError, RawSnapshot
-from minuit.events import from_server_event, uuid7_time
+from minuit.events import from_event_row, uuid7_time
 from minuit.monitor import ProjectMonitor
 from minuit.registry import Project
 from minuit.store import Store
@@ -27,22 +27,22 @@ def test_uuid7_time_reads_the_writer_clock_in_utc():
 
 def test_server_event_rows_become_status_events_with_actor():
     old = json.dumps({"id": "team-1", "status": "open", "priority": 2})
-    started = from_server_event({"id": STARTED, "issue_id": "team-1", "event_type": "status_changed",
+    (started,) = from_event_row({"id": STARTED, "issue_id": "team-1", "event_type": "status_changed",
                                  "actor": "alice", "old_value": old, "new_value": '{"status":"in_progress"}'})
     assert (started.kind, started.field, started.old, started.new, started.actor, started.source) == (
         "status", "status", "open", "in_progress", "alice", "server")
-    closed = from_server_event({"id": CLOSED, "issue_id": "team-1", "event_type": "closed",
+    (closed,) = from_event_row({"id": CLOSED, "issue_id": "team-1", "event_type": "closed",
                                 "actor": "alice", "old_value": "", "new_value": "done"})
     assert (closed.kind, closed.new, closed.reason, closed.at) == ("closed", "closed", "done",
                                                                   "2026-12-11T17:42:41.331000+00:00")
-    prio = from_server_event({"id": STARTED, "issue_id": "team-1", "event_type": "updated", "actor": "bob",
+    (prio,) = from_event_row({"id": STARTED, "issue_id": "team-1", "event_type": "updated", "actor": "bob",
                               "old_value": old, "new_value": '{"priority":1}'})
     assert (prio.kind, prio.old, prio.new) == ("priority", "2", "1")
     # Notes, creation and the rest come from the snapshot diff.
-    assert from_server_event({"id": CREATED, "issue_id": "team-1", "event_type": "created", "actor": "alice"}) is None
-    assert from_server_event({"id": STARTED, "issue_id": "team-1", "event_type": "updated",
-                              "new_value": '{"notes":"x"}'}) is None
-    assert from_server_event({"id": "bad", "issue_id": "team-1", "event_type": "closed"}) is None
+    assert from_event_row({"id": CREATED, "issue_id": "team-1", "event_type": "created", "actor": "alice"}) == []
+    assert from_event_row({"id": STARTED, "issue_id": "team-1", "event_type": "updated",
+                              "new_value": '{"notes":"x"}'}) == []
+    assert from_event_row({"id": "bad", "issue_id": "team-1", "event_type": "closed"}) == []
 
 
 class FakeServerRunner:
@@ -298,4 +298,17 @@ async def test_real_shared_server_project(tmp_path, shared_server):
     assert m.graph is not None and issue_id in m.graph.issues
     closes = [e for e in published if e["kind"] == "closed" and e["issue_id"] == issue_id]
     assert closes and closes[0]["actor"] == "alice" and closes[0]["source"] == "server"
+    assert closes[0]["reason"] == "shipped"
+
+    # A claim and a close within one check: both steps, each with a name, once.
+    second = json.loads(subprocess.run([str(bd), "create", "Second", "-t", "task", "--json", "--actor", "alice"],
+                                       cwd=alice, check=True, capture_output=True, text=True, encoding="utf-8").stdout)
+    assert await m.check("poll") is True
+    published.clear()
+    subprocess.run([str(bd), "update", second["id"], "--claim", "--actor", "bob"], cwd=bob, check=True, capture_output=True)
+    subprocess.run([str(bd), "close", second["id"], "--actor", "bob"], cwd=bob, check=True, capture_output=True)
+    assert await m.check("poll") is True
+    await m.refresh("again")
+    assert [(e["new"], e["actor"]) for e in published if e["field"] == "status"] == [
+        ("in_progress", "bob"), ("closed", "bob")]
     assert not any("own Dolt server" in w for w in m.summary()["warnings"])

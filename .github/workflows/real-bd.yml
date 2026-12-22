@@ -1,8 +1,8 @@
 name: real bd
 
 # The integration tests, against the real bd and dolt. Every change is tested with the bd
-# version Minuit names as tested; once a week the newest bd is tried too, so a release that
-# breaks Minuit shows here first.
+# versions Minuit names as tested (TESTED_BD_VERSIONS; a unit test keeps the two lists the
+# same). Once a week the newest bd is tried too, so a release that breaks Minuit shows here first.
 on:
   push:
     branches: [main]
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bd: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["tested", "newest"]' || '["tested"]') }}
+        bd: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["1.2.2", "1.4.2", "newest"]' || '["1.2.2", "1.4.2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ matrix.bd }}
         run: |
-          tag="v$(uv run python -c 'from minuit.bd import TESTED_BD_VERSION; print(TESTED_BD_VERSION)')"
+          tag="v$WANTED"
           if [ "$WANTED" = newest ]; then
             tag="$(gh release view --repo gastownhall/beads --json tagName --jq .tagName)"
           fi

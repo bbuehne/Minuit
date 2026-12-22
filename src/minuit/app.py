@@ -23,7 +23,7 @@ from jinja2 import pass_context
 
 from minuit import charts, connector, feedview, insights, roadmap, settingsview, tour, views
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
-from minuit.bd import TESTED_BD_VERSION, BdError, resolve_bd
+from minuit.bd import TESTED_BD_VERSIONS, BdError, resolve_bd
 from minuit.eponine import KEY_FILE, EponineClient
 from minuit.hub import Hub
 from minuit.monitor import ProjectMonitor
@@ -617,7 +617,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             problems=problems(request), eponine=eponine_for(request),
             listening_port=server[1] if server else None,
             listening_host=state.listen_host, bd_path=bd_path, bd_error=bd_error,
-            bd_versions=versions, tested_bd_version=TESTED_BD_VERSION, environ=os.environ,
+            bd_versions=versions, tested_bd_versions=TESTED_BD_VERSIONS, environ=os.environ,
         )
         return page(request, "settings", {"settings": data})
 

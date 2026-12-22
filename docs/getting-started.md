@@ -6,7 +6,7 @@ Minuit only reads your beads. It never changes an issue, and it listens only on 
 
 ## What you need
 
-- **bd** (beads), on your `PATH`. Minuit was tested with bd 1.2.2. Another version works, but Minuit shows a warning that it hasn't been tested with it.
+- **bd** (beads), on your `PATH`. Minuit was tested with bd 1.2.2 and 1.4.2. Another version works, but Minuit shows a warning that it hasn't been tested with it.
 - **uv**, the Python project tool. uv fetches a suitable Python (3.11 or newer) for you if you don't have one.
 - **A beads repo**: a folder where `bd init` has been run, so it has a `.beads` folder.
 - **Claude Code**, only if you want to register repos with `/minuit register`. It is optional; you can edit a file instead.

@@ -14,7 +14,7 @@ AUDIENCE = "0123456789abcdef0123456789abcdef0123456789abcdef"
 def page(config=None, **kw):
     args = {"config_path": CONFIG, "file_exists": True, "loaded_at": datetime(2026, 12, 12, 9, 0, tzinfo=UTC),
                 "error": None, "problems": [], "listening_port": 8765, "bd_path": Path("C:/bin/bd.exe"), "bd_error": None,
-                "bd_versions": {"1.2.2"}, "tested_bd_version": "1.2.2", "environ": {}}
+                "bd_versions": {"1.2.2"}, "tested_bd_versions": ("1.2.2", "1.4.2"), "environ": {}}
     args.update(kw)
     return settings_page(config or Config(source=CONFIG), **args)
 
@@ -43,7 +43,7 @@ def test_set_values_are_not_default_and_audience_is_shortened():
     p = page(cfg, listening_port=8765, bd_versions={"1.3.0"})
     rows = by_name(p.sections[0])
     assert not rows["port"].is_default and "restart it" in rows["port"].note
-    assert rows["bd"].note == "found through the bd setting; version 1.3.0 (Minuit was tested with 1.2.2)"
+    assert rows["bd"].note == "found through the bd setting; version 1.3.0 (Minuit was tested with 1.2.2 and 1.4.2)"
     access = by_name(p.sections[1])
     assert access["audience"].value == shorten(AUDIENCE) and AUDIENCE not in access["audience"].value
     assert by_name(p.sections[2])["pwa"].value == "on"

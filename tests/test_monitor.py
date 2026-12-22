@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from minuit.bd import BdError, BdRunner, RawSnapshot, resolve_bd
+from minuit.bd import BdError, BdRunner, RawSnapshot, keeps_history, resolve_bd
 from minuit.monitor import ProjectMonitor
 from minuit.registry import Project
 from minuit.store import Store
@@ -171,14 +171,18 @@ async def test_real_bd_write_is_seen_within_five_seconds(tmp_path, beads_repo):
         await m.first_load
         issue_id = m.snapshot.issues[0]["id"]
         started = time.monotonic()
-        await asyncio.to_thread(subprocess.run, [str(bd), "update", issue_id, "--status", "in_progress"],
+        await asyncio.to_thread(subprocess.run,
+                                [str(bd), "update", issue_id, "--status", "in_progress", "--actor", "alice"],
                                 cwd=repo, check=True, capture_output=True)
         while not any(e["kind"] == "status" for e in published):
             assert time.monotonic() - started < 5, f"no event within 5 s; got {published}"
             await asyncio.sleep(0.1)
         elapsed = time.monotonic() - started
         event = next(e for e in published if e["kind"] == "status")
-        assert (event["issue_id"], event["new"], event["source"]) == (issue_id, "in_progress", "interactions")
+        # bd 1.2 logs who did it in interactions.jsonl; from 1.3 it is asked for by issue.
+        source = "history" if keeps_history(m.snapshot.bd_version) else "interactions"
+        assert (event["issue_id"], event["new"], event["source"], event["actor"]) == (
+            issue_id, "in_progress", source, "alice")
         print(f"bd write reached Minuit in {elapsed:.2f}s")
 
         # A note leaves no interactions entry; the diff must still catch it.
@@ -188,6 +192,22 @@ async def test_real_bd_write_is_seen_within_five_seconds(tmp_path, beads_repo):
         while not any(e["kind"] == "note" for e in published):
             assert time.monotonic() - started < 5, "note not seen within 5 s"
             await asyncio.sleep(0.1)
+
+        # Quick changes by different people: each is named, and none is shown twice.
+        # (bd 1.2.2's own `bd reopen` leaves no log line, so there a status update stands in.)
+        reopen = ["reopen", issue_id] if source == "history" else ["update", issue_id, "--status", "open"]
+        for who, *command in (("bob", "update", issue_id, "--priority", "0"),
+                              ("carol", "close", issue_id, "--reason", "done"),
+                              ("dave", *reopen)):
+            await asyncio.to_thread(subprocess.run, [str(bd), *command, "--actor", who],
+                                    cwd=repo, check=True, capture_output=True)
+        started = time.monotonic()
+        while not any(e["kind"] == "reopened" for e in published):
+            assert time.monotonic() - started < 10, f"reopen not seen within 10 s; got {published}"
+            await asyncio.sleep(0.1)
+        await m.refresh("again")
+        named = [(e["kind"], e["actor"]) for e in published if e["field"] in ("status", "priority")]
+        assert named == [("status", "alice"), ("priority", "bob"), ("closed", "carol"), ("reopened", "dave")]
     finally:
         await m.stop()
 

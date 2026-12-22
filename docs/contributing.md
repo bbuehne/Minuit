@@ -10,7 +10,7 @@ You need:
 
 - **uv** for everything Python. Don't use pip, venv or virtualenv directly; uv makes and manages the environment.
 - **Python 3.11 or newer.** Development uses the version in `.python-version`; uv fetches it if needed.
-- **bd** (beads) on your `PATH`, for the integration tests and for tracking work. Tested with bd 1.2.2.
+- **bd** (beads) on your `PATH`, for the integration tests and for tracking work. Tested with bd 1.2.2 and 1.4.2.
 - **dolt** and **git**, only for the team tests (shared Dolt server and git mirrors).
 - **Node and npm**, only if you change templates or styles (see [Front end](#front-end)).
 
@@ -32,7 +32,7 @@ uv run pytest -m "not integration"     # skip the tests that run the real bd
 - **Integration tests** (marked `integration`) run the real bd against repos they build in a temporary folder. They skip themselves if bd isn't installed. The shared-server and mirror tests also need dolt, and skip without it; the mirror tests use git to make a local bare repository.
 - **A shared Dolt server's first start is slow on Windows** (about 22 seconds, bead minuit-cpr). The server-mode test waits up to 90 seconds for it and stops at once if dolt exits.
 - **CI** (`.github/workflows/tests.yml`) runs `pytest -m "not integration"` on Ubuntu, macOS and Windows with the Python in `.python-version`, and on Ubuntu with Python 3.11, the oldest `pyproject.toml` allows. It also checks the macOS and Linux run-at-login files with `plutil -lint` and `systemd-analyze verify`. It runs the lint and type checks, builds the front end and fails if the result differs from what is committed, and runs the companion mod's tests on Windows with a pinned Claude Code (they use Windows paths; the mod is not tested on macOS or Linux).
-- **CI with the real bd** (`.github/workflows/real-bd.yml`) runs the integration tests on Ubuntu, with the bd version named by `TESTED_BD_VERSION` and dolt 2.8.4. Every Monday it also tries bd's newest release. If only that one fails, a new bd changed something Minuit relies on.
+- **CI with the real bd** (`.github/workflows/real-bd.yml`) runs the integration tests on Ubuntu, with each bd version named by `TESTED_BD_VERSIONS` and dolt 2.8.4. Every Monday it also tries bd's newest release. If only that one fails, a new bd changed something Minuit relies on.
 - **Actions are pinned to commits**, with the version in a comment. To update one, change both.
 - **If your own Minuit is running**, use `uv run --no-sync pytest`. A sync tries to replace the running `minuit.exe` and fails.
 - **The configuration reference is tested.** `tests/test_configuration_doc.py` fails if a setting or `MINUIT_` variable in the code is missing from [configuration.md](configuration.md), or if a documented default is wrong. Add new settings to the page in the same change.

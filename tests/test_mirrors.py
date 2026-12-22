@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from minuit.bd import BdError, BdRunner, RawSnapshot, resolve_bd
+from minuit.bd import BdError, BdRunner, RawSnapshot, keeps_history, resolve_bd
 from minuit.monitor import ProjectMonitor
 from minuit.registry import load_config
 from minuit.store import Store
@@ -393,7 +393,9 @@ async def test_real_mirror_pulls_a_teammates_push(short_tmp, monkeypatch, team_r
             await asyncio.sleep(0.25)
         started = [e for e in published if e["issue_id"] == new_id and e.get("new") == "in_progress"]
         assert started, m.status.error
-        if shutil.which("dolt"):
+        if keeps_history(m.snapshot.bd_version):
+            assert [e["actor"] for e in started] == [None]  # bd 1.3 and newer don't send names (docs/teams.md)
+        elif shutil.which("dolt"):
             assert [e["actor"] for e in started] == ["carol-agent"]
         pushed = dolt_ref(remote_dir)
         # Minuit never pushes: after several more pulls the remote is exactly as alice left it.

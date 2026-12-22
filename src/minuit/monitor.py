@@ -48,8 +48,20 @@ from typing import Any
 from watchfiles import Change, awatch
 
 from minuit import roadmap as roadmap_module
-from minuit.bd import TESTED_BD_VERSION, BdError, BdRunner, RawSnapshot
-from minuit.events import HEARTBEAT, Event, diff, from_heartbeat, from_interaction, from_server_event, merge
+from minuit.bd import TESTED_BD_VERSIONS, BdError, BdRunner, RawSnapshot, keeps_history
+from minuit.events import (
+    HEARTBEAT,
+    HISTORY,
+    Event,
+    diff,
+    from_event_row,
+    from_heartbeat,
+    from_interaction,
+    in_order,
+    merge,
+    normalise_time,
+)
+from minuit.events import SERVER as SERVER_TABLE
 from minuit.model import Graph, Issue
 from minuit.registry import SERVER, Project
 from minuit.signals import SignalError, manifest_hash, manifest_path
@@ -68,6 +80,12 @@ CHECKED_EVERY_S = 30.0  # how often open pages are told of a check that found no
 QUIET_AFTER_S = 600.0  # longer than any one refresh, whose bd calls all have time limits
 SERVER_EVENTS_BATCH = 500
 SERVER_EVENTS_MAX_BATCHES = 20  # per refresh; the rest is read on the next one
+HISTORY_MAX_ISSUES = 40  # asked for by name per refresh; past that, changes show without one
+# How long before the last snapshot a change may be dated and still be new. On a shared
+# server the time is the writer's clock, so there it also allows for clocks that differ.
+HISTORY_SLACK = timedelta(seconds=5)
+HISTORY_SERVER_SLACK = timedelta(minutes=2)
+SAME_CHANGE = timedelta(seconds=5)  # one change's times in interactions.jsonl and in the events table
 EVENTS_CURSOR = "events:"  # marks the stored read position as an events-table id
 
 Position = tuple[int, str | None]
@@ -80,6 +98,13 @@ Publish = Callable[[dict[str, Any]], None]
 def _named(name: str) -> Callable[[Change, str], bool]:
     """A watch filter for one file in a folder."""
     return lambda change, path: Path(path).name == name
+
+
+def _close(a: str, b: str) -> bool:
+    try:
+        return abs(datetime.fromisoformat(normalise_time(a)) - datetime.fromisoformat(normalise_time(b))) <= SAME_CHANGE
+    except ValueError:
+        return False
 
 
 @dataclass
@@ -438,7 +463,9 @@ class ProjectMonitor:
             diff_events = diff(prev_issues, curr_issues, snap.taken_at.isoformat(),
                                previous.ready_ids, snap.ready_ids,
                                previous.blocked_ids, snap.blocked_ids, snap.done_statuses)
-        interaction_events, position = await asyncio.to_thread(self._new_interactions, snap.done_statuses)
+        interaction_events, position = await asyncio.to_thread(self._new_interactions, snap)
+        if previous is not None:
+            interaction_events += await asyncio.to_thread(self._new_history, previous, snap, interaction_events)
         graph = self._read_graph(snap)  # before storing: a snapshot Minuit can't read is not kept
         added = await asyncio.to_thread(self.store.record_refresh, self.slug, merge(interaction_events, diff_events),
                                         snap, settled_hash, position)
@@ -459,9 +486,12 @@ class ProjectMonitor:
         log.info("%s: data kept changing during refresh; will refresh again", self.slug)
         return snap, before
 
-    def _new_interactions(self, done: tuple[str, ...]) -> tuple[list[Event], Position | None]:
+    def _new_interactions(self, snap: RawSnapshot) -> tuple[list[Event], Position | None]:
         """Changes bd logged since the last read, and the new read position to store with them."""
+        done = snap.done_statuses
         if self.on_server:
+            if keeps_history(snap.bd_version):
+                return [], None  # its ids don't sort by time: _new_history reads the table by issue
             return self._new_server_events(done)
         if self.is_mirror:
             # A pull doesn't bring interactions.jsonl; the names are in the pulled
@@ -479,6 +509,54 @@ class ProjectMonitor:
         entries, offset, head = read_new_interactions(path, offset, head)
         return [e for e in (from_interaction(x, done) for x in entries) if e is not None], (offset, head)
 
+    def _new_history(self, previous: RawSnapshot, snap: RawSnapshot, logged: list[Event]) -> list[Event]:
+        """With bd 1.3 and newer: who changed the issues that differ from the last snapshot,
+        from beads' events table (minuit-x6i).
+
+        Rows Minuit already has are returned again and skipped when stored, so a row read
+        just before the snapshot that shows its change still puts a name on it. Not for a
+        mirror: from 1.3 the table stays in the clone that made the change. If bd can't
+        answer, the changes are still shown, without names.
+        """
+        if self.is_mirror or not keeps_history(snap.bd_version):
+            return []
+        before = {i["id"]: i for i in previous.issues}
+        in_log = {e.issue_id for e in logged}  # interactions.jsonl is on and has these
+        moved, touched = [], []
+        for issue in snap.issues:
+            issue_id = issue["id"]
+            old = before.get(issue_id, {"status": "open"})
+            if issue_id in in_log:
+                continue
+            if old.get("status") != issue.get("status") or ("priority" in old
+                                                             and old["priority"] != issue.get("priority")):
+                moved.append(issue_id)
+            elif issue_id in before and old.get("updated_at") != issue.get("updated_at"):
+                touched.append(issue_id)  # it may have changed and changed back
+        wanted = (moved + touched)[:HISTORY_MAX_ISSUES]
+        if len(moved) > len(wanted):
+            log.info("%s: %d issues changed at once; asked who changed %d of them", self.slug, len(moved), len(wanted))
+        if not wanted:
+            return []
+        since = previous.taken_at - (HISTORY_SERVER_SLACK if self.on_server else HISTORY_SLACK)
+        try:
+            rows = (self.runner.server_issue_history(wanted, since) if self.on_server
+                    else self.runner.issue_history(wanted))
+        except BdError as exc:
+            log.warning("%s: cannot read who made the changes: %s", self.slug, exc)
+            return []
+        source = SERVER_TABLE if self.on_server else HISTORY
+        found: dict[str, list[Event]] = {}
+        start = normalise_time(since.isoformat())
+        for row in rows:
+            for event in from_event_row(row, snap.done_statuses, source):
+                if normalise_time(event.at) >= start:
+                    found.setdefault(event.issue_id, []).append(event)
+        known = self.store.logged_changes(self.slug, (since - SAME_CHANGE).isoformat())
+        return [e for issue_id, theirs in found.items()
+                for e in in_order(theirs, before.get(issue_id, {}).get("status", "open"), snap.done_statuses)
+                if not any(k.matches(e) and _close(k.at, e.at) for k in known)]
+
     def _new_server_events(self, done: tuple[str, ...]) -> tuple[list[Event], Position]:
         """Rows of the server's events table since the last read. The first read
         only marks where to start: the rows' own dates are not reliable, so
@@ -494,7 +572,7 @@ class ProjectMonitor:
             if not rows:
                 break
             last = str(rows[-1]["id"])
-            events += [e for e in (from_server_event(r, done) for r in rows) if e is not None]
+            events += [e for r in rows for e in from_event_row(r, done)]
             if len(rows) < SERVER_EVENTS_BATCH:
                 break
         return events, (0, EVENTS_CURSOR + (last or ""))
@@ -697,9 +775,9 @@ class ProjectMonitor:
         graph = self._read_graph(snap) if graph is None else graph
         self.snapshot, self.graph = snap, graph
         warnings = []
-        if snap.bd_version != TESTED_BD_VERSION:
+        if snap.bd_version not in TESTED_BD_VERSIONS:
             warnings.append(
-                f"bd is version {snap.bd_version}; Minuit was tested with {TESTED_BD_VERSION}. "
+                f"bd is version {snap.bd_version}; Minuit was tested with {' and '.join(TESTED_BD_VERSIONS)}. "
                 "Check that counts still match bd."
             )
         disagreements = {k: v for k, v in self.graph.disagreements().items() if v}

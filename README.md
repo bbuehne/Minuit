@@ -6,7 +6,7 @@ Minuit is a live, read-only window on [beads](https://github.com/gastownhall/bea
 
 ## What you need
 
-- **bd** (beads) on your `PATH`. Tested with bd 1.2.2.
+- **bd** (beads) on your `PATH`. Tested with bd 1.2.2 and 1.4.2.
 - **uv**, the Python project tool. It fetches Python 3.11 or newer if you don't have it.
 - **Dolt**, only if your team keeps its beads on a shared Dolt server. bd needs it for that; Minuit itself does not.
 - **Claude Code**, optional, for the companion mod and `/minuit register`.
