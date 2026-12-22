@@ -52,9 +52,25 @@ export function segments(line: string, shell: Shell): Segment[] | undefined {
     inRedirect = false
   }
 
+  // The length of a line break at i: 0, 1 or 2.
+  const breakAt = (i: number) => (line[i] === '\n' ? 1 : line[i] === '\r' && line[i + 1] === '\n' ? 2 : 0)
+
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!
     const next = line[i + 1]
+
+    // An escaped line break joins two lines: it is not part of any word.
+    if (c === escape && quote !== "'" && breakAt(i + 1) > 0 && (shell === 'bash' || quote === undefined)) {
+      // PowerShell ends the word there; bash carries on with it.
+      if (shell === 'powershell') endToken(i)
+      i += breakAt(i + 1)
+      continue
+    }
+    // A comment runs to the end of its line.
+    if (c === '#' && quote === undefined && token === undefined) {
+      while (i + 1 < line.length && breakAt(i + 1) === 0) i++
+      continue
+    }
 
     if (quote === "'") {
       if (c === "'") {
@@ -132,6 +148,7 @@ export function segments(line: string, shell: Shell): Segment[] | undefined {
     }
     if (c === '>' || c === '<') {
       if (c === '<' && next === '<') return undefined // heredoc
+      if (c === '<' && next === '#' && shell === 'powershell') return undefined // block comment
       if (token !== undefined && /^[0-9*]*$/.test(token.text) && !inRedirect) {
         // 2> or *> : the number belongs to the redirection
         if (current.redirectAt === undefined) current.redirectAt = token.start
@@ -174,11 +191,26 @@ export function segments(line: string, shell: Shell): Segment[] | undefined {
 
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
+// Words that can stand before a command: shell keywords, and programs that run another one.
+const BEFORE_A_COMMAND = new Set([
+  'do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', 'time', 'sudo', 'env', 'command', 'exec', 'nohup',
+])
+// sudo's options that take a value, as in `sudo -u someone bd ...`.
+const SUDO_VALUES = new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T'])
+
 /** The words after `bd` (or bd.exe, by any path), or undefined if the command is not bd. */
 export function bdArgs(segment: Segment): string[] | undefined {
   const words = segment.tokens.map(t => t.text)
   let at = 0
-  while (at < words.length && ENV_ASSIGNMENT.test(words[at]!)) at++
+  let runner = ''
+  for (; at < words.length; at++) {
+    const word = words[at]!
+    if (ENV_ASSIGNMENT.test(word)) continue
+    if (BEFORE_A_COMMAND.has(word)) runner = word
+    else if ((runner === 'sudo' || runner === 'time' || runner === 'env') && word.startsWith('-')) {
+      if (runner === 'sudo' && SUDO_VALUES.has(word)) at++
+    } else break
+  }
   const name = words[at]?.split(/[\\/]/).pop()?.toLowerCase()
   return name === 'bd' || name === 'bd.exe' ? words.slice(at + 1) : undefined
 }

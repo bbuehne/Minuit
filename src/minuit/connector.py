@@ -166,7 +166,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
             if m.status.error:
                 item["error"] = m.status.error
             if m.graph is not None:
-                events = await asyncio.to_thread(reader.store().events, slug, 0, CHANGES_SCAN)
+                events = await asyncio.to_thread(reader.store().events, slug, None, CHANGES_SCAN)
                 attention = views.attention(m.graph, events, m.project.stale_minutes)
                 counts = m.counts()
                 item.update(views.status_line(m.graph, counts, attention))
@@ -187,7 +187,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         request = _request(ctx)
         m = _pick(reader, request, project)
         base, slug, g = _base(request), m.slug, m.graph
-        events = await asyncio.to_thread(reader.store().events, slug, 0, CHANGES_SCAN)
+        events = await asyncio.to_thread(reader.store().events, slug, None, CHANGES_SCAN)
         attention = views.attention(g, events, m.project.stale_minutes)
         dash = views.dashboard(g)
 
@@ -281,7 +281,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         comments = views.comments(await m.comments(detail["id"]))
         if comments:
             out["comments"] = comments
-        events = await asyncio.to_thread(reader.store().events, slug, 0, ISSUE_CHANGES, detail["id"])
+        events = await asyncio.to_thread(reader.store().events, slug, None, ISSUE_CHANGES, detail["id"])
         out["changes"] = [_change(e, {slug: m.project.name}, {slug: m.graph}) for e in events]
         return out
 
@@ -305,13 +305,11 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
             if moment is None:
                 raise ToolError(f"since must be an ISO 8601 time such as 2026-12-12T09:00:00Z, not {since!r}")
             cutoff = moment.astimezone(UTC).isoformat(timespec="microseconds")
-        raw = await asyncio.to_thread(reader.store().events, slug, 0, CHANGES_SCAN if by else limit,
-                                      issue_id.strip() or None, None if slug else reader.only(request), cutoff)
-        if by:
-            raw = [e for e in raw if e.get("actor") == by]
+        raw = await asyncio.to_thread(reader.store().events, slug, None, limit, issue_id.strip() or None,
+                                      None if slug else reader.only(request), cutoff, [by] if by else None)
         names = {s: m.project.name for s, m in shown.items()}
         graphs = {s: m.graph for s, m in shown.items() if m.graph is not None}
-        return [_change(e, names, graphs) for e in raw[:limit]]
+        return [_change(e, names, graphs) for e in raw]
 
     @mcp.tool(annotations=READ_ONLY)
     async def people(ctx: Context) -> dict[str, Any]:

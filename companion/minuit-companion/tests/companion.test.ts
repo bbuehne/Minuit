@@ -53,6 +53,37 @@ describe('adding --actor', () => {
     expect(withActor('/c/tools/bd.exe ready')).toBe('/c/tools/bd.exe ready --actor general-purpose-ab12cd')
   })
 
+  test('goes before a trailing comment, never into it', async () => {
+    expect(withActor('bd close mi-1 # all done')).toBe('bd close mi-1 --actor general-purpose-ab12cd # all done')
+    expect(withActor('bd ready # one\nbd list', 'powershell')).toBe(
+      'bd ready --actor general-purpose-ab12cd # one\nbd list --actor general-purpose-ab12cd',
+    )
+    expect(withActor("# don't stop\nbd ready")).toBe("# don't stop\nbd ready --actor general-purpose-ab12cd")
+    expect(withActor('bd update mi-1 --add-label a#b')).toBe(
+      'bd update mi-1 --add-label a#b --actor general-purpose-ab12cd',
+    )
+    expect(withActor('<# note #> bd ready', 'powershell')).toBeUndefined()
+  })
+
+  test('reads a command split over lines', async () => {
+    const read = (line: string, shell: 'bash' | 'powershell') => bdCalls(segments(line, shell)!).map(c => [c.kind, c.ids])
+    expect(read('bd \\\n  update mi-1 \\\r\n --claim', 'bash')).toEqual([['claim', ['mi-1']]])
+    expect(read('bd `\n  update mi-1 `\r\n --claim', 'powershell')).toEqual([['claim', ['mi-1']]])
+    expect(withActor('bd \\\n  close mi-1')).toBe('bd \\\n  close mi-1 --actor general-purpose-ab12cd')
+    expect(withActor('bd ready`\n', 'powershell')).toBe('bd ready --actor general-purpose-ab12cd`\n')
+  })
+
+  test('finds bd in loops, conditions, and after sudo, time or env', async () => {
+    const a = ' --actor general-purpose-ab12cd'
+    expect(withActor('for i in mi-1 mi-2; do bd close $i; done')).toBe(`for i in mi-1 mi-2; do bd close $i${a}; done`)
+    expect(withActor('if bd ready; then bd list; fi')).toBe(`if bd ready${a}; then bd list${a}; fi`)
+    expect(withActor('time -p bd ready')).toBe(`time -p bd ready${a}`)
+    expect(withActor('sudo -n -u me BEADS_DIR=x bd ready')).toBe(`sudo -n -u me BEADS_DIR=x bd ready${a}`)
+    expect(withActor('env A=b bd ready')).toBe(`env A=b bd ready${a}`)
+    expect(withActor('command -v bd')).toBe('command -v bd')
+    expect(withActor('sudo echo bd ready')).toBe('sudo echo bd ready')
+  })
+
   test('PowerShell: the call operator, backtick escapes and doubled quotes', async () => {
     expect(withActor('& "C:\\tools\\bd.exe" update mi-1 --claim; Write-Host ok', 'powershell')).toBe(
       '& "C:\\tools\\bd.exe" update mi-1 --claim --actor general-purpose-ab12cd; Write-Host ok',

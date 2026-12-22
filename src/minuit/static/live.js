@@ -225,6 +225,9 @@
       response = await fetch(url, { credentials: "same-origin", signal: limit.signal });
       html = await response.text();
     } catch (err) {
+      // The browser also reports a redirect to a sign-in page on another site as a failure
+      // (access.py, PROTECTION). Trying again would never help then: reload to sign in.
+      if (await probe() === "signin") { window.location.reload(); return; }
       updateFailed(mine);
       return;
     } finally {

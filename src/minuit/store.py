@@ -205,22 +205,23 @@ class Store:
                 added.append((cur.lastrowid, e))
         return added
 
-    def events(self, project: str | None = None, after_id: int = 0, limit: int = 200,
+    def events(self, project: str | None = None, after_id: int | None = None, limit: int = 200,
                issue_id: str | None = None, only: Collection[str] | None = None,
-               since: str | None = None) -> list[dict[str, Any]]:
+               since: str | None = None, actors: Collection[str] | None = None) -> list[dict[str, Any]]:
         """Newest first, by event time (ties by arrival).
 
-        With `after_id`, the events stored after that id, newest arrival first: the
-        live stream and the API page by id, so a change found late is still sent.
+        With `after_id`, the first events stored after that id, oldest arrival first: the
+        live stream and the API page by id, so a change found late is still sent and a
+        reader that continues from the last id it got misses none.
         Without a project or `only`, everything but history set aside by `claim`.
         `only` limits the events to those projects (the ones a reader may see).
         `since` keeps events at or after that time (stored times are UTC ISO text,
-        one form, so they compare as text).
+        one form, so they compare as text). `actors` keeps only changes made by those names.
         """
-        if only is not None and not only:
+        if (only is not None and not only) or (actors is not None and not actors):
             return []
         sql = "SELECT * FROM events WHERE id > ?"
-        args: list[Any] = [after_id]
+        args: list[Any] = [after_id or 0]
         if project:
             sql += " AND project = ?"
             args.append(project)
@@ -235,10 +236,19 @@ class Store:
         if since:
             sql += " AND at >= ?"
             args.append(since)
-        sql += " ORDER BY id DESC LIMIT ?" if after_id else " ORDER BY at DESC, id DESC LIMIT ?"
+        if actors is not None:
+            sql += f" AND actor IN ({', '.join('?' * len(actors))})"
+            args.extend(sorted(actors))
+        sql += " ORDER BY id LIMIT ?" if after_id is not None else " ORDER BY at DESC, id DESC LIMIT ?"
         args.append(limit)
         with self._lock:
             return [dict(r) for r in self._db.execute(sql, args).fetchall()]
+
+    def touched(self, project: str, actor: str) -> set[str]:
+        """Every issue this actor is recorded as having changed."""
+        with self._lock:
+            return {r["issue_id"] for r in self._db.execute(
+                "SELECT DISTINCT issue_id FROM events WHERE project = ? AND actor = ?", (project, actor))}
 
     # -- interactions.jsonl position --------------------------------------------
 

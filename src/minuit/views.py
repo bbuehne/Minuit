@@ -8,7 +8,7 @@ graph.bd_blocked_by); the graph supplies only explanations.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -292,11 +292,31 @@ def _downstream_steps(graph: Graph, node: str, is_root: bool) -> list[tuple[str,
     return steps
 
 
+def _depth_first(root: str, visit: Callable[[str, int, set[str]], Iterator[str]]) -> None:
+    """Walk a tree from the root, on its own stack: a chain can be longer than Python lets calls nest.
+
+    visit(node, depth, path) goes through a node's steps in order and yields each
+    one to go into, which is walked fully before the next step. path holds the
+    nodes from the root down to this one.
+    """
+    path = {root}
+    stack = [(root, visit(root, 0, path))]
+    while stack:
+        node, steps = stack[-1]
+        below = next(steps, None)
+        if below is None:
+            stack.pop()
+            path.discard(node)
+        else:
+            path.add(below)
+            stack.append((below, visit(below, len(stack), path)))
+
+
 def _upstream_rows(graph: Graph, root: str, include_closed: bool, collapse: frozenset[str]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     expanded: set[str] = {root}
 
-    def walk(node: str, depth: int, path: frozenset[str]) -> None:
+    def visit(node: str, depth: int, path: set[str]) -> Iterator[str]:
         steps = _upstream_steps(graph, node, include_closed)
         steps.sort(key=lambda s: (s[1] != BLOCKS, not graph.is_open(s[0]), _prio(card(graph, s[0])), s[0]))
         for other, kind in steps:
@@ -310,9 +330,9 @@ def _upstream_rows(graph: Graph, root: str, include_closed: bool, collapse: froz
                 row["collapsed"] = len({e.on for e in graph.upstream(other, include_closed)})
             else:
                 expanded.add(other)
-                walk(other, depth + 1, path | {other})
+                yield other
 
-    walk(root, 0, frozenset({root}))
+    _depth_first(root, visit)
     return rows
 
 
@@ -331,7 +351,7 @@ def _downstream_rows(graph: Graph, root: str, collapse: frozenset[str], expand: 
                     stack.append(other)
         return len(seen)
 
-    def walk(node: str, depth: int, path: frozenset[str]) -> None:
+    def visit(node: str, depth: int, path: set[str]) -> Iterator[str]:
         steps = _downstream_steps(graph, node, is_root=node == root)
         steps.sort(key=lambda s: (s[1] != BLOCKS, _prio(card(graph, s[0])), s[0]))
         for other, kind in steps:
@@ -360,9 +380,9 @@ def _downstream_rows(graph: Graph, root: str, collapse: frozenset[str], expand: 
                     row["collapsed"] = hidden
                     continue
             expanded.add(other)
-            walk(other, depth + 1, path | {other})
+            yield other
 
-    walk(root, 0, frozenset({root}))
+    _depth_first(root, visit)
     return rows
 
 
@@ -375,15 +395,15 @@ def _discovered_rows(graph: Graph, root: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     seen = {root}
 
-    def walk(node: str, depth: int) -> None:
+    def visit(node: str, depth: int, path: set[str]) -> Iterator[str]:
         for other in sorted(found.get(node, ())):
             if other in seen:
                 continue
             seen.add(other)
             rows.append({**card(graph, other), "depth": depth})
-            walk(other, depth + 1)
+            yield other
 
-    walk(root, 0)
+    _depth_first(root, visit)
     return rows
 
 

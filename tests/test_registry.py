@@ -68,6 +68,7 @@ def test_pwa_is_off_unless_turned_on(tmp_path):
         ("[[project]]\npath = 'plain'\n", "not a beads repo"),
         ("[[project]]\npath = 'sqlite'\n", "reads embedded and server modes"),
         ("[[project]]\npath = 'a'\nstale_minutes = 0\n", "stale_minutes"),
+        ("[[project]]\npath = 'a'\nstale_minutes = true\n", "stale_minutes"),
         ("[[project]]\npath = 'a'\nlane_prefixes = 'model:'\n", "lane_prefixes"),
         ("[[project]]\npath = 'a'\n[[project]]\npath = 'a'\n", "unique"),
         ("[[project]]\npath = 'a'\ngroup = ''\n", "group"),
@@ -87,6 +88,12 @@ def test_a_bad_entry_is_left_out_with_a_reason_and_the_others_load(tmp_path, bod
     assert "good" in [p.name for p in cfg.projects] and cfg.port == 9000
     (problem,) = cfg.problems
     assert re.search(message, problem.message)
+
+
+@pytest.mark.parametrize("port", ["true", "0", "65536", "'9000'"])
+def test_a_port_that_is_not_a_port_number_is_refused(tmp_path, port):
+    with pytest.raises(RegistryError, match="port"):
+        load_config(write(tmp_path, f"port = {port}\n"))
 
 
 def test_a_project_never_stands_in_for_one_left_out_under_the_same_name(tmp_path):
@@ -158,3 +165,12 @@ def test_a_damaged_repo_is_left_out_whatever_is_wrong_with_it(tmp_path, path, me
         (tmp_path / name / ".beads" / "metadata.json").write_bytes(meta)
     (problem,) = load_config(write(tmp_path, f"[[project]]\npath = {path}\n")).problems
     assert re.search(message, problem.message)
+
+
+def test_minuit_port_is_checked():
+    from minuit import port_from
+
+    assert (port_from(None, 8765), port_from(" ", 8765), port_from("9000", 8765)) == (8765, 8765, 9000)
+    for bad in ("abc", "0", "70000", "-1", "8.5"):
+        with pytest.raises(SystemExit, match="MINUIT_PORT must be a number from 1 to 65535"):
+            port_from(bad, 8765)

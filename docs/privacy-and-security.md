@@ -39,6 +39,7 @@ Minuit writes only inside its own folder. With the default location that is `%US
 | History database | `minuit.db` | For each project, the last copy of what bd listed (issue titles, descriptions, notes, statuses, dependencies), and the history of changes the feed shows (old and new values, who made them, close reasons). Change history is kept until you delete it, including after you remove a project. |
 | Heartbeats | `heartbeats/` | Minuit reads these files and tidies them: past 256 KB it renames a file, reads the rest and deletes it. It also deletes stored heartbeats of issues closed more than a day ago. |
 | Team mirrors | `mirrors/<name>-<code>/` | Only for projects registered with `remote`. A full copy of that team's beads, made by Minuit with `bd init --remote` and kept current with `bd dolt pull`. |
+| Dolt settings | `mirrors/.dolt-settings/` | Only when Minuit reads a team mirror with `dolt`. Settings that turn off Dolt's usage metrics and version check for Minuit's own commands. |
 
 Minuit does not edit `config.toml`. The companion mod's `/minuit register` command can (see [below](#the-companion-mod)).
 
@@ -46,7 +47,7 @@ Minuit keeps no log file of its own. It prints messages to its console, includin
 
 ### The never-writes rule, and its one exception
 
-Minuit never writes to anyone's beads. Every bd command it runs carries `--readonly`, and none of its web pages or API routes runs a command that changes beads. Every route is a read (HTTP GET).
+Minuit never writes to anyone's beads. Every bd command it runs carries `--readonly`, and none of its web pages or API routes runs a command that changes beads. Every page and API route is a read (HTTP GET). The one address that also accepts POST is the connector at `/mcp`, because its protocol sends each question that way; its tools only read.
 
 The one exception is a team mirror. Minuit makes the mirror itself, and only these two commands write to it:
 
@@ -76,7 +77,7 @@ Installing or updating Minuit with `uv` downloads packages. That is uv's traffic
 
 - **Minuit** collects no telemetry.
 - **bd** sends usage metrics by default, from a separate `bd send-metrics` process after each command (verified with bd 1.2.2 on 2026-12-11). Minuit's polling is not anyone's real usage, so Minuit sets `BD_DISABLE_METRICS=1` on every bd command it runs. To let those commands send metrics anyway, set `MINUIT_BD_METRICS=1` ([configuration reference](configuration.md#environment-variables)). Your own bd commands are not affected either way.
-- **Dolt.** Minuit never runs `dolt` itself; bd does its own Dolt work. Whether that work sends Dolt usage metrics has not been checked. If it matters to you, see Dolt's documentation on turning its metrics off.
+- **Dolt.** For a team mirror, Minuit runs `dolt sql` itself to read who made each change, if `dolt` is installed. Dolt collects usage metrics and checks for new versions unless told not to. Minuit turns both off for the commands it runs, with a settings folder of its own (`mirrors/.dolt-settings`); your own Dolt settings stay as they are. For everything else bd uses the Dolt built into it. Creating and listing issues with bd 1.2.2 recorded no Dolt usage metrics (checked 2026-12-21). Pulling a mirror has not been checked. To turn Dolt's metrics off everywhere, run `dolt config --global --add metrics.disabled true`.
 
 ## Who can reach Minuit
 
@@ -117,6 +118,7 @@ Titles, descriptions, notes, comments, close reasons, actor names and heartbeat 
 - Pages are built with Jinja templates with automatic escaping on. Text such as `<script>` is shown as text, never run. Tests check this on the issue page and the feed.
 - Minuit does not render Markdown or any HTML from beads. Text is shown as plain text.
 - The raw `bd show` view on an issue page is inserted as text, not HTML.
+- As a second barrier, every response tells the browser to run only Minuit's own script files, to load nothing from other sites, and not to show Minuit inside another site's page (`Content-Security-Policy`, `X-Frame-Options`). If some text ever got through as HTML, a script in it would not run.
 - Questions and tasks from Eponine are shown the same way: escaped, as plain text.
 - Heartbeat text is clipped to 300 characters.
 - Only issue ids that bd itself reported are passed back to bd, so nothing typed into a URL can become a bd option.

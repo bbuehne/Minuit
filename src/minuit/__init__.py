@@ -11,6 +11,17 @@ from minuit.registry import DEFAULT_HOST, DEFAULT_PORT, RegistryError, default_c
 __all__ = ["create_app", "main"]
 
 
+def port_from(value: str | None, configured: int) -> int:
+    """MINUIT_PORT if it is set, else the configured port. Stops with a plain message when it
+    isn't a port: listening somewhere else would look as if Minuit had not started."""
+    if value is None or not value.strip():
+        return configured
+    text = value.strip()
+    if not (text.isascii() and text.isdigit() and 0 < int(text) < 65536):
+        raise SystemExit(f"MINUIT_PORT must be a number from 1 to 65535, not {value!r}")
+    return int(text)
+
+
 def main() -> None:
     """Run the Minuit server.
 
@@ -33,5 +44,5 @@ def main() -> None:
         port, host = DEFAULT_PORT, DEFAULT_HOST
         logging.getLogger("minuit").error("%s; listening on %s only until it is fixed and Minuit restarts",
                                           exc, DEFAULT_HOST)
-    port = int(os.environ.get("MINUIT_PORT", port))
+    port = port_from(os.environ.get("MINUIT_PORT"), port)
     uvicorn.run(create_app(config, watch_config=default_config_path(), listen_host=host), host=host, port=port)

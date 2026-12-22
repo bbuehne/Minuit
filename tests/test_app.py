@@ -62,3 +62,28 @@ def test_templates_escape_untrusted_text():
     env = Jinja2Templates(directory=TEMPLATES_DIR).env
     rendered = env.from_string("{{ t }}").render(t="<script>x</script>")
     assert "<script>" not in rendered
+
+
+def test_every_answer_tells_the_browser_to_load_only_minuits_own_files(tmp_path):
+    with client(tmp_path) as c:
+        for path in ("/", "/healthz", "/static/app.css", "/nope", "/api/projects"):
+            h = c.get(path).headers
+            assert "default-src 'self'" in h["content-security-policy"], path
+            assert "frame-ancestors 'none'" in h["content-security-policy"] and h["x-frame-options"] == "DENY"
+            assert h["x-content-type-options"] == "nosniff"
+        refused = c.get("/", headers={"Host": "minuit.example.com"})
+        assert refused.status_code == 403 and "content-security-policy" in refused.headers
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert c.get(path).status_code == 404
+
+
+def test_templates_have_no_inline_scripts():
+    """The Content-Security-Policy would stop them."""
+    import re
+
+    from minuit.app import TEMPLATES_DIR
+
+    for file in TEMPLATES_DIR.glob("*.html"):
+        text = file.read_text(encoding="utf-8")
+        assert all("src=" in tag for tag in re.findall(r"<script[^>]*>", text)), file.name
+        assert not re.search(r"\son[a-z]+=|hx-on|javascript:", text), file.name

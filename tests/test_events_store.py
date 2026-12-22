@@ -223,3 +223,31 @@ def test_a_database_from_before_owners_keeps_its_history(tmp_path):
     assert [e["issue_id"] for e in store.events()] == ["a"] and store.interactions_position("p") == (7, "h")
     store.claim("p", "pid-1")
     assert len(store.events("p")) == 1
+
+
+def test_a_projects_own_done_status_is_a_close(tmp_path):
+    done = ("closed", "wontfix")
+    line = {"id": "i1", "kind": "field_change", "created_at": "2026-12-21T00:00:00Z", "issue_id": "a", "actor": "alice",
+            "extra": {"field": "status", "old_value": "open", "new_value": "wontfix"}}
+    assert from_interaction(line).kind == "status" and from_interaction(line, done).kind == "closed"
+    a = {"a": Issue.from_bd({"id": "a", "status": "open"})}
+    b = {"a": Issue.from_bd({"id": "a", "status": "wontfix"}, done)}
+    c = {"a": Issue.from_bd({"id": "a", "status": "closed"}, done)}
+    kinds = lambda x, y: [e.kind for e in diff(x, y, "t", done=done)]  # noqa: E731
+    assert (kinds(a, b), kinds(b, a), kinds(b, c), kinds(c, b)) == (["closed"], ["reopened"], ["status"], ["status"])
+    both = merge([from_interaction(line, done)], diff(a, b, "t", done=done))
+    assert [(e.kind, e.actor) for e in both] == [("closed", "alice")]
+
+
+def test_paging_with_after_skips_nothing_and_actors_are_found_far_back(tmp_path):
+    store = Store(tmp_path / "m.db")
+    store.add_events("p", [Event("2026-12-11T10:00:00Z", "note", f"i-{n}", actor="old" if n < 2 else "new")
+                           for n in range(10)])
+    seen, last = [], 0
+    while page := store.events("p", after_id=last, limit=3):
+        seen += [e["id"] for e in page]
+        last = page[-1]["id"]
+    assert seen == list(range(1, 11))
+    assert store.events("p", limit=3)[0]["id"] == 10  # without it, the newest
+    assert [e["issue_id"] for e in store.events("p", limit=3, actors=["old"])] == ["i-1", "i-0"]
+    assert store.events("p", actors=[]) == [] and store.touched("p", "old") == {"i-0", "i-1"}

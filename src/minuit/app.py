@@ -206,7 +206,9 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             await projects.stop()
             store.close()
 
-    app = FastAPI(title="Minuit", version=version("minuit"), lifespan=lifespan)
+    app = FastAPI(title="Minuit", version=version("minuit"), lifespan=lifespan,
+                  # FastAPI's own API pages load scripts from another site, and nothing uses them.
+                  docs_url=None, redoc_url=None, openapi_url=None)
     app.state.hub = hub
     app.state.network = network
     app.state.listen_host = listen_host
@@ -277,7 +279,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         return [m.summary() for m in visible(request).values()]
 
     async def recent_events(request: Request) -> list[dict]:
-        return await asyncio.to_thread(request.app.state.store.events, None, 0, RECENT_EVENTS, None, only(request))
+        return await asyncio.to_thread(request.app.state.store.events, None, None, RECENT_EVENTS, None, only(request))
 
     def event_days(request: Request, events: list) -> list[feedview.Day]:
         """Stored events as the sentences and blocks every change list shows."""
@@ -362,7 +364,9 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         return page(request, "tour", {"tour": await feature_tour(request)})
 
     @app.get("/api/projects/{slug}/events")
-    async def api_events(request: Request, slug: str, after: int = 0, limit: int = 200) -> list[dict]:
+    async def api_events(request: Request, slug: str, after: int | None = None, limit: int = 200) -> list[dict]:
+        """The newest changes, newest first. With `after`, the ones stored after that id, oldest
+        first: to read on, ask again with the last id received."""
         if slug not in visible(request):
             raise HTTPException(404, f"no project {slug!r}")
         limit = max(1, min(limit, 1000))
@@ -384,7 +388,6 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                 if len(missed) > REPLAY_LIMIT:
                     yield ServerSentEvent(data={"type": "resync"}, event="resync")
                 elif missed:
-                    missed.reverse()  # oldest first
                     yield ServerSentEvent(data={"type": "events", "events": missed}, event="events",
                                           id=str(missed[-1]["id"]))
             for summary in summaries(request):
@@ -434,7 +437,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         return response
 
     async def project_events(request: Request, slug: str, limit: int = ATTENTION_EVENTS) -> list[dict]:
-        return await asyncio.to_thread(request.app.state.store.events, slug, 0, limit)
+        return await asyncio.to_thread(request.app.state.store.events, slug, None, limit)
 
     async def project_item(request: Request, m: ProjectMonitor, full: bool) -> dict:
         item = m.summary()
@@ -478,7 +481,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             "eponine": eponine_for(request),
             "project": m.summary(),
             "event_days": event_days(request, await asyncio.to_thread(
-                request.app.state.store.events, slug, 0, RECENT_EVENTS)),
+                request.app.state.store.events, slug, None, RECENT_EVENTS)),
         })
 
     @app.get("/p/{slug}/board", response_class=HTMLResponse)
@@ -501,7 +504,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         detail = views.issue_detail(m.graph, issue_id)
         if detail is None:
             raise HTTPException(404, f"no issue {issue_id!r} in {slug!r}")
-        events = await asyncio.to_thread(request.app.state.store.events, slug, 0, 200, issue_id)
+        events = await asyncio.to_thread(request.app.state.store.events, slug, None, 200, issue_id)
         comments = views.comments(await m.comments(issue_id))
         return page(request, "issue", {"project": m.summary(), "issue": detail,
                                       "event_days": event_days(request, events), "comments": comments})
@@ -529,13 +532,21 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         if project and project not in shown:
             raise HTTPException(404, f"no project {project!r}")
         graphs = {slug: m.graph for slug, m in shown.items() if m.graph is not None}
-        raw = await asyncio.to_thread(state.store.events, project or None, 0, FEED_SCAN, None, only(request))
-        events = views.filter_events(raw, graphs, project or None, epic or None, label or None, actor or None,
+        raw = await asyncio.to_thread(state.store.events, project or None, None, FEED_SCAN, None, only(request))
+        if actor:
+            # Asked for by name, so their changes count from further back than the scan above.
+            theirs = await asyncio.to_thread(state.store.events, project or None, None, FEED_SCAN, None,
+                                             only(request), None, [actor])
+        events = views.filter_events(theirs if actor else raw, graphs, project or None, epic or None, label or None, actor or None,
                                      status or None)
+        looked_at = len(theirs if actor else raw)
         statuses = sorted({s for g in graphs.values() for s in views.facets(g)["status"]})
         actors = sorted({e["actor"] for e in raw if e.get("actor")})
         return page(request, "feed", {
             "event_days": event_days(request, events[:FEED_LIMIT]),
+            "shown_limit": FEED_LIMIT if len(events) > FEED_LIMIT else None,
+            # The epic, label and status filters look only this far back.
+            "scan_limit": FEED_SCAN if looked_at >= FEED_SCAN and (epic or label or status) else None,
             "filters": {"project": project or "", "epic": epic or "", "label": label or "", "actor": actor or "",
                         "status": status or ""},
             "statuses": statuses,
@@ -550,7 +561,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         for slug, m in list(visible(request).items()):
             if m.graph is None:
                 continue
-            events = await asyncio.to_thread(app.state.store.events, slug, 0, PEOPLE_SCAN, None, None, cutoff)
+            events = await asyncio.to_thread(app.state.store.events, slug, None, PEOPLE_SCAN, None, None, cutoff)
             sources.append(views.PeopleSource(slug=slug, name=m.project.name, graph=m.graph, events=events,
                                               stale_minutes=m.project.stale_minutes,
                                               truncated=len(events) >= PEOPLE_SCAN))
@@ -571,10 +582,11 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         if person is None and group is None:
             raise HTTPException(404, f"no one called {name!r} in the last {data['window_days']} days")
         names = {name} if person is not None else {m["name"] for m in group["members"]}
-        raw = await asyncio.to_thread(request.app.state.store.events, None, 0, FEED_SCAN, None, only(request))
-        mine = [e for e in raw if e.get("actor") in names]
+        mine = await asyncio.to_thread(request.app.state.store.events, None, None, FEED_LIMIT + 1, None,
+                                       only(request), None, names)
         return page(request, "person", {"person": person, "group": group, "people": data,
-                                       "event_days": event_days(request, mine[:FEED_LIMIT])})
+                                       "event_days": event_days(request, mine[:FEED_LIMIT]),
+                                       "shown_limit": FEED_LIMIT if len(mine) > FEED_LIMIT else None})
 
     @app.get("/settings", response_class=HTMLResponse)
     async def settings(request: Request) -> HTMLResponse:
@@ -620,13 +632,13 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         for slug, m in shown.items():
             if (project and slug != project) or m.graph is None:
                 continue
-            events = await asyncio.to_thread(app_state.store.events, slug, 0, FEED_SCAN)
+            events = await asyncio.to_thread(app_state.store.events, slug, None, FEED_SCAN)
             actors |= {e["actor"] for e in events if e.get("actor")}
             for key, values in views.facets(m.graph).items():
                 merged.setdefault(key, set()).update(values)
             if query.empty:
                 continue
-            touched = {e["issue_id"] for e in events if actor and e.get("actor") == actor}
+            touched = await asyncio.to_thread(app_state.store.touched, slug, actor) if actor else set()
             results = views.search(m.graph, query, touched)
             groups.append({"project": m.summary(), "results": results[:SEARCH_LIMIT], "total": len(results)})
         return page(request, "search", {

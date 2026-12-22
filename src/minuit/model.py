@@ -297,15 +297,16 @@ class Graph:
                 stack.append(parent)
         return edges
 
-    def has_upstream(self, node: str, include_closed: bool, seen: set[str] | None = None) -> bool:
-        seen = seen if seen is not None else set()
-        if node in seen:
-            return False
-        seen.add(node)
-        if any(include_closed or self.is_open(b) for b in self.blockers.get(node, ())):
-            return True
-        parent = self.parent.get(node)
-        return bool(parent) and self.has_upstream(parent, include_closed, seen)
+    def has_upstream(self, node: str, include_closed: bool) -> bool:
+        """Whether this issue, or an epic above it, has a prerequisite."""
+        seen: set[str] = set()
+        at: str | None = node
+        while at and at not in seen:
+            seen.add(at)
+            if any(include_closed or self.is_open(b) for b in self.blockers.get(at, ())):
+                return True
+            at = self.parent.get(at)
+        return False
 
     def downstream(self, issue_id: str) -> list[Downstream]:
         """Everything that waits on this issue, with what closing it would do.
@@ -340,27 +341,41 @@ class Graph:
         chain whose first step has the higher priority (lower number), then the
         lower id. Returns [root, ..., issue_id]; [issue_id] alone when nothing waits.
         """
-        best: dict[str, list[str]] = {}
-
         def prio(node: str) -> int:
             p = self.issues[node].priority if node in self.issues else None
             return p if isinstance(p, int) else 99
 
-        def longest(node: str, visiting: frozenset[str]) -> list[str]:
-            if node in best:
-                return best[node]
-            steps = [b for b in self.blockers.get(node, ()) if self.is_open(b)]
+        def steps(node: str) -> list[str]:
+            found = [b for b in self.blockers.get(node, ()) if self.is_open(b)]
             parent = self.parent.get(node)
             if parent and self.is_open(parent) and self.has_upstream(parent, False):
-                steps.append(parent)
-            candidates = [longest(s, visiting | {node}) for s in steps if s not in visiting]
-            candidates.sort(key=lambda path: (-len(path), prio(path[-1]), path[-1]))
-            path = (candidates[0] if candidates else []) + [node]
-            if not (visiting & set(path)):
-                best[node] = path
-            return path
+                found.append(parent)
+            return found
 
-        return longest(issue_id, frozenset())
+        # Depth first with a stack of its own: a chain can be longer than Python's recursion
+        # limit. A step back into the chain being followed (a cycle) is left out.
+        length: dict[str, int] = {}
+        before: dict[str, str | None] = {}
+        waits_on = {issue_id: steps(issue_id)}
+        stack = [(issue_id, iter(waits_on[issue_id]))]
+        while stack:
+            node, rest = stack[-1]
+            step = next((s for s in rest if s not in waits_on), None)
+            if step is not None:
+                waits_on[step] = steps(step)
+                stack.append((step, iter(waits_on[step])))
+                continue
+            stack.pop()
+            best = min((s for s in waits_on[node] if s in length), default=None,
+                       key=lambda s: (-length[s], prio(s), s))
+            length[node] = 1 + (length[best] if best is not None else 0)
+            before[node] = best
+        path: list[str] = []
+        at: str | None = issue_id
+        while at is not None:
+            path.append(at)
+            at = before[at]
+        return path[::-1]
 
     def cycles(self) -> list[list[str]]:
         """Strongly connected groups in the waits-on graph (blocks + child-to-parent)."""

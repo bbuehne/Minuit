@@ -32,7 +32,9 @@ function open({ waits = false } = {}) {
     window: { location, addEventListener() {}, isSecureContext: false },
     navigator: {}, localStorage: { getItem: () => null, setItem() {} },
     CustomEvent: class {}, EventSource, URL, AbortController, setTimeout, clearTimeout, setInterval() {}, Date,
-    fetch: (url, options) => new Promise((resolve, reject) => {
+    fetch: (url, options) => url === "/healthz" ? Promise.resolve(page.signedOut ? { type: "opaqueredirect" }
+      : { type: "basic", ok: true, status: 200, headers: new Map([["x-minuit", "1"]]) })
+      : new Promise((resolve, reject) => {
       requests.push({ url, resolve, reject });
       options.signal?.addEventListener("abort", () => reject(new Error("aborted")));
     }),
@@ -160,6 +162,14 @@ test("a sign-in page or a page that is gone reloads", async () => {
     assert.equal(p.location.reloads, 1);
     assert.equal(p.els.live.innerHTML, "first");
   }
+});
+
+test("an update that fails because the sign-in expired reloads", async () => {
+  const p = open();
+  p.signedOut = true;
+  (await p.change()).reject(new Error("blocked redirect"));
+  await p.settle();
+  assert.equal(p.location.reloads, 1);
 });
 
 test("a page waiting for its project shows why, and opens the real page once there is data", async () => {

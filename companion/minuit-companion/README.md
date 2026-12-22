@@ -78,7 +78,8 @@ You can set these in `/config` once the mod is installed.
   - It goes after the command's own words, so a permission rule such as `Bash(bd update:*)` still matches.
   - It goes before any `--` and any redirection, for example `bd update x --claim --actor general-purpose-afccf9 2>&1`.
   - A command that already names an actor is left alone.
-  - Lines the mod's small reader does not follow are left exactly as written. Those are lines with `$(...)`, backticks, subshells, heredocs, PowerShell script blocks, or here-strings.
+  - bd is found after shell words and programs that run another command (`if`, `then`, `do`, `!`, `time`, `sudo`, `env`, `command`, `exec`, `nohup`), on lines continued with `\` (or a backtick in PowerShell), and next to `#` comments.
+  - Lines the mod's small reader does not follow are left exactly as written. Those are lines with `$(...)`, backticks, subshells, heredocs, PowerShell script blocks, block comments (`<# #>`), or here-strings. bd behind another program, such as `xargs bd` or `timeout 10 bd`, is not found either.
   - Brief agents to run bd plainly. If one does run bd inside such a line, that call keeps the default actor.
 - **Spotting test runs.**
   - The mod recognises common runners: pytest, `npm test`, `cargo test`, `go test`, vitest, jest, and others.

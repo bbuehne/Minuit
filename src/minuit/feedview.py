@@ -115,7 +115,9 @@ def describe(e: Mapping[str, Any]) -> Action:
     if kind == "created":
         action = Action(NEW, "Created")
     elif kind == "closed":
-        action, detail = Action(DONE, "Closed"), e.get("reason")
+        # A project's own done status, such as wontfix, says how it was closed.
+        how = f" as {new.replace('_', ' ')}" if new and new != "closed" else ""
+        action, detail = Action(DONE, f"Closed{how}"), e.get("reason")
     elif kind == "reopened":
         action = Action(BAD, "Reopened")
     elif kind == "status":

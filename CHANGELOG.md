@@ -38,6 +38,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - See which dependents become ready when this issue closes, and which still wait on others ("1 of N remaining").
 - See the critical path: the longest open chain behind the issue, highlighted.
 - On a PC the explorer is an interactive graph; on a phone it shows the same chains as indented lists.
+- Chains of thousands of issues open; before, a chain of about a thousand gave an error.
 - Epics and gates collapse to one node by default to keep the graph readable.
 
 ### Feed
@@ -45,6 +46,9 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Follow claims, status changes, closes with their reasons, new notes, new issues and new dependencies as they happen, newest first by when they happened, so a change Minuit finds late (after a restart, say) still sits in its place.
 - Changes read as short sentences, grouped by issue and by day, with relative times today and clock times before that. Each block is kept short; click or tap it to open the rest.
 - Filter by project, epic, label, actor and status.
+- Filtering by actor reaches the whole history. The feed says when it shows only the newest changes, or when a filter looked only at those.
+- Moving an issue from one done status to another reads as "Closed as wont fix" and no longer counts as a second close on Insights.
+- `/api/projects/<slug>/events?after=<id>` returns the oldest changes first, so a client can read on without missing any.
 - See who made each status change, where bd records it.
 
 ### Search
@@ -73,6 +77,8 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Start Minuit at login on macOS (a launchd agent) or Linux (a systemd user unit) with `scripts/install-startup.sh` (untested on a real computer).
 - Find bd on macOS and Linux, including through the npm package's link and Homebrew's.
 - After an update, browsers pick up new styles and scripts without a manual cache clear.
+- Every response tells the browser to run only Minuit's own scripts and never to show Minuit inside another site's page.
+- With `provider = "jwt"`, a token that says its email is not verified is refused.
 
 ### Teams: shared Dolt server and git mirrors
 
@@ -93,6 +99,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - See agents' heartbeats in the feed and on the issue page: when an agent claims an issue, starts, runs tests (with the result), every few tool calls, closes the issue, and stops.
 - The mod writes heartbeats where Minuit reads them, following `MINUIT_HOME` when it is set.
 - Give each subagent its own bd actor name, so the feed shows which agent did what (optional, off by default).
+- The mod finds bd in more command lines: continued lines, lines with comments, and after words such as `if`, `do`, `time` and `sudo`.
 - Show which issues the conversation and its subagents are on in Claude Code's status line (optional, off by default). When Minuit watches the project, the line also shows the current milestone's progress and how many issues are in progress, quiet or blocked, read from Minuit's new `/api/status`.
 - A suggested checkpoint rule for subagent briefs, so agents leave short bd comments at key points.
 
@@ -100,6 +107,8 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Configure Minuit in one file, `config.toml`. Every setting and environment variable is listed in [docs/configuration.md](docs/configuration.md).
 - Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only a change of port needs a restart.
+- A port, `MINUIT_PORT` or `stale_minutes` that isn't a number is refused with a message naming the setting.
+- Minuit's own `dolt` commands (for team mirrors) no longer record Dolt usage metrics.
 - **Feature tour**, only when you ask: the companion mod's `/minuit tour`, and a Feature tour page linked from Settings, list the optional features a project uses, the ones that might help with what Minuit saw that suggests them, and the rest. Worked out from what Minuit already holds; nothing new is tracked.
 - **Roadmap record**, only if you ask for one: the companion mod's `/minuit roadmap` has Claude collect a project's stated milestones (and inferred ones only if you ask, each marked) into a record in Minuit's folder. The project card shows them next to the epics, with each linked epic's real progress and a warning where the record and beads disagree. See the [companion mod](companion/minuit-companion/README.md).
 - A team mirror's feed names who changed a status or priority, as a shared server's does, when `dolt` is installed.

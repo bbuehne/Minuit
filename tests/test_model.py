@@ -226,3 +226,28 @@ def test_a_custom_done_status_counts_as_closed_and_stops_blocking():
     graph = Graph.from_bd(issues, [], [], done_statuses=("closed", "wontfix"))
     assert graph.issues["a"].is_closed and not graph.is_open("a")
     assert graph.root_blockers("b") == []
+
+
+def test_a_chain_longer_than_pythons_recursion_limit():
+    from minuit import views
+
+    n = 3000
+    issues = [{"id": f"x-{i}", "title": "t", "status": "open", "priority": 2,
+               "dependencies": [{"issue_id": f"x-{i}", "depends_on_id": f"x-{i - 1}", "type": "blocks"}] if i else []}
+              for i in range(n)]
+    g = Graph.from_bd(issues, [], [])
+    assert g.critical_path(f"x-{n - 1}") == [f"x-{i}" for i in range(n)]
+    assert len(views.explorer(g, "x-1500", None)["critical_path"]) == 1501
+
+
+def test_critical_path_ties_and_cycles():
+    def issue(id_, *on, p=2):
+        return {"id": id_, "title": id_, "status": "open", "priority": p,
+                "dependencies": [{"issue_id": id_, "depends_on_id": d, "type": "blocks"} for d in on]}
+
+    g = Graph.from_bd([issue("top", "a", "b", "c"), issue("a"), issue("b", p=1), issue("c", p=1)], [], [])
+    assert g.critical_path("top") == ["b", "top"]
+    shared = Graph.from_bd([issue("top", "s", "a"), issue("a", "b"), issue("b", "s"), issue("s")], [], [])
+    assert shared.critical_path("top") == ["s", "b", "a", "top"]  # s is also reached directly
+    loop = Graph.from_bd([issue("a", "b"), issue("b", "a", "c"), issue("c")], [], [])
+    assert loop.critical_path("a") == ["c", "b", "a"]

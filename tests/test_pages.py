@@ -439,3 +439,26 @@ def test_pages_while_a_project_loads(client):
     new._fail("bd list failed: <b>boom</b>")
     text = client.get("/p/new/board").text
     assert "can't read this project yet" in text and "&lt;b&gt;boom" in text and "No data yet." in text
+
+
+def test_the_feed_says_when_it_looked_only_so_far_back(client, monkeypatch):
+    import minuit.app as app_module
+
+    store = client.app.state.store
+    store.add_events("syn", [Event(f"2026-12-12T00:00:{n:02}Z", "note", "syn-xss", actor="busy") for n in range(10)])
+    monkeypatch.setattr(app_module, "FEED_SCAN", 5)
+    limited = client.get("/feed?label=none-such").text
+    assert "data-scan-limit" in limited and "newest 5 changes" in limited
+    assert "data-scan-limit" not in client.get("/feed").text
+    old = client.get("/feed?actor=agent-1").text  # beyond the scan, found by name
+    assert "Finished A2" in old and "data-scan-limit" not in old
+    monkeypatch.setattr(app_module, "FEED_LIMIT", 3)
+    assert "Showing the newest 3." in client.get("/feed").text
+
+
+def test_api_events_after_reads_on_from_the_last_one(client):
+    ids = [e["id"] for e in client.get("/api/projects/syn/events").json()]
+    assert ids == sorted(ids, reverse=True)
+    first = client.get("/api/projects/syn/events?after=0&limit=1").json()
+    rest = client.get(f"/api/projects/syn/events?after={first[-1]['id']}").json()
+    assert [e["id"] for e in first + rest] == sorted(ids)

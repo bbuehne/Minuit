@@ -384,7 +384,7 @@ def _project(entry: dict, index: int, base: Path) -> Project:
     if not isinstance(lanes, list) or not all(isinstance(x, str) for x in lanes):
         raise RegistryError(f"{where}: lane_prefixes must be a list of strings")
     stale = entry.get("stale_minutes", DEFAULT_STALE_MINUTES)
-    if not isinstance(stale, int) or stale <= 0:
+    if isinstance(stale, bool) or not isinstance(stale, int) or stale <= 0:
         raise RegistryError(f"{where}: stale_minutes must be a positive whole number")
     gate = entry.get("gate_label")
     if gate is not None and not isinstance(gate, str):
@@ -465,7 +465,7 @@ def _load(path: Path) -> Config:
     if bd is not None and not isinstance(bd, str):
         raise RegistryError(f"{path}: bd must be the path of the bd program, in quotes")
     port = data.get("port", DEFAULT_PORT)
-    if not isinstance(port, int) or not 0 < port < 65536:
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
         raise RegistryError(f"{path}: port must be a number from 1 to 65535")
     host = data.get("host", DEFAULT_HOST)
     if not isinstance(host, str) or not _valid_host(host.strip()):

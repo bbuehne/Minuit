@@ -277,3 +277,14 @@ def test_axis_tops_fill_the_chart_with_round_ticks(value, top):
     from minuit.charts import _ticks, nice_max
     assert nice_max(value) == top
     assert all(t == top * k / 4 for k, t in enumerate(_ticks(top)))  # four equal whole steps
+
+
+def test_a_custom_done_status_ends_a_blocked_spell_even_in_older_history():
+    g = graph(issue("a", iso(1), "wontfix"), issue("b", iso(1), "wontfix"))
+    events = [
+        ev("became_blocked", "a", 2, 0), ev("status", "a", 3, 0, old="blocked", new="wontfix"),  # as stored before
+        ev("reopened", "b", 4, old="closed", new="wontfix"),  # one done status to another
+    ]
+    data = insights(g, events, NOW)
+    assert data["blocked"]["spells"] == 1 and data["blocked"]["total"] == "24 h"
+    assert data["reopens"]["reopened"] == 0

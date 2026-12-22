@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -7,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from minuit import bd as bdmod
-from minuit.bd import BdError, BdRunner, resolve_bd
+from minuit.bd import BdError, BdRunner, dolt_environment, resolve_bd
 
 PY = Path(sys.executable)
 
@@ -295,3 +296,22 @@ def test_statuses_are_asked_again_only_when_needed(tmp_path, monkeypatch):
     custom[0]["category"] = "frozen"  # a category change is seen at the latest after the max age
     clock[0] += bdmod.STATUSES_MAX_AGE_S + 1
     assert runner.snapshot().done_statuses == ("closed",) and len(asked) == 4
+
+
+def test_minuits_own_dolt_sends_no_usage_metrics(tmp_path):
+    env = dolt_environment(tmp_path / ".dolt-settings")
+    assert env["DOLT_ROOT_PATH"] == str(tmp_path / ".dolt-settings") and env["GIT_TERMINAL_PROMPT"] == "0"
+    settings = json.loads((tmp_path / ".dolt-settings/.dolt/config_global.json").read_text(encoding="utf-8"))
+    assert settings == {"metrics.disabled": "true", "versioncheck.disabled": "true"}
+
+
+@pytest.mark.integration
+def test_real_dolt_records_no_usage_events_under_minuits_settings(tmp_path):
+    dolt = shutil.which("dolt")
+    if dolt is None:
+        pytest.skip("dolt is not installed")
+    (tmp_path / "db").mkdir()
+    out = subprocess.run([dolt, "sql", "-r", "json", "-q", "select 1 as a"], cwd=tmp_path / "db",
+                         env=dolt_environment(tmp_path / "s"), capture_output=True, check=True, timeout=60)
+    assert json.loads(out.stdout)["rows"] == [{"a": 1}]
+    assert not list(tmp_path.rglob("*.devts"))

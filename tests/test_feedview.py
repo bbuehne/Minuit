@@ -28,6 +28,8 @@ def test_each_kind_reads_as_a_sentence():
     assert text("closed", reason="done") == "Closed"
     assert text("status", old="open", new="in_progress") == "Started work"
     assert text("status", old="open", new="weird_state") == "Status changed to weird state"
+    assert text("closed", old="open", new="closed") == "Closed"
+    assert text("closed", old="open", new="wont_fix") == "Closed as wont fix"
     assert text("priority", old="2", new="1") == "Priority raised to P1 (was P2)"
     assert text("priority", old="1", new="3") == "Priority lowered to P3 (was P1)"
     assert text("assignee", new="alice") == "Assigned to alice"

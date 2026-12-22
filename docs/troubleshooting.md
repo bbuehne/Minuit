@@ -55,6 +55,8 @@ You see this in the console when you run `uv run minuit`, and Minuit stops. On W
 
 3. Stop that program, or run Minuit on another port with `port` in `config.toml` or `MINUIT_PORT` (see the [configuration reference](configuration.md#port)).
 
+If Minuit stops with "MINUIT_PORT must be a number from 1 to 65535, not `<value>`", correct or remove that environment variable.
+
 If the startup task's copy of Minuit can't get the port, it tries again after 5 seconds, then waits longer after each quick failure, up to a minute. It keeps trying until the port is free.
 
 ### `uv run minuit` fails while Minuit is already running

@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from minuit.model import CLOSED, Graph, Issue
+from minuit.events import status_kind
+from minuit.model import CLOSED, DONE_DEFAULT, Graph, Issue
 
 RANGES = {"4w": ("4 weeks", 4), "3m": ("3 months", 13), "all": ("All", None)}
 DEFAULT_RANGE = "all"
@@ -170,6 +171,12 @@ def insights(
         key=lambda e: (e["_at"] or now),
     )
     events = [e for e in events if e["_at"] is not None]
+    # A change to a project's own done status (wontfix) is a close. Read again here, because
+    # changes stored before 2026-12-21, or before the status was made, say only "status".
+    done = next((i.done_statuses for i in graph.issues.values()), DONE_DEFAULT)
+    for e in events:
+        if e.get("kind") in ("closed", "status", "reopened") and e.get("old") and e.get("new"):
+            e["kind"] = status_kind(e["old"], e["new"], done)
     history_from = events[0]["_at"] if events else None
 
     last_status_at: dict[str, datetime] = {}

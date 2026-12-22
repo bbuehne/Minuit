@@ -470,6 +470,11 @@ def test_jwt_bearer_tokens_rsa_and_ec(tmp_path, jwt_keys):
             assert r.status_code == 200 and r.json() == {"remote": True, "user": "dev@example.com"}
         r = c.get("/whoami", headers={**REMOTE, "Authorization": f"Bearer {sso_token(rsa_key, 'r1', email=None)}"})
         assert r.json()["user"] == "u-42"  # no email: the subject
+        for verified, status in ((True, 200), (False, 403), ("false", 403)):
+            r = c.get("/whoami", headers={**REMOTE, "Authorization": "Bearer " + sso_token(
+                rsa_key, "r1", email_verified=verified)})
+            assert r.status_code == status, verified
+        assert "not verified" in r.text
         assert c.get("/whoami").json() == {"remote": False, "user": None}  # this computer
 
 

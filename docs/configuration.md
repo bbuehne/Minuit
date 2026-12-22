@@ -279,7 +279,7 @@ Who the token is meant for: its `aud` claim. Required with `provider = "cloudfla
 
 ### Another sign-in service (`provider = "jwt"`)
 
-Use this when something other than Cloudflare Access signs people in in front of Minuit, and adds a signed token to each request it passes on. Minuit checks the token's signature against the service's public keys, and its issuer, audience and expiry. Minuit learns who someone is from the token's `email` claim, or its `sub` claim when there is no email.
+Use this when something other than Cloudflare Access signs people in in front of Minuit, and adds a signed token to each request it passes on. Minuit checks the token's signature against the service's public keys, and its issuer, audience and expiry. Minuit learns who someone is from the token's `email` claim, or its `sub` claim when there is no email. A token whose `email_verified` claim is false is refused, because its email could be anyone's; a token without that claim is accepted.
 
 ```toml
 [auth]
@@ -395,7 +395,7 @@ This computer's name in Eponine, if Minuit gets it wrong. Default: the system's 
 |---|---|---|
 | `MINUIT_HOME` | The folder for Minuit's own files: `config.toml`, its history database `minuit.db`, `heartbeats`, `roadmaps`, and `mirrors`. | `%USERPROFILE%\.minuit` (`~/.minuit`) |
 | `MINUIT_CONFIG` | The config file, if it isn't `config.toml` in `MINUIT_HOME`. | `MINUIT_HOME\config.toml` |
-| `MINUIT_PORT` | The port, overriding `port`. | the `port` setting |
+| `MINUIT_PORT` | The port, overriding `port`: a number from 1 to 65535. With anything else Minuit stops at once and says so. | the `port` setting |
 | `MINUIT_BD` | The bd executable, used when the `bd` setting isn't set. | `bd` on `PATH` |
 | `MINUIT_BD_METRICS` | Set to `1` to let the bd commands Minuit runs send bd's usage metrics. By default they send none, because Minuit's polling isn't anyone's usage. Your own bd use is not affected either way. | off |
 

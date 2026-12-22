@@ -372,8 +372,8 @@ class ProjectMonitor:
             curr_issues = {i["id"]: Issue.from_bd(i) for i in snap.issues}
             diff_events = diff(prev_issues, curr_issues, snap.taken_at.isoformat(),
                                previous.ready_ids, snap.ready_ids,
-                               previous.blocked_ids, snap.blocked_ids)
-        interaction_events, position = await asyncio.to_thread(self._new_interactions)
+                               previous.blocked_ids, snap.blocked_ids, snap.done_statuses)
+        interaction_events, position = await asyncio.to_thread(self._new_interactions, snap.done_statuses)
         graph = self._read_graph(snap)  # before storing: a snapshot Minuit can't read is not kept
         added = await asyncio.to_thread(self.store.record_refresh, self.slug, merge(interaction_events, diff_events),
                                         snap, settled_hash, position)
@@ -394,10 +394,10 @@ class ProjectMonitor:
         log.info("%s: data kept changing during refresh; will refresh again", self.slug)
         return snap, before
 
-    def _new_interactions(self) -> tuple[list[Event], Position | None]:
+    def _new_interactions(self, done: tuple[str, ...]) -> tuple[list[Event], Position | None]:
         """Changes bd logged since the last read, and the new read position to store with them."""
         if self.on_server:
-            return self._new_server_events()
+            return self._new_server_events(done)
         if self.is_mirror:
             # A pull doesn't bring interactions.jsonl; the names are in the pulled
             # database's events table (minuit-cvy). Without dolt the feed stays unnamed,
@@ -405,16 +405,16 @@ class ProjectMonitor:
             if not self.runner.can_read_events():
                 return [], None
             try:
-                return self._new_server_events()
+                return self._new_server_events(done)
             except BdError as exc:
                 log.warning("%s: cannot read who made the mirror's changes: %s", self.slug, exc)
                 return [], None
         offset, head = self.store.interactions_position(self.slug)
         path = self.project.path / ".beads" / "interactions.jsonl"
         entries, offset, head = read_new_interactions(path, offset, head)
-        return [e for e in (from_interaction(x) for x in entries) if e is not None], (offset, head)
+        return [e for e in (from_interaction(x, done) for x in entries) if e is not None], (offset, head)
 
-    def _new_server_events(self) -> tuple[list[Event], Position]:
+    def _new_server_events(self, done: tuple[str, ...]) -> tuple[list[Event], Position]:
         """Rows of the server's events table since the last read. The first read
         only marks where to start: the rows' own dates are not reliable, so
         history from before Minuit watched is not replayed."""
@@ -429,7 +429,7 @@ class ProjectMonitor:
             if not rows:
                 break
             last = str(rows[-1]["id"])
-            events += [e for e in (from_server_event(r) for r in rows) if e is not None]
+            events += [e for e in (from_server_event(r, done) for r in rows) if e is not None]
             if len(rows) < SERVER_EVENTS_BATCH:
                 break
         return events, (0, EVENTS_CURSOR + (last or ""))

@@ -38,6 +38,7 @@ local or anonymous request; `state.remote` says which side it came from.
 
 Every response also carries `X-Minuit: 1`. The service worker uses it to tell
 Minuit's answers from Cloudflare's own error pages (a 530 while the PC sleeps).
+The browser protection headers (PROTECTION) go on every response too.
 """
 
 from __future__ import annotations
@@ -59,6 +60,18 @@ LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 PROXY_HEADERS = frozenset({b"forwarded", b"via", b"x-real-ip", b"x-client-ip", b"x-original-host", b"true-client-ip"})
 PROXY_PREFIXES = (b"cf-", b"x-forwarded-")
 MARKER = (b"x-minuit", b"1")
+# On every response. Pages use only Minuit's own files, so the browser is told to load nothing
+# else: text that got past escaping could then neither run nor send anything away. Inline
+# styles stay allowed (bar widths, and the ones HTMX and Cytoscape add); inline scripts don't.
+# No other site may show Minuit in a frame.
+PROTECTION = (
+    (b"content-security-policy",
+     b"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; "
+     b"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),
+    (b"x-frame-options", b"DENY"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"same-origin"),
+)
 LEEWAY_SECONDS = 30  # clock skew allowed on exp / iat
 
 
@@ -181,7 +194,7 @@ class AccessGuard:
 
         async def send_marked(message: dict) -> None:
             if message["type"] == "http.response.start":
-                message = {**message, "headers": [*message.get("headers", []), MARKER]}
+                message = {**message, "headers": [*message.get("headers", []), MARKER, *PROTECTION]}
             await send(message)
 
         await self.app(scope, receive, send_marked)
@@ -204,6 +217,10 @@ class AccessGuard:
             claims = await asyncio.to_thread(gate.verifier.verify, token)
         except AccessDenied as exc:
             return f"invalid {what}: {exc}", None
+        # A service that lets people type in any address says so here. Believing it would let
+        # someone read a project by claiming a reader's email. Most services leave it out.
+        if claims.get("email") and str(claims.get("email_verified", True)).strip().lower() in ("false", "0"):
+            return "the sign-in service has not verified this email address (email_verified is false)", None
         user = claims.get("email") or claims.get("sub")
         return None, user if isinstance(user, str) else None
 
@@ -212,6 +229,6 @@ async def _forbidden(send: Any, reason: str) -> None:
     body = f"Forbidden: {reason}\n".encode()
     await send({"type": "http.response.start", "status": 403, "headers": [
         (b"content-type", b"text/plain; charset=utf-8"), (b"content-length", str(len(body)).encode()),
-        (b"cache-control", b"no-store"), MARKER,
+        (b"cache-control", b"no-store"), MARKER, *PROTECTION,
     ]})
     await send({"type": "http.response.body", "body": body})

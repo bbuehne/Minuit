@@ -14,11 +14,11 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from minuit.model import Issue
+from minuit.model import DONE_DEFAULT, Issue
 
 INTERACTIONS = "interactions"
 SERVER = "server"  # the events table of a shared Dolt server
@@ -67,12 +67,12 @@ def _text(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
-def _status_kind(old: str | None, new: str | None) -> str:
-    if new == "closed":
-        return "closed"
-    if old == "closed":
-        return "reopened"
-    return "status"
+def status_kind(old: str | None, new: str | None, done: Collection[str] = DONE_DEFAULT) -> str:
+    """closed, reopened or status. `done` are the statuses bd counts as done: closed plus a
+    project's own, such as wontfix. From one of them to another is neither."""
+    if (old in done) == (new in done):
+        return "status"
+    return "closed" if new in done else "reopened"
 
 
 def from_heartbeat(entry: Mapping[str, Any]) -> Event | None:
@@ -105,7 +105,7 @@ def from_heartbeat(entry: Mapping[str, Any]) -> Event | None:
     )
 
 
-def from_interaction(entry: Mapping[str, Any]) -> Event | None:
+def from_interaction(entry: Mapping[str, Any], done: Collection[str] = DONE_DEFAULT) -> Event | None:
     """Turn one interactions.jsonl entry into an event. Unusable entries give None."""
     issue_id = entry.get("issue_id")
     at = entry.get("created_at")
@@ -116,7 +116,7 @@ def from_interaction(entry: Mapping[str, Any]) -> Event | None:
     field = extra.get("field")
     old, new = _text(extra.get("old_value")), _text(extra.get("new_value"))
     if kind == "field_change" and field == "status":
-        kind = _status_kind(old, new)
+        kind = status_kind(old, new, done)
     elif kind == "field_change" and field:
         kind = field
     return Event(
@@ -147,7 +147,7 @@ def _json_dict(value: Any) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def from_server_event(row: Mapping[str, Any]) -> Event | None:
+def from_server_event(row: Mapping[str, Any], done: Collection[str] = DONE_DEFAULT) -> Event | None:
     """One row of a shared Dolt server's `events` table, as an event with an actor.
 
     Like interactions.jsonl in embedded mode, only status and priority changes
@@ -167,7 +167,7 @@ def from_server_event(row: Mapping[str, Any]) -> Event | None:
                      actor=actor, reason=_text(row.get("new_value")) or None, source=SERVER, source_id=row_id)
     if "status" in new_values:
         new = _text(new_values["status"])
-        return Event(at=at, kind=_status_kind(old_status, new), issue_id=issue_id, field="status",
+        return Event(at=at, kind=status_kind(old_status, new, done), issue_id=issue_id, field="status",
                      old=old_status, new=new, actor=actor, source=SERVER, source_id=row_id)
     if "priority" in new_values:
         return Event(at=at, kind="priority", issue_id=issue_id, field="priority",
@@ -184,6 +184,7 @@ def diff(
     curr_ready: Iterable[str] = (),
     prev_blocked: Iterable[str] = (),
     curr_blocked: Iterable[str] = (),
+    done: Collection[str] = DONE_DEFAULT,
 ) -> list[Event]:
     """Events that explain how `prev` became `curr`."""
     events: list[Event] = []
@@ -197,8 +198,8 @@ def diff(
     for issue_id in sorted(curr.keys() & prev.keys()):
         a, b = prev[issue_id], curr[issue_id]
         if a.status != b.status:
-            add(Event(at, _status_kind(a.status, b.status), issue_id, "status", a.status, b.status,
-                      reason=b.close_reason if b.status == "closed" else None))
+            add(Event(at, status_kind(a.status, b.status, done), issue_id, "status", a.status, b.status,
+                      reason=b.close_reason if b.status in done else None))
         for field in ("priority", "title", "assignee"):
             old, new = getattr(a, field), getattr(b, field)
             if old != new:

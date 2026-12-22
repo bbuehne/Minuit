@@ -38,6 +38,7 @@ REMOTE_CHECK_TIMEOUT_S = 60.0
 # `bd statuses` is asked again after this long at the latest; sooner when an issue shows
 # a status its last answer didn't list (minuit-fc1).
 STATUSES_MAX_AGE_S = 600.0
+DOLT_SETTINGS = ".dolt-settings"  # in the mirrors folder; a mirror's own folder never starts with a dot
 
 
 def check_git_remote(remote: str) -> None:
@@ -140,6 +141,18 @@ def bd_environment() -> dict[str, str]:
     if os.environ.get("MINUIT_BD_METRICS") != "1":
         env["BD_DISABLE_METRICS"] = "1"
     return env
+
+
+def dolt_environment(settings: Path) -> dict[str, str]:
+    """The environment for the dolt that Minuit runs itself: no usage metrics and no check for a
+    newer version. Dolt has no switch for that on one command (DOLT_DISABLE_EVENT_FLUSH only puts
+    the sending off until the person's own next command; verified 2026-12-21, dolt 2.8.4), so
+    Minuit points it at a settings folder of its own. The person's own dolt is unaffected."""
+    file = settings / ".dolt" / "config_global.json"
+    if not file.is_file():
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"metrics.disabled": "true", "versioncheck.disabled": "true"}), encoding="utf-8")
+    return {**bd_environment(), "DOLT_ROOT_PATH": str(settings)}
 
 
 EVENT_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -400,7 +413,7 @@ class BdRunner:
             raise BdError(f"the mirror has no embedded database folder for {name!r}")
         try:
             proc = process.run([dolt, "sql", "-r", "json", "-q", query], cwd=folder, timeout_s=self.timeout_s,
-                               env=bd_environment())
+                               env=dolt_environment(Path(self.mirror_root) / DOLT_SETTINGS))
         except subprocess.TimeoutExpired as exc:
             raise BdError(f"dolt sql timed out after {self.timeout_s:g}s") from exc
         except OSError as exc:
