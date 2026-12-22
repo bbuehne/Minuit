@@ -18,7 +18,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 def load(name):
     d = FIXTURES / name
-    read = lambda f: json.loads((d / f).read_text(encoding="utf-8"))  # noqa: E731
+    read = lambda f: json.loads((d / f).read_text(encoding="utf-8"))
     return Graph.from_bd(read("issues.json"), read("ready.json"), read("blocked.json"))
 
 
@@ -122,7 +122,7 @@ def test_gate_collapses_unless_selected(syn):
 
 def test_gate_upstream_collapses_when_not_selected():
     # Hand-built: T waits on a gate that waits on three tasks.
-    from minuit.model import Issue, Dependency
+    from minuit.model import Dependency, Issue
 
     def task(i, labels=(), on=()):
         return Issue(i, title=i, status="open", priority=2, issue_type="task", labels=tuple(labels),
@@ -136,7 +136,7 @@ def test_gate_upstream_collapses_when_not_selected():
 
 
 def test_repeat_nodes_expand_once():
-    from minuit.model import Issue, Dependency
+    from minuit.model import Dependency, Issue
 
     def task(i, on=()):
         return Issue(i, title=i, status="open", priority=2, issue_type="task",

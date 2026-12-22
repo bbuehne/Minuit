@@ -301,7 +301,7 @@ def _remote(entry: dict, where: str) -> str | None:
 
 def _remote_name(remote: str) -> str:
     tail = remote.rstrip("/").rsplit("/", 1)[-1]
-    return tail[:-4] if tail.endswith(".git") else tail
+    return tail.removesuffix(".git")
 
 
 def mirror_path(name: str, remote: str) -> Path:
@@ -402,10 +402,11 @@ def _project(entry: dict, index: int, base: Path) -> Project:
     readers = _readers(entry.get("readers", []), where)
     pull = _seconds(entry, "pull_seconds", DEFAULT_PULL_SECONDS, 10, 86400, where)
 
-    server = port = None
+    server: str | None = None
+    port: int | None = None
     if mode == SERVER:
-        port = meta.get("dolt_server_port")
-        port = port if isinstance(port, int) else None
+        given = meta.get("dolt_server_port")
+        port = given if isinstance(given, int) else None
         host = meta.get("dolt_server_host") or "127.0.0.1"
         server = f"{host}:{port or '?'}/{meta.get('dolt_database') or '?'}"
 

@@ -190,15 +190,15 @@ def test_no_groups_means_no_sections():
 
 # -- the real thing: real bd against a real Dolt sql-server -------------------------
 
-import shutil  # noqa: E402
-import socket  # noqa: E402
-import subprocess  # noqa: E402
-import time  # noqa: E402
+import shutil
+import socket
+import subprocess
+import time
 
-import pytest  # noqa: E402
+import pytest
 
-from minuit.bd import BdRunner, resolve_bd  # noqa: E402
-from minuit.registry import load_config  # noqa: E402
+from minuit.bd import BdRunner, resolve_bd
+from minuit.registry import load_config
 
 
 def free_port() -> int:
@@ -251,7 +251,7 @@ def shared_server(tmp_path, monkeypatch):
     data.mkdir()
     port = free_port()
     log_path = tmp_path / "server.log"
-    log = open(log_path, "wb")
+    log = open(log_path, "wb")  # noqa: SIM115  # open as long as the server runs
     server = subprocess.Popen([dolt, "sql-server", "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data)],
                               cwd=data, stdout=log, stderr=subprocess.STDOUT)
     try:

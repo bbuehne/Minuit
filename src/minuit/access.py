@@ -66,8 +66,8 @@ MARKER = (b"x-minuit", b"1")
 # No other site may show Minuit in a frame.
 PROTECTION = (
     (b"content-security-policy",
-     b"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; "
-     b"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),
+     (b"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; "
+      b"base-uri 'none'; form-action 'self'; frame-ancestors 'none'")),
     (b"x-frame-options", b"DENY"),
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"same-origin"),

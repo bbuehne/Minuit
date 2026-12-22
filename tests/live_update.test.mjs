@@ -7,7 +7,7 @@ import vm from "node:vm";
 
 const SCRIPT = readFileSync(new URL("../src/minuit/static/live.js", import.meta.url), "utf-8");
 
-function open({ waits = false } = {}) {
+function open({ waits = false, times = [] } = {}) {
   let now = 0, nextId = 1;
   const timers = new Map();
   const requests = [];
@@ -27,7 +27,7 @@ function open({ waits = false } = {}) {
   const setTimeout = (fn, ms) => { timers.set(nextId, { at: now + ms, fn }); return nextId++; };
   const clearTimeout = (id) => timers.delete(id);
   const context = vm.createContext({
-    document: { getElementById: (id) => els[id] ?? null, querySelectorAll: () => [], querySelector: () => null,
+    document: { getElementById: (id) => els[id] ?? null, querySelectorAll: (q) => q.startsWith("time[") ? times : [], querySelector: () => null,
       addEventListener() {}, dispatchEvent() {}, documentElement: { dataset: {} } },
     window: { location, addEventListener() {}, isSecureContext: false },
     navigator: {}, localStorage: { getItem: () => null, setItem() {} },
@@ -179,4 +179,16 @@ test("a page waiting for its project shows why, and opens the real page once the
   assert.equal(p.location.reloads, 0);
   await p.answer(await p.change(), "the board");
   assert.equal(p.location.reloads, 1);
+});
+
+test("a check that found nothing new only moves that project's time", async () => {
+  const old = new Date(Date.now() - 600000).toISOString();
+  const time = (checked) => ({ dataset: { checked }, dateTime: old, textContent: "10 min ago" });
+  const times = [time("a"), time("b")];
+  const p = open({ times });
+  const asked = p.requests.length;
+  p.stream.on.checked({ data: JSON.stringify({ project: "a", at: new Date().toISOString() }) });
+  await p.pass(1000);
+  assert.deepEqual(times.map((t) => t.textContent), ["just now", "10 min ago"]);
+  assert.equal(p.requests.length, asked);
 });

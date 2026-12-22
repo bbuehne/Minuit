@@ -21,6 +21,7 @@ import logging
 import os
 import signal
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -28,7 +29,7 @@ log = logging.getLogger("minuit.process")
 
 AFTER_KILL_S = 5.0  # how long to wait for a tree that was just ended
 
-if os.name == "nt":
+if sys.platform == "win32":  # written so that type checkers follow it
     import ctypes
     from ctypes import wintypes
 

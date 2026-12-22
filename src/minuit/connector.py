@@ -186,7 +186,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         per day over the last two weeks."""
         request = _request(ctx)
         m = _pick(reader, request, project)
-        base, slug, g = _base(request), m.slug, m.graph
+        base, slug, g = _base(request), m.slug, m.loaded_graph
         events = await asyncio.to_thread(reader.store().events, slug, None, CHANGES_SCAN)
         attention = views.attention(g, events, m.project.stale_minutes)
         dash = views.dashboard(g)
@@ -248,7 +248,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
             m for m in reader.visible(request).values() if m.graph is not None]
         base, found, total = _base(request), [], 0
         for m in shown:
-            results = views.search(m.graph, query)
+            results = views.search(m.loaded_graph, query)
             total += len(results)
             found += [{**_card(r, base, m.slug), "project": m.slug, "matched": r["matched"],
                        **({"snippet": r["snippet"]} if r["snippet"] else {})} for r in results]
@@ -261,7 +261,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         latest changes (newest first)."""
         request = _request(ctx)
         m = _pick(reader, request, project)
-        detail = views.issue_detail(m.graph, issue_id.strip())
+        detail = views.issue_detail(m.loaded_graph, issue_id.strip())
         if detail is None:
             raise ToolError(f"no issue {issue_id!r} in {m.slug!r}")
         base, slug = _base(request), m.slug
@@ -282,7 +282,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         if comments:
             out["comments"] = comments
         events = await asyncio.to_thread(reader.store().events, slug, None, ISSUE_CHANGES, detail["id"])
-        out["changes"] = [_change(e, {slug: m.project.name}, {slug: m.graph}) for e in events]
+        out["changes"] = [_change(e, {slug: m.project.name}, {slug: m.loaded_graph}) for e in events]
         return out
 
     @mcp.tool(annotations=READ_ONLY)
@@ -342,7 +342,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
                 **({"incomplete_for": data["truncated"]} if data.get("truncated") else {})}
 
     @mcp.tool(annotations=READ_ONLY)
-    async def insights(ctx: Context, project: str, range: str = insights_mod.DEFAULT_RANGE) -> dict[str, Any]:  # noqa: A002
+    async def insights(ctx: Context, project: str, range: str = insights_mod.DEFAULT_RANGE) -> dict[str, Any]:
         """The numbers on a project's Insights page. `range` is "4w", "3m" or "all".
         Totals (opened, resolved, dismissed, deferred, open), throughput per day or week,
         cycle and lead time (median and 90th percentile), backlog age, how much each epic
@@ -351,7 +351,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         request = _request(ctx)
         m = _pick(reader, request, project)
         status_events = await asyncio.to_thread(reader.store().status_events, m.slug)
-        data = insights_mod.insights(m.graph, status_events, range_key=range,
+        data = insights_mod.insights(m.loaded_graph, status_events, range_key=range,
                                      dismissed_label=m.project.dismissed_label)
         flow = data["flow"]
         return {

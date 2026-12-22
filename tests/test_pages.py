@@ -41,7 +41,7 @@ class ShowRunner:
 
 
 def snapshot(extra_issue=None) -> RawSnapshot:
-    read = lambda f: json.loads((FIXTURE / f).read_text(encoding="utf-8"))  # noqa: E731
+    read = lambda f: json.loads((FIXTURE / f).read_text(encoding="utf-8"))
     issues = read("issues.json") + ([extra_issue] if extra_issue else [])
     return RawSnapshot(issues=issues, ready=read("ready.json"), blocked=read("blocked.json"), bd_version="1.2.2")
 

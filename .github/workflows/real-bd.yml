@@ -1,0 +1,66 @@
+name: real bd
+
+# The integration tests, against the real bd and dolt. Every change is tested with the bd
+# version Minuit names as tested; once a week the newest bd is tried too, so a release that
+# breaks Minuit shows here first.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: bd ${{ matrix.bd }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bd: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["tested", "newest"]' || '["tested"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.15"
+      - run: uv sync --locked
+      - name: Install bd
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ matrix.bd }}
+        run: |
+          tag="v$(uv run python -c 'from minuit.bd import TESTED_BD_VERSION; print(TESTED_BD_VERSION)')"
+          if [ "$WANTED" = newest ]; then
+            tag="$(gh release view --repo gastownhall/beads --json tagName --jq .tagName)"
+          fi
+          mkdir -p "$RUNNER_TEMP/bd" "$HOME/.local/bin"
+          cd "$RUNNER_TEMP/bd"
+          gh release download "$tag" --repo gastownhall/beads --pattern 'beads_*_linux_amd64.tar.gz' --pattern checksums.txt
+          sha256sum --check --ignore-missing --strict checksums.txt
+          tar -xzf beads_*_linux_amd64.tar.gz
+          install "$(find . -name bd -type f | head -n 1)" "$HOME/.local/bin/bd"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install dolt
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/dolthub/dolt/releases/download/v2.8.4/dolt-linux-amd64.tar.gz
+          echo "a495dad5d367267f518ed11b39632d7491602dc7dfa441adf3841c7d426eddbe  dolt-linux-amd64.tar.gz" | sha256sum --check
+          tar -xzf dolt-linux-amd64.tar.gz
+          install dolt-linux-amd64/bin/dolt "$HOME/.local/bin/dolt"
+      - name: Names for commits
+        run: |
+          git config --global user.name CI
+          git config --global user.email ci@example.com
+          dolt config --global --add user.name CI
+          dolt config --global --add user.email ci@example.com
+      - run: bd version && dolt version
+      - name: Integration tests
+        run: |
+          set -o pipefail
+          uv run pytest -m integration -q -rfs | tee result.txt
+          # A test that finds no bd or dolt skips itself: here that is a failure.
+          ! grep -E '[0-9]+ skipped' result.txt

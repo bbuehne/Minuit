@@ -187,9 +187,9 @@ def _project_rules(c: _Collect, f: ProjectFacts, remote_readers: bool, several: 
         for label in labels:
             if m := LANE_PREFIX.match(label):
                 prefixes.setdefault(m.group(1), set()).add(label)
-        if found := {k for k, v in prefixes.items() if len(v) >= 2}:
+        if shared := {k for k, v in prefixes.items() if len(v) >= 2}:
             c.add("suggested", "lanes", "Board lanes (lane_prefixes)",
-                  f"Labels already share prefixes ({_names(found)}). Naming them in lane_prefixes splits the "
+                  f"Labels already share prefixes ({_names(shared)}). Naming them in lane_prefixes splits the "
                   "board into a lane per label.", CONFIG + "#lane_prefixes", name)
 
     if f.has_roadmap:

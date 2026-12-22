@@ -8,7 +8,45 @@ on:
 permissions:
   contents: read
 
+# Actions are pinned to commits, since a tag can be moved. Update the comment with the commit.
 jobs:
+  checks:
+    name: lint and types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.15"
+      - run: uv sync --locked
+      - run: uv run ruff check --output-format=github .
+      - run: uv run mypy
+      - run: uv run mypy --platform win32
+  frontend:
+    name: built front end is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm run build
+      - name: Compare with what is committed
+        run: |
+          git add -A src/minuit/static
+          git diff --cached --stat --exit-code || { echo "::error::run npm run build and commit its output"; exit 1; }
+  companion:
+    name: companion mod
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm install --global @anthropic-ai/claude-code@2.1.354
+      - run: claude plugin validate companion/minuit-companion
+      - run: claude plugin test companion/minuit-companion
   tests:
     name: ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
@@ -21,13 +59,13 @@ jobs:
           - os: ubuntu-latest
             python: "3.11"  # the oldest Python pyproject.toml allows
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           python-version: ${{ matrix.python }}
       - name: Install
         run: uv sync --locked
-      # The integration tests run the real bd, which CI does not install.
+      # The integration tests run the real bd: see real-bd.yml.
       - name: Tests
         run: uv run pytest -m "not integration" -q -rf
       - name: Run-at-login file (systemd)

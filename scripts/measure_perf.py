@@ -169,7 +169,9 @@ def main() -> None:
         for i, repo in enumerate(repos):
             issue = f"perf{i + 1:02d}-e37.{burst + 2}"
 
-            def go(repo=repo, issue=issue, key=(slugs[i], issue), status=flip(repo, issue)):
+            status = flip(repo, issue)
+
+            def go(repo=repo, issue=issue, key=(slugs[i], issue), status=status, times=times):
                 times[key] = change(repo, issue, status)
 
             threads.append(threading.Thread(target=go))

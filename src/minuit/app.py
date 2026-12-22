@@ -14,13 +14,12 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
 
-from jinja2 import pass_context
-
 from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
 
 from minuit import charts, connector, feedview, insights, roadmap, settingsview, tour, views
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
@@ -57,12 +56,15 @@ BOARD_COLUMNS = [("ready", "Ready"), ("in_progress", "In progress"), ("blocked",
 log = logging.getLogger("minuit")
 
 
-def asset_version(path: Path, _cache: dict[tuple[Path, int], str] = {}) -> str:
+_versions: dict[tuple[Path, int], str] = {}
+
+
+def asset_version(path: Path) -> str:
     """A short hash of a static file's bytes, for its URL: a rebuilt file gets a new URL."""
     key = (path, path.stat().st_mtime_ns)
-    if key not in _cache:
-        _cache[key] = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
-    return _cache[key]
+    if key not in _versions:
+        _versions[key] = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    return _versions[key]
 
 
 @pass_context
@@ -173,10 +175,12 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
 
         async def config_changed(new: Config | None, error: str | None) -> None:
             problem = network_anonymity_problem(new.auth, listen_host) if new is not None else None
-            if new is None or problem:
-                # keep watching what we have; Minuit already listens on listen_host,
-                # whatever host the file now says
-                app.state.config_error = error or f"{new.source}: {problem}"
+            # Either way keep watching what we have; Minuit already listens on listen_host,
+            # whatever host the file now says.
+            if new is None:
+                app.state.config_error = error
+            elif problem:
+                app.state.config_error = f"{new.source}: {problem}"
             else:
                 if new.port != app.state.config.port:
                     log.warning("port changed to %d in the config; restart Minuit to use it", new.port)
@@ -195,11 +199,13 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         watcher = (asyncio.create_task(watch_config_file(watch_config, config_changed, stop, initial=initial, current=cfg),
                                        name="watch:config")
                    if watch_config is not None else None)
+        listener = asyncio.create_task(projects.listen(stop), name="listen")
         try:
             async with mcp_server.session_manager.run():  # the connector's, built below
                 yield
         finally:
             stop.set()
+            await asyncio.gather(listener, return_exceptions=True)
             if watcher is not None:
                 await asyncio.gather(watcher, return_exceptions=True)
             await eponine.stop()
@@ -218,6 +224,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     templates = Jinja2Templates(directory=TEMPLATES_DIR)
     templates.env.globals["asset"] = asset
     templates.env.globals["pwa"] = pwa
+    templates.env.globals["ago"] = feedview.ago
     templates.env.globals["anonymous_access"] = anonymous_access
 
     app.mount("/static", Static(directory=STATIC_DIR), name="static")
@@ -487,21 +494,21 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     @app.get("/p/{slug}/board", response_class=HTMLResponse)
     async def board_page(request: Request, slug: str) -> HTMLResponse:
         m = monitor_for(request, slug)
-        b = views.board(m.graph, m.project.lane_prefixes)
+        b = views.board(m.loaded_graph, m.project.lane_prefixes)
         return page(request, "board", {"project": m.summary(), "board": b, "columns": BOARD_COLUMNS})
 
     @app.get("/p/{slug}/insights", response_class=HTMLResponse)
-    async def insights_page(request: Request, slug: str, range: str = insights.DEFAULT_RANGE) -> HTMLResponse:  # noqa: A002
+    async def insights_page(request: Request, slug: str, range: str = insights.DEFAULT_RANGE) -> HTMLResponse:
         """How the project grows and how work gets done (docs/design.md, Project insights)."""
         m = monitor_for(request, slug)
         status_events = await asyncio.to_thread(request.app.state.store.status_events, slug)
-        data = insights.insights(m.graph, status_events, range_key=range, dismissed_label=m.project.dismissed_label)
+        data = insights.insights(m.loaded_graph, status_events, range_key=range, dismissed_label=m.project.dismissed_label)
         return page(request, "insights", {"project": m.summary(), "data": data, "charts": charts.for_insights(data)})
 
     @app.get("/p/{slug}/issues/{issue_id}", response_class=HTMLResponse)
     async def issue_page(request: Request, slug: str, issue_id: str) -> HTMLResponse:
         m = monitor_for(request, slug)
-        detail = views.issue_detail(m.graph, issue_id)
+        detail = views.issue_detail(m.loaded_graph, issue_id)
         if detail is None:
             raise HTTPException(404, f"no issue {issue_id!r} in {slug!r}")
         events = await asyncio.to_thread(request.app.state.store.events, slug, None, 200, issue_id)
@@ -514,7 +521,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         request: Request, slug: str, issue_id: str, closed: bool = False, expand: bool = False,
     ) -> HTMLResponse:
         m = monitor_for(request, slug)
-        data = views.explorer(m.graph, issue_id, m.project.gate_label, include_closed=closed, expand=expand)
+        data = views.explorer(m.loaded_graph, issue_id, m.project.gate_label, include_closed=closed, expand=expand)
         if data is None:
             raise HTTPException(404, f"no issue {issue_id!r} in {slug!r}")
         # Re-centring on another issue keeps the toggles.
@@ -537,8 +544,8 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             # Asked for by name, so their changes count from further back than the scan above.
             theirs = await asyncio.to_thread(state.store.events, project or None, None, FEED_SCAN, None,
                                              only(request), None, [actor])
-        events = views.filter_events(theirs if actor else raw, graphs, project or None, epic or None, label or None, actor or None,
-                                     status or None)
+        events = views.filter_events(theirs if actor else raw, graphs, project or None, epic or None, label or None,
+                                     actor or None, status or None)
         looked_at = len(theirs if actor else raw)
         statuses = sorted({s for g in graphs.values() for s in views.facets(g)["status"]})
         actors = sorted({e["actor"] for e in raw if e.get("actor")})
@@ -581,7 +588,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             (r for r in data["rows"] if r["group"] and r["name"] == name), None)
         if person is None and group is None:
             raise HTTPException(404, f"no one called {name!r} in the last {data['window_days']} days")
-        names = {name} if person is not None else {m["name"] for m in group["members"]}
+        names = {name} if group is None else {m["name"] for m in group["members"]}
         mine = await asyncio.to_thread(request.app.state.store.events, None, None, FEED_LIMIT + 1, None,
                                        only(request), None, names)
         return page(request, "person", {"person": person, "group": group, "people": data,
@@ -656,7 +663,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     @app.get("/api/projects/{slug}/issues/{issue_id}")
     async def api_issue(request: Request, slug: str, issue_id: str) -> dict:
         m = monitor_for(request, slug)
-        detail = views.issue_detail(m.graph, issue_id)
+        detail = views.issue_detail(m.loaded_graph, issue_id)
         if detail is None:
             raise HTTPException(404, f"no issue {issue_id!r} in {slug!r}")
         return detail
@@ -667,7 +674,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     ) -> dict:
         """The explorer as nodes and edges, for a graph view."""
         m = monitor_for(request, slug)
-        data = views.explorer(m.graph, issue_id, m.project.gate_label, include_closed=closed, expand=expand)
+        data = views.explorer(m.loaded_graph, issue_id, m.project.gate_label, include_closed=closed, expand=expand)
         if data is None:
             raise HTTPException(404, f"no issue {issue_id!r} in {slug!r}")
         return {"issue": data["issue"], "critical_path": [c["id"] for c in data["critical_path"]],
@@ -678,7 +685,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         """bd show <id> --json, fetched only when the panel opens. Only ids bd already
         reported are passed to bd, so nothing from the URL can become a bd option."""
         m = monitor_for(request, slug)
-        if issue_id not in m.graph.issues or issue_id.startswith("-"):
+        if issue_id not in m.loaded_graph.issues or issue_id.startswith("-"):
             raise HTTPException(404, f"no issue {issue_id!r} in {slug!r}")
         try:
             return await asyncio.to_thread(m.runner.show, issue_id)
@@ -691,6 +698,6 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
 
     mcp_server, mcp_app = connector.build(connector.Reader(
         visible=visible, only=only, problems=problems, people=people_data, store=lambda: app.state.store))
-    app.add_route(connector.PATH, mcp_app, include_in_schema=False)
+    app.add_route(connector.PATH, mcp_app, include_in_schema=False)  # type: ignore[arg-type]  # an app, as Starlette allows
 
     return app

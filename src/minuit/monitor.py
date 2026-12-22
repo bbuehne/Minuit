@@ -45,12 +45,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from watchfiles import awatch
+from watchfiles import Change, awatch
 
+from minuit import roadmap as roadmap_module
 from minuit.bd import TESTED_BD_VERSION, BdError, BdRunner, RawSnapshot
 from minuit.events import HEARTBEAT, Event, diff, from_heartbeat, from_interaction, from_server_event, merge
 from minuit.model import Graph, Issue
-from minuit import roadmap as roadmap_module
 from minuit.registry import SERVER, Project
 from minuit.signals import SignalError, manifest_hash, manifest_path
 from minuit.store import Store, event_dict, read_new_interactions
@@ -64,6 +64,8 @@ HEARTBEAT_ROTATE_BYTES = 256 * 1024
 _LIVE: weakref.WeakSet[ProjectMonitor] = weakref.WeakSet()
 HEARTBEAT_KEEP_AFTER_CLOSE = timedelta(days=1)
 HEARTBEAT_TRIM_EVERY_S = 3600.0
+CHECKED_EVERY_S = 30.0  # how often open pages are told of a check that found nothing new
+QUIET_AFTER_S = 600.0  # longer than any one refresh, whose bd calls all have time limits
 SERVER_EVENTS_BATCH = 500
 SERVER_EVENTS_MAX_BATCHES = 20  # per refresh; the rest is read on the next one
 EVENTS_CURSOR = "events:"  # marks the stored read position as an events-table id
@@ -75,6 +77,11 @@ Publish = Callable[[dict[str, Any]], None]
 """Receives {"type": "events", "project", "events"} and {"type": "status", "project", "status"}."""
 
 
+def _named(name: str) -> Callable[[Change, str], bool]:
+    """A watch filter for one file in a folder."""
+    return lambda change, path: Path(path).name == name
+
+
 @dataclass
 class Status:
     loading: bool = True  # nothing asked of bd yet since Minuit started: what shows is from before
@@ -82,11 +89,13 @@ class Status:
     error: str | None = None
     error_at: datetime | None = None
     failures: int = 0
+    checked_at: datetime | None = None  # the last time the data shown was known to be bd's latest
+    quiet: bool = False  # neither a check nor an error for too long: something has stopped (ProjectMonitor.listen)
     warnings: list[str] = field(default_factory=list)
 
     @property
     def stale(self) -> bool:
-        return self.error is not None
+        return self.error is not None or self.quiet
 
     @property
     def current(self) -> bool:
@@ -127,6 +136,9 @@ class ProjectMonitor:
         self._tasks: list[asyncio.Task] = []
         self.first_load: asyncio.Task | None = None  # done once bd was asked, whatever it answered
         self._retry_at: float | None = None
+        self._heard_at = time.monotonic()  # the last check, whether it worked or failed
+        self._told_at: float | None = None  # when open pages were last told of a check
+        self._silences = 0  # looks in a row that found it quiet
         self.heartbeat_dir = heartbeat_dir
         self.roadmap_dir = roadmap_dir
         self._roadmap: tuple[tuple[int, int] | None, roadmap_module.Roadmap | None] = (None, None)
@@ -139,6 +151,13 @@ class ProjectMonitor:
     @property
     def slug(self) -> str:
         return self.project.slug
+
+    @property
+    def loaded_graph(self) -> Graph:
+        """The graph, where the caller already knows bd has answered (it never goes back to None)."""
+        if self.graph is None:
+            raise RuntimeError(f"{self.slug} has not been read yet")
+        return self.graph
 
     @property
     def on_server(self) -> bool:
@@ -228,6 +247,8 @@ class ProjectMonitor:
 
     async def _mirror_loop(self) -> None:
         """Set the mirror up if it is not there yet, then pull and refresh on a timer."""
+        remote = self.project.remote
+        assert remote is not None  # only a mirror runs this
         wait = 0.0 if not self._mirror_ready() else self.project.pull_seconds
         while not self._stop.is_set():
             try:
@@ -244,7 +265,7 @@ class ProjectMonitor:
                         await asyncio.to_thread(self.runner.mirror_pull)
                     else:
                         log.info("%s: setting up the team mirror from %s", self.slug, self.project.remote)
-                        await asyncio.to_thread(self.runner.mirror_init, self.project.remote)
+                        await asyncio.to_thread(self.runner.mirror_init, remote)
                         self._learn_project_id()
                         self._watch_heartbeats_once()
             except Exception as exc:  # bd's own errors, and a file in use in the mirror's folder
@@ -288,7 +309,50 @@ class ProjectMonitor:
             return False
         if current != self._hash:
             return await self.refresh(reason)
+        self._checked()
         return False
+
+    def _checked(self) -> None:
+        """A check found nothing new: what shows is bd's latest."""
+        self._heard()
+        if self.status.error is not None:  # a failed refresh is still to be tried again
+            return
+        self.status.checked_at = datetime.now(UTC)
+        now = time.monotonic()
+        if self._told_at is None or now - self._told_at >= CHECKED_EVERY_S:
+            self._told_at = now
+            self.publish({"type": "checked", "project": self.slug, "at": self.status.checked_at.isoformat()})
+
+    def _heard(self) -> None:
+        self._heard_at = time.monotonic()
+        self._silences = 0
+        if self.status.quiet:
+            self.status.quiet = False
+            log.info("%s: checks have started again", self.slug)
+            self.publish({"type": "status", "project": self.slug, "status": self.summary()})
+
+    @property
+    def quiet_after_s(self) -> float:
+        interval = (self.project.pull_seconds if self.is_mirror
+                    else self.project.poll_seconds if self.on_server else self.fallback_s)
+        return max(QUIET_AFTER_S, 3 * interval)
+
+    def listen(self) -> None:
+        """Called on a timer from outside the project's own tasks: say so when they have gone quiet.
+
+        Every check ends, in a result or an error, so a long silence means they stopped or hang,
+        whatever the cause. It takes two looks in a row: after the computer slept, the first can
+        come before the checks have had a chance to run."""
+        if self.status.quiet or time.monotonic() - self._heard_at < self.quiet_after_s:
+            return
+        self._silences += 1
+        if self._silences < 2:
+            return
+        self.status.quiet = True
+        tasks = ", ".join(sorted(f"{t.get_name()} {'ended' if t.done() else 'running'}" for t in self._tasks))
+        log.error("%s: no check has finished for %.0f minutes; showing it as not updating (%s)", self.slug,
+                  (time.monotonic() - self._heard_at) / 60, tasks or "no tasks")
+        self.publish({"type": "status", "project": self.slug, "status": self.summary()})
 
     async def _watch(self) -> None:
         try:
@@ -300,7 +364,7 @@ class ProjectMonitor:
             try:
                 async for _ in awatch(
                     noms,
-                    watch_filter=lambda change, path: Path(path).name == "manifest",
+                    watch_filter=_named("manifest"),
                     debounce=self.debounce_ms,
                     stop_event=self._stop,
                     recursive=False,
@@ -347,11 +411,12 @@ class ProjectMonitor:
             except Exception:  # housekeeping: the refresh itself is done; tried again in an hour
                 log.exception("%s: cannot drop old heartbeats", self.slug)
             self.status.loading = False
-            self.status.refreshed_at = datetime.now(UTC)
+            self.status.refreshed_at = self.status.checked_at = datetime.now(UTC)
             self.status.error = None
             self.status.error_at = None
             self.status.failures = 0
             self._retry_at = None
+            self._heard()
             log.info("%s: refreshed (%s), %d new events", self.slug, reason, len(added))
             if added:
                 self.publish({"type": "events", "project": self.slug,
@@ -419,7 +484,7 @@ class ProjectMonitor:
         only marks where to start: the rows' own dates are not reliable, so
         history from before Minuit watched is not replayed."""
         _, head = self.store.interactions_position(self.slug)
-        if not (head or "").startswith(EVENTS_CURSOR):
+        if head is None or not head.startswith(EVENTS_CURSOR):
             latest = self.runner.latest_event_id()
             return [], (0, EVENTS_CURSOR + (latest or ""))
         last = head[len(EVENTS_CURSOR):] or None
@@ -444,9 +509,9 @@ class ProjectMonitor:
         except (OSError, ValueError):
             return []
         if used.isdigit() and int(used) != self.project.server_port:
-            return [f"this folder's bd is using its own Dolt server on port {used}, not the shared one on "
-                    f"port {self.project.server_port}, so teammates' issues will not appear. "
-                    "Stop it with 'bd dolt stop' in that folder once the shared server is running."]
+            return [(f"this folder's bd is using its own Dolt server on port {used}, not the shared one on "
+                     f"port {self.project.server_port}, so teammates' issues will not appear. "
+                     "Stop it with 'bd dolt stop' in that folder once the shared server is running.")]
         return []
 
     # -- comments ---------------------------------------------------------------------
@@ -502,7 +567,7 @@ class ProjectMonitor:
                 return
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)  # Minuit owns this folder
-                async for _ in awatch(path.parent, watch_filter=lambda change, p: Path(p).name == path.name,
+                async for _ in awatch(path.parent, watch_filter=_named(path.name),
                                       debounce=300, stop_event=self._stop, recursive=False):
                     self.publish({"type": "status", "project": self.slug, "status": self.summary()})
             except asyncio.CancelledError:
@@ -529,7 +594,7 @@ class ProjectMonitor:
                 path.parent.mkdir(parents=True, exist_ok=True)  # Minuit owns this folder
                 async for _ in awatch(
                     path.parent,
-                    watch_filter=lambda change, p: Path(p).name == path.name,
+                    watch_filter=_named(path.name),
                     debounce=300,
                     stop_event=self._stop,
                     recursive=False,
@@ -661,6 +726,7 @@ class ProjectMonitor:
         return f"unexpected error ({type(exc).__name__}: {exc})"
 
     def _fail(self, message: str) -> None:
+        self._heard()
         self.status.loading = False
         self.status.error = message
         self.status.error_at = datetime.now(UTC)
@@ -701,6 +767,8 @@ class ProjectMonitor:
             "remote": self.project.remote,
             "counts": self.counts(),
             "refreshed_at": s.refreshed_at.isoformat() if s.refreshed_at else None,
+            "checked_at": s.checked_at.isoformat() if s.checked_at else None,
+            "quiet": s.quiet,
             "snapshot_taken_at": self.snapshot.taken_at.isoformat() if self.snapshot else None,
             "bd_version": self.snapshot.bd_version if self.snapshot else None,
             "loading": s.loading,

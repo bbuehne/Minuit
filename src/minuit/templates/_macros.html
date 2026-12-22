@@ -101,12 +101,19 @@
 {%- endmacro %}
 
 {% macro stale_banner(p) -%}
-{% if p.stale %}
+{% if p.quiet %}
+<p class="alert alert-bad" role="alert" data-quiet><strong>Not updating.</strong> Minuit's checks of this project have stopped, and it doesn't know why. Showing the data from {{ p.snapshot_taken_at or "before" }}. Restart Minuit to start them again. Its log, minuit.log, says more.</p>
+{% elif p.stale %}
 <p class="alert alert-bad" role="alert"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.
 Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}. Retrying automatically.</p>
 {% elif p.loading and p.snapshot_taken_at %}
 <p class="alert" role="status" data-loading><strong>Checking for changes.</strong> Minuit has just started. Showing the data from {{ p.snapshot_taken_at }} until bd answers.</p>
 {% endif %}
+{%- endmacro %}
+
+{# When the data was last known to be bd's latest. live.js keeps it true (the "checked" event). #}
+{% macro last_checked(p) -%}
+{% if p.checked_at %}Last checked <time data-checked="{{ p.slug }}" data-rel datetime="{{ p.checked_at }}">{{ ago(p.checked_at) }}</time>{% else %}Not checked since Minuit started{% endif %}
 {%- endmacro %}
 
 {# In place of the numbers of a project Minuit has never read. #}

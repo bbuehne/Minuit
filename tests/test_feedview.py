@@ -1,10 +1,9 @@
 """How changes read in the feed: sentences, blocks per issue, days and times."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from minuit.feedview import SHOWN_ACTIONS, describe, feed_days, parse_time, time_label
 
-UTC = timezone.utc
 NOW = datetime(2026, 12, 11, 18, 0, tzinfo=UTC)
 
 

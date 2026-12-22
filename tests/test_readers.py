@@ -6,14 +6,14 @@ from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
+from test_pages import ROLES, ShowRunner, snapshot
+from test_registry import fake_repo
 
 from minuit import create_app
 from minuit.access import Gate
 from minuit.events import Event
 from minuit.monitor import ProjectMonitor
 from minuit.registry import Auth, Config, Project, ProjectProblem, Token, load_config
-from test_pages import ROLES, ShowRunner, snapshot
-from test_registry import fake_repo
 
 REMOTE = {"Host": "minuit.example.com"}
 ISSUE = ROLES["A2"]

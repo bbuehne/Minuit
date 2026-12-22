@@ -11,7 +11,7 @@ BD_FIXTURES = sorted(p.name for p in FIXTURES.iterdir() if (p / "issues.json").e
 
 def load(name: str) -> Graph:
     d = FIXTURES / name
-    read = lambda f: json.loads((d / f).read_text(encoding="utf-8"))  # noqa: E731
+    read = lambda f: json.loads((d / f).read_text(encoding="utf-8"))
     return Graph.from_bd(read("issues.json"), read("ready.json"), read("blocked.json"))
 
 

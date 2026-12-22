@@ -29,8 +29,10 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
@@ -38,3 +40,23 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = ["integration: runs the real bd executable"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["companion", "node_modules"]
+
+[tool.ruff.lint]
+# Ruff's own default rules, less these:
+ignore = [
+    "BLE001",  # the update loops must outlive any error; each such place says so and logs or shows it
+    "PLW1510",  # the return code is read where it matters
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ASYNC221", "SIM117"]  # waiting for a process is fine in a test; nested withs read in order
+
+[tool.mypy]
+files = ["src/minuit"]
+python_version = "3.11"
+warn_unused_ignores = true

@@ -39,11 +39,12 @@ Minuit writes only inside its own folder. With the default location that is `%US
 | History database | `minuit.db` | For each project, the last copy of what bd listed (issue titles, descriptions, notes, statuses, dependencies), and the history of changes the feed shows (old and new values, who made them, close reasons). Change history is kept until you delete it, including after you remove a project. |
 | Heartbeats | `heartbeats/` | Minuit reads these files and tidies them: past 256 KB it renames a file, reads the rest and deletes it. It also deletes stored heartbeats of issues closed more than a day ago. |
 | Team mirrors | `mirrors/<name>-<code>/` | Only for projects registered with `remote`. A full copy of that team's beads, made by Minuit with `bd init --remote` and kept current with `bd dolt pull`. |
+| Log | `minuit.log`, and up to three older ones (`minuit.log.1` to `.3`) of 1 MB each | What Minuit did and what went wrong: project names and folders, error messages from bd, and the path of each remote request it refused and why. Page requests, whose addresses can hold a search, are printed to the console only. |
 | Dolt settings | `mirrors/.dolt-settings/` | Only when Minuit reads a team mirror with `dolt`. Settings that turn off Dolt's usage metrics and version check for Minuit's own commands. |
 
 Minuit does not edit `config.toml`. The companion mod's `/minuit register` command can (see [below](#the-companion-mod)).
 
-Minuit keeps no log file of its own. It prints messages to its console, including the path of each remote request it refuses and why.
+Minuit also prints its log to its console.
 
 ### The never-writes rule, and its one exception
 

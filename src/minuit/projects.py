@@ -39,6 +39,7 @@ CONFIG_POLL_S = 2.0
 # How often to look again at projects that could not be loaded. Not every poll: a path on
 # an offline network drive can take many seconds to answer.
 PROBLEM_RETRY_S = 60.0
+LISTEN_EVERY_S = 60.0  # how often to look for a project whose checks have gone quiet
 
 Publish = Callable[[dict[str, Any]], None]
 MonitorFactory = Callable[[Project, Path], ProjectMonitor]
@@ -99,6 +100,20 @@ class Projects:
             self.monitors.clear()
             self.monitors.update(ordered)
             return error
+
+    async def listen(self, stop: asyncio.Event) -> None:
+        """Look for projects that have gone quiet (ProjectMonitor.listen) until `stop`."""
+        while not stop.is_set():
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=LISTEN_EVERY_S)
+                return
+            except TimeoutError:
+                pass
+            for monitor in list(self.monitors.values()):
+                try:
+                    monitor.listen()
+                except Exception:  # looking after the others goes on
+                    log.exception("cannot tell whether %s is still being checked", monitor.slug)
 
     def _changed(self, slug: str, project: Project, bd: Path | None) -> bool:
         return self.monitors[slug].project != project or self._bd.get(slug) != bd

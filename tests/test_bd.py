@@ -236,7 +236,7 @@ def test_custom_done_status_from_real_bd(tmp_path):
     if bd is None:
         pytest.skip("bd is not installed")
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
-    run = lambda *a: subprocess.run([str(bd), *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
+    run = lambda *a: subprocess.run([str(bd), *a], cwd=tmp_path, check=True, capture_output=True)
     run("init", "--non-interactive", "--prefix", "t")
     run("config", "set", "status.custom", "wontfix:done")
     snap = BdRunner(tmp_path).snapshot()

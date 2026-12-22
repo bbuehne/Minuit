@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from capture_fixture import capture
+
 from minuit.bd import resolve_bd
 
 BD = str(resolve_bd())

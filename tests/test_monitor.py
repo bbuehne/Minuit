@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -320,3 +321,55 @@ async def test_stopping_during_the_first_refresh_leaves_nothing_running(tmp_path
     await asyncio.sleep(0.1)
     assert m.first_load.cancelled() and m._tasks == [] and m.graph is None
     assert m.store.load_snapshot("test") is None  # its answer came too late to be kept
+
+
+# -- going quiet (minuit-zhl) ----------------------------------------------------------
+
+
+async def test_a_check_that_finds_nothing_new_moves_the_last_checked_time(tmp_path):
+    published = []
+    m = monitor(tmp_path, FakeRunner())
+    m.publish = published.append
+    await m.refresh("start")
+    first = m.status.checked_at
+    published.clear()
+    assert await m.check("fallback") is False and await m.check("fallback") is False
+    assert m.status.checked_at > first
+    assert [p["type"] for p in published] == ["checked"]  # open pages are not told every time
+    assert published[0]["at"] <= m.summary()["checked_at"]
+
+
+async def test_a_project_whose_checks_stop_says_so_and_recovers(tmp_path, caplog):
+    published = []
+    m = monitor(tmp_path, FakeRunner())
+    m.publish = published.append
+    await m.refresh("start")
+    m.listen()
+    m._heard_at -= m.quiet_after_s + 1
+    m.listen()
+    assert not m.status.stale  # one look is not enough: the computer may just have woken
+    m.listen()
+    assert m.status.quiet and m.status.stale and not m.status.current and m.status.error is None
+    assert m.summary()["quiet"] and "no check has finished" in caplog.text
+    told = len(published)
+    m.listen()
+    assert len(published) == told  # said once
+    await m.check("fallback")
+    assert not m.status.stale
+    assert any(p["type"] == "status" and not p["status"]["quiet"] for p in published[told:])
+
+
+async def test_failing_checks_are_not_silence(tmp_path):
+    m = monitor(tmp_path, FakeRunner())
+    m._heard_at -= m.quiet_after_s + 1
+    m._fail("bd is broken")
+    m.listen()
+    m.listen()
+    assert m.status.stale and not m.status.quiet
+
+
+async def test_a_slow_mirror_is_given_longer(tmp_path):
+    m = monitor(tmp_path, FakeRunner())
+    assert m.quiet_after_s == 600
+    m.project = replace(m.project, remote="https://example.com/x.git", pull_seconds=3600)
+    assert m.quiet_after_s == 3 * 3600

@@ -750,7 +750,7 @@ def activity(graph: Graph, now: datetime | None = None, days: int = ACTIVITY_DAY
         if not issue.is_closed or not issue.closed_at:
             continue
         try:
-            day = datetime.fromisoformat(issue.closed_at.replace("Z", "+00:00")).astimezone(UTC).date()
+            day = datetime.fromisoformat(issue.closed_at).astimezone(UTC).date()
         except ValueError:
             continue
         if day in per_day:

@@ -239,7 +239,7 @@ def bare_repo_with_a_branch(folder: Path) -> str:
     work = folder / "work"
     subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
     (work / "a.txt").write_text("x\n", encoding="utf-8")
-    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a],  # noqa: E731
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a],
                                     cwd=work, check=True, capture_output=True)
     git("add", "a.txt")
     git("commit", "-q", "-m", "x")
@@ -326,9 +326,9 @@ def team_remote(short_tmp, monkeypatch):
     url = "git+file:///" + remote_dir.as_posix().lstrip("/")
     src = tmp_path / "alice"
     src.mkdir()
-    run = lambda *a: subprocess.run([str(bd), *a], cwd=src, check=True, capture_output=True,  # noqa: E731
+    run = lambda *a: subprocess.run([str(bd), *a], cwd=src, check=True, capture_output=True,
                                     text=True, encoding="utf-8").stdout
-    git = lambda *a: subprocess.run(["git", "-c", "user.name=alice", "-c", "user.email=a@example.invalid", *a],  # noqa: E731
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=alice", "-c", "user.email=a@example.invalid", *a],
                                     cwd=src, check=True, capture_output=True)
     git("init", "-q", "-b", "main")
     # A Dolt remote on git needs the git repo to have a branch first.

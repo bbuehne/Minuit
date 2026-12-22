@@ -59,7 +59,7 @@ def test_the_example_loads():
     """The page's complete example is valid TOML with the shape the registry expects."""
     import tomllib
 
-    example = re.search(r"## A complete example\s+```toml\n(.*?)```", DOC, re.S).group(1)
+    example = re.search(r"## A complete example\s+```toml\n(.*?)```", DOC, re.DOTALL).group(1)
     data = tomllib.loads(example)
     assert data["port"] == 8765 and len(data["project"]) == 2 and set(data["auth"]) == {"provider", "required", "team_domain", "audience"}
     assert set(data).union(*map(set, data["project"]), data["auth"], data["features"]) <= config_keys()

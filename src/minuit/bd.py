@@ -209,12 +209,14 @@ class BdRunner:
 
     # -- a team mirror Minuit owns: the only writing commands -------------------------
 
-    def _mirror_guard(self) -> None:
+    def _mirror_guard(self) -> Path:
+        """Minuit's mirrors folder, once sure this repo is inside it."""
         if self.mirror_root is None:
             raise BdError("bd may write only in a mirror Minuit made itself")
         root, repo = Path(self.mirror_root).resolve(), self.repo.resolve()
         if repo == root or root not in repo.parents:
             raise BdError(f"{repo} is not inside Minuit's mirrors folder {root}; refusing to write there")
+        return root
 
     def mirror_init(self, remote: str) -> None:
         """Make the mirror: an empty folder gets the team's beads from its Dolt remote."""
@@ -397,7 +399,7 @@ class BdRunner:
         read-only mode and keeps lock, journal and statistics files in the database
         folder, so this runs only in a mirror Minuit made itself, never in anyone's
         repo. A read leaves the manifest's bytes, Minuit's change signal, as they were."""
-        self._mirror_guard()
+        mirrors = self._mirror_guard()
         if not query.lstrip().lower().startswith("select "):
             raise BdError("only SELECT queries are read from a mirror")
         dolt = shutil.which("dolt")
@@ -413,7 +415,7 @@ class BdRunner:
             raise BdError(f"the mirror has no embedded database folder for {name!r}")
         try:
             proc = process.run([dolt, "sql", "-r", "json", "-q", query], cwd=folder, timeout_s=self.timeout_s,
-                               env=dolt_environment(Path(self.mirror_root) / DOLT_SETTINGS))
+                               env=dolt_environment(mirrors / DOLT_SETTINGS))
         except subprocess.TimeoutExpired as exc:
             raise BdError(f"dolt sql timed out after {self.timeout_s:g}s") from exc
         except OSError as exc:

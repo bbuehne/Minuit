@@ -143,12 +143,13 @@ def settings_page(
 
     if bd_path is not None:
         found = "the bd setting" if config.bd else ("MINUIT_BD" if environ.get("MINUIT_BD") else "PATH")
-        bd_value, bd_note = str(bd_path), f"found through {found}"
+        bd_value = str(bd_path)
         if bd_versions:
             versions = ", ".join(sorted(bd_versions))
-            bd_note += f"; version {versions}"
+            found += f"; version {versions}"
             if bd_versions != {tested_bd_version}:
-                bd_note += f" (Minuit was tested with {tested_bd_version})"
+                found += f" (Minuit was tested with {tested_bd_version})"
+        bd_note: str | None = f"found through {found}"
     else:
         bd_value, bd_note = str(config.bd) if config.bd else "not found", bd_error
 
@@ -157,7 +158,7 @@ def settings_page(
         Setting("host", config.host, config.host == DEFAULT_HOST, "host", host_note),
         Setting("bd", bd_value, config.bd is None, "bd", bd_note),
         Setting("data folder", str(config.data_dir), not environ.get("MINUIT_HOME"),
-                note="minuit.db (history), heartbeats and mirrors live here"
+                note="minuit.db (history), minuit.log, heartbeats and mirrors live here"
                      + ("; set by MINUIT_HOME" if environ.get("MINUIT_HOME") else "")),
     ], anchor="top-level-settings")
 

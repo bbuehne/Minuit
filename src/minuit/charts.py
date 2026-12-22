@@ -8,6 +8,7 @@ each week has a hover target whose <title> names all its values.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Sequence
 from typing import Any
@@ -61,7 +62,7 @@ def _x_labels(labels: Sequence[str], xs: Sequence[float]) -> list[dict[str, Any]
 def _spread(points: list[dict[str, Any]]) -> None:
     """Move end labels apart vertically, keeping their order, so none overlap."""
     points.sort(key=lambda p: p["label_y"])
-    for a, b in zip(points, points[1:], strict=False):
+    for a, b in itertools.pairwise(points):
         if b["label_y"] - a["label_y"] < LABEL_GAP:
             b["label_y"] = a["label_y"] + LABEL_GAP
     overflow = points[-1]["label_y"] - (HEIGHT - BOTTOM) if points else 0
@@ -95,7 +96,8 @@ def lines(labels: Sequence[str], series: Sequence[dict[str, Any]], tips: Sequenc
     }
 
 
-def columns(labels: Sequence[str], groups: Sequence[Sequence[dict[str, Any]]], tips: Sequence[str]) -> dict[str, Any]:
+def columns(labels: Sequence[str], groups: Sequence[Sequence[Sequence[dict[str, Any]]]],
+            tips: Sequence[str]) -> dict[str, Any]:
     """Columns per week. groups[i] is week i's bars, side by side; each bar is a list of
     stacked parts [{"key", "value"}], bottom first. A 2px gap splits touching fills."""
     n = len(labels)

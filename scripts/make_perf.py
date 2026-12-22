@@ -13,8 +13,8 @@ labels, and created and closed times spread over the last 120 days. It also writ
 import json
 import os
 import random
-import stat
 import shutil
+import stat
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
@@ -25,8 +25,8 @@ from minuit.bd import resolve_bd
 BD = str(resolve_bd())
 TYPES = ["task"] * 6 + ["bug"] * 2 + ["feature", "chore"]
 LABELS = ["backend", "frontend", "docs", "infra", "tests", "ux"]
-WORDS = ("parser cache index sync export layout render queue retry token schema search filter graph "
-         "worker report config upgrade install release").split()
+WORDS = ["parser", "cache", "index", "sync", "export", "layout", "render", "queue", "retry", "token", "schema",
+         "search", "filter", "graph", "worker", "report", "config", "upgrade", "install", "release"]
 
 
 def issues_for(prefix: str, count: int, rng: random.Random) -> list[dict]:
@@ -102,7 +102,7 @@ def build(work: Path, index: int, count: int) -> Path:
     subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
     subprocess.run([*git, "config", "user.email", "perf@example.invalid"], check=True)
     subprocess.run([*git, "config", "user.name", "Perf"], check=True)
-    run = lambda *a, **kw: subprocess.run([BD, *a], cwd=path, capture_output=True, encoding="utf-8", **kw)  # noqa: E731
+    run = lambda *a, **kw: subprocess.run([BD, *a], cwd=path, capture_output=True, encoding="utf-8", **kw)
     p = run("init", "--non-interactive", "--prefix", prefix)
     if p.returncode:
         raise RuntimeError(f"bd init: {p.stderr.strip()}")

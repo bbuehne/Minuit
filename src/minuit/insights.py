@@ -15,7 +15,7 @@ project's opt-in `dismissed_label`. Close-reason wording is never read.
 from __future__ import annotations
 
 import statistics
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -47,7 +47,7 @@ def parse(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        moment = datetime.fromisoformat(value)
     except ValueError:
         return None
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
@@ -112,7 +112,7 @@ def hours(a: datetime, b: datetime) -> float:
     return max(0.0, (b - a).total_seconds() / 3600)
 
 
-def percentile(values: list[float], share: float) -> float:
+def percentile(values: Sequence[float], share: float) -> float:
     """Nearest-rank percentile; values must not be empty."""
     ordered = sorted(values)
     rank = max(1, round(share * len(ordered) + 0.5 - 1e-9))
@@ -242,7 +242,8 @@ def _flow(issues, created, ends, events, periods: Periods) -> dict[str, Any]:
     for e in events:
         if e.get("new") == "deferred" and e["_at"] >= range_start and periods.of(e["_at"]) in rows:
             rows[periods.of(e["_at"])]["deferred"] += 1
-    out, running = [], dict(before)
+    out: list[dict[str, Any]] = []
+    running = dict(before)
     for p in periods.starts:
         r = rows[p]
         for k in running:
@@ -286,7 +287,7 @@ def _cycle(issues, created, ends, range_start) -> dict[str, Any]:
 
 def _backlog(graph: Graph, issues, created, now) -> dict[str, Any]:
     open_ones = [(i, created[i.id]) for i in issues if not i.is_closed and created[i.id] is not None]
-    bands = [{"label": label, "count": 0} for label, _ in AGE_BANDS]
+    bands: list[dict[str, Any]] = [{"label": label, "count": 0} for label, _ in AGE_BANDS]
     for _, t in open_ones:
         age_days = hours(t, now) / 24
         for n, (_, upper) in enumerate(AGE_BANDS):
@@ -332,7 +333,7 @@ def _types(issues, created, periods: Periods) -> dict[str, Any]:
 def _added(graph: Graph, created) -> list[dict[str, Any]]:
     """Per epic: children planned before work began, and added after (owner, Q2). The
     baseline is the moment the epic's first child was started. No verdict on why."""
-    out = []
+    out: list[dict[str, Any]] = []
     for epic in graph.issues.values():
         if epic.issue_type != "epic":
             continue
@@ -432,7 +433,7 @@ def _forecast(graph: Graph, created, ends, now) -> list[dict[str, Any]]:
         fast, typical, slow = percentile(rates, 0.75), statistics.mean(rates), percentile(rates, 0.25)
         fast = max(fast, typical)
 
-        def finish(rate: float) -> str | None:
+        def finish(rate: float, remaining: int = remaining) -> str | None:
             return (now + timedelta(days=remaining / rate)).date().isoformat() if rate else None
 
         out.append({**row, "estimate": {"earliest": finish(fast), "typical": finish(typical),

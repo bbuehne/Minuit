@@ -6,6 +6,8 @@ from dataclasses import replace
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from test_pages import ShowRunner, snapshot
+from test_readers import ALICE, BOB, EmailIsTheToken
 
 from minuit import create_app
 from minuit.access import Gate
@@ -13,8 +15,6 @@ from minuit.eponine import EponineClient, EponineError, Status, read_key, sessio
 from minuit.identity import normalize_root
 from minuit.monitor import ProjectMonitor
 from minuit.registry import Auth, Config, Eponine, Project, RegistryError, Token, load_config
-from test_pages import ShowRunner, snapshot
-from test_readers import ALICE, BOB, EmailIsTheToken
 
 URL = "https://docket.example.com"
 SETTINGS = Eponine(url=URL, machine="PC")

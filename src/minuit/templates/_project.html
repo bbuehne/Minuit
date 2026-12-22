@@ -1,4 +1,4 @@
-{% from "_macros.html" import issue_link, event_feed, stale_banner, no_data, roadmap_section, eponine_problem, waiting_section with context %}
+{% from "_macros.html" import last_checked, issue_link, event_feed, stale_banner, no_data, roadmap_section, eponine_problem, waiting_section with context %}
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
 <div class="lg:col-span-2">
   <section class="panel" data-project="{{ p.slug }}" data-stale="{{ 'true' if p.stale else 'false' }}">
@@ -78,7 +78,7 @@
     {% endfor %}</ul>
     {% endif %}
 
-    <p class="muted mt-3 text-xs">Last refresh: {{ p.refreshed_at or "never" }} · bd {{ p.bd_version or "?" }} · {{ p.path }}</p>
+    <p class="muted mt-3 text-xs">{{ last_checked(p) }} · last change read {{ p.refreshed_at or "never" }} · bd {{ p.bd_version or "?" }} · {{ p.path }}</p>
   </section>
 </div>
 <section class="panel self-start">

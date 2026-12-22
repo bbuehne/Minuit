@@ -53,14 +53,13 @@ powershell -ExecutionPolicy Bypass -File scripts\install-startup.ps1 -Remove
 
 ### Seeing what it is doing
 
-The task has no window, so Minuit's log isn't shown anywhere. To see the log, stop the task and run Minuit in a terminal instead:
+The task has no window. Minuit's log is in its own folder:
 
 ```powershell
-Stop-ScheduledTask -TaskName Minuit
-uv run minuit
+Get-Content "$HOME\.minuit\minuit.log" -Tail 50 -Encoding utf8
 ```
 
-When you're done, close the terminal and start the task again. More help is in [troubleshooting](troubleshooting.md).
+More help is in [troubleshooting](troubleshooting.md).
 
 ### Updating Minuit
 
@@ -89,7 +88,7 @@ sh scripts/install-startup.sh
 
 It installs the file and starts Minuit now. Open <http://127.0.0.1:8765/> to check it is running.
 
-- **macOS:** the file is `~/Library/LaunchAgents/minuit.plist`, and Minuit's log goes to `~/Library/Logs/minuit.log`.
+- **macOS:** the file is `~/Library/LaunchAgents/minuit.plist`, and what Minuit prints goes to `~/Library/Logs/minuit.log`, which isn't trimmed. Its own log, which is, is `~/.minuit/minuit.log`.
 - **Linux:** the file is `~/.config/systemd/user/minuit.service`, and the log is in the journal: `journalctl --user -u minuit`. A user unit runs while you are logged in. To keep Minuit running after you log out, run `loginctl enable-linger` once.
 
 To see the file without installing anything:

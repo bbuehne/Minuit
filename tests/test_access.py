@@ -17,12 +17,11 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from fastapi import Request
 from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 
 from minuit import create_app
-from fastapi import Request
-
 from minuit.access import AccessDenied, Gate, TokenVerifier, is_remote, read_token
 from minuit.registry import Access, Auth, Config, RegistryError, Token, cloudflare_token, load_config
 
@@ -49,7 +48,7 @@ def jwks_url(keys):
     body = json.dumps(keys[2]).encode()
 
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -257,7 +256,7 @@ def test_auth_config(tmp_path, body, auth):
     '[auth]\nprovider = "password"\n',
     '[auth]\nrequired = "no"\n',
     '[auth]\nlogin = true\n',
-    f'[auth]\nprovider = "cloudflare-access"\n',
+    '[auth]\nprovider = "cloudflare-access"\n',
     f'[auth]\nprovider = "none"\n[access]\nteam_domain = "{TEAM}"\naudience = "{AUD}"\n',
     f'[auth]\naudience = "{AUD}"\n[access]\nteam_domain = "{TEAM}"\naudience = "{AUD}"\n',
 ])
@@ -379,8 +378,8 @@ def test_host_config(tmp_path, body, host, auth):
 
 @pytest.mark.parametrize("body, message", [
     ('host = "0.0.0.0"\n[auth]\nrequired = false\n', "allow_anonymous_on_network = true"),
-    ('host = "192.168.1.5"\n[auth]\nprovider = "cloudflare-access"\nrequired = false\n'
-     f'team_domain = "{TEAM}"\naudience = "{AUD}"\n', "allow_anonymous_on_network = true"),
+    (('host = "192.168.1.5"\n[auth]\nprovider = "cloudflare-access"\nrequired = false\n'
+     f'team_domain = "{TEAM}"\naudience = "{AUD}"\n'), "allow_anonymous_on_network = true"),
     ('host = 5\n', "host must be"),
     ('host = "http://0.0.0.0"\n', "host must be"),
     ('[auth]\nallow_anonymous_on_network = "yes"\n', "must be true or false"),
@@ -428,7 +427,7 @@ def jwt_keys():
     body = json.dumps({"keys": [rsa_jwk, ec_jwk]}).encode()
 
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()

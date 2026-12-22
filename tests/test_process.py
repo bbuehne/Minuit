@@ -43,8 +43,8 @@ def test_the_limit_ends_helpers_too(tmp_path, parent_s):
 
 
 def test_a_finished_program_keeps_its_output_and_exit_code(tmp_path):
-    out = process.run([sys.executable, "-c", "import os, sys; print(os.getcwd()); print('no', file=sys.stderr); "
-                                             "sys.exit(3 if sys.stdin.read() == '' else 4)"],
+    out = process.run([sys.executable, "-c", ("import os, sys; print(os.getcwd()); print('no', file=sys.stderr); "
+                                             "sys.exit(3 if sys.stdin.read() == '' else 4)")],
                       cwd=tmp_path, timeout_s=30)
     assert out.returncode == 3 and out.stderr.strip() == b"no"
     assert out.stdout.decode().strip().lower().endswith(tmp_path.name.lower())

@@ -393,7 +393,7 @@ This computer's name in Eponine, if Minuit gets it wrong. Default: the system's 
 
 | Variable | What it does | Default |
 |---|---|---|
-| `MINUIT_HOME` | The folder for Minuit's own files: `config.toml`, its history database `minuit.db`, `heartbeats`, `roadmaps`, and `mirrors`. | `%USERPROFILE%\.minuit` (`~/.minuit`) |
+| `MINUIT_HOME` | The folder for Minuit's own files: `config.toml`, its history database `minuit.db`, its log `minuit.log`, `heartbeats`, `roadmaps`, and `mirrors`. | `%USERPROFILE%\.minuit` (`~/.minuit`) |
 | `MINUIT_CONFIG` | The config file, if it isn't `config.toml` in `MINUIT_HOME`. | `MINUIT_HOME\config.toml` |
 | `MINUIT_PORT` | The port, overriding `port`: a number from 1 to 65535. With anything else Minuit stops at once and says so. | the `port` setting |
 | `MINUIT_BD` | The bd executable, used when the `bd` setting isn't set. | `bd` on `PATH` |

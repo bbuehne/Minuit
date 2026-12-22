@@ -31,7 +31,9 @@ uv run pytest -m "not integration"     # skip the tests that run the real bd
 - **The page script's update rules** (`tests/live_update.test.mjs`) run under Node, with a stand-in page and clock. `tests/test_live_js.py` starts them and skips if Node isn't installed.
 - **Integration tests** (marked `integration`) run the real bd against repos they build in a temporary folder. They skip themselves if bd isn't installed. The shared-server and mirror tests also need dolt, and skip without it; the mirror tests use git to make a local bare repository.
 - **A shared Dolt server's first start is slow on Windows** (about 22 seconds, bead minuit-cpr). The server-mode test waits up to 90 seconds for it and stops at once if dolt exits.
-- **CI** (`.github/workflows/tests.yml`) runs `pytest -m "not integration"` on Ubuntu, macOS and Windows with the Python in `.python-version`, and on Ubuntu with Python 3.11, the oldest `pyproject.toml` allows. It also checks the macOS and Linux run-at-login files with `plutil -lint` and `systemd-analyze verify`. CI doesn't install bd, so integration tests run only on your computer.
+- **CI** (`.github/workflows/tests.yml`) runs `pytest -m "not integration"` on Ubuntu, macOS and Windows with the Python in `.python-version`, and on Ubuntu with Python 3.11, the oldest `pyproject.toml` allows. It also checks the macOS and Linux run-at-login files with `plutil -lint` and `systemd-analyze verify`. It runs the lint and type checks, builds the front end and fails if the result differs from what is committed, and runs the companion mod's tests with a pinned Claude Code.
+- **CI with the real bd** (`.github/workflows/real-bd.yml`) runs the integration tests on Ubuntu, with the bd version named by `TESTED_BD_VERSION` and dolt 2.8.4. Every Monday it also tries bd's newest release. If only that one fails, a new bd changed something Minuit relies on.
+- **Actions are pinned to commits**, with the version in a comment. To update one, change both.
 - **If your own Minuit is running**, use `uv run --no-sync pytest`. A sync tries to replace the running `minuit.exe` and fails.
 - **The configuration reference is tested.** `tests/test_configuration_doc.py` fails if a setting or `MINUIT_` variable in the code is missing from [configuration.md](configuration.md), or if a documented default is wrong. Add new settings to the page in the same change.
 
@@ -41,6 +43,15 @@ The companion mod has its own tests, run through Claude Code (no Node needed):
 claude plugin validate companion/minuit-companion
 claude plugin test companion/minuit-companion
 ```
+
+## Lint and types
+
+```sh
+uv run ruff check .        # add --fix for the simple ones
+uv run mypy
+```
+
+Both must pass in CI. Their settings, and why some rules are off, are in `pyproject.toml`. mypy checks `src/minuit` and looks at one platform at a time; add `--platform linux` or `--platform win32` after changing `process.py`.
 
 ## Front end
 

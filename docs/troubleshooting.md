@@ -20,13 +20,17 @@ Minuit tells you about problems in four places.
   curl -s http://127.0.0.1:8765/healthz
   ```
 
-- **Minuit's log.** Minuit writes its log to the console it runs in. It doesn't write a log file. When the startup task runs Minuit, that console has no window, so the log isn't saved anywhere. To read it, stop the task and run Minuit in a terminal:
+- **Minuit's log.** Minuit writes its log to the console it runs in and to `minuit.log` in its own folder. To see the newest lines, in PowerShell:
 
   ```powershell
-  Stop-ScheduledTask -TaskName Minuit
-  cd C:/path/to/Minuit
-  uv run minuit
+  Get-Content "$HOME\.minuit\minuit.log" -Tail 50 -Encoding utf8
   ```
+
+  ```sh
+  tail -n 50 ~/.minuit/minuit.log
+  ```
+
+  If you set `MINUIT_HOME`, look there instead. At 1 MB the file becomes `minuit.log.1` and a new one starts; the three newest old files are kept. Page requests appear only in the console.
 
   Press Ctrl+C to stop it, then start the task again with `Start-ScheduledTask -TaskName Minuit`.
 
@@ -178,6 +182,14 @@ The full message reads "Stale. Showing the last good data from `<time>`. Refresh
 | "cannot reach the shared Dolt server: …" | See [Shared Dolt server projects](#a-shared-server-project-is-stale-dolt-server-unreachable). |
 | "unexpected error (`<kind>`: `<message>`)" | Something Minuit didn't foresee went wrong. "database is locked" means another program has Minuit's own `minuit.db` open. Minuit keeps retrying. If the message stays, please report it with the details from Minuit's log. |
 | "cannot update the team mirror from `<remote>`: …" | See [A team mirror can't pull](#a-team-mirror-cant-pull). |
+
+### "Not updating. Minuit's checks of this project have stopped"
+
+**Cause.** Minuit checks every project at least once a minute (a shared-server project more often, a team mirror every `pull_seconds`), and each check ends in a result or an error. Here neither came for 10 minutes, or three times the interval if that is longer. Something Minuit didn't foresee stopped the checks. The data shown is the last it read.
+
+**Fix.** Restart Minuit. Then please report it, with the lines about the project from `minuit.log`; one of them says "no check has finished for … minutes".
+
+Each card and project page also says when the project was **last checked**. While Minuit works, that is a minute or so ago for most projects.
 
 ### The card says "checking for changes" or "loading"
 
@@ -397,4 +409,4 @@ Minuit decides a request is remote when it carries any header Cloudflare adds, o
 
 ## Still stuck
 
-Collect the output of `/healthz`, the error or warning text from the overview, your bd version (`bd version`), and the log from running `uv run minuit` in a terminal. Remove any personal paths or names before you share them.
+Collect the output of `/healthz`, the error or warning text from the overview, your bd version (`bd version`), and the newest lines of `minuit.log` (see [First, where to look](#first-where-to-look)). Remove any personal paths or names before you share them.

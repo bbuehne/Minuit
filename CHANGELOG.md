@@ -61,6 +61,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 - Pages update by themselves: a bd change shows up in an open browser within a few seconds (about 2 seconds for a local project).
 - When bd fails or times out, Minuit keeps showing the last good state, marks it stale with the error, and retries. The same goes for any other error, such as a locked history database or a file in use: it shows on the page and is retried, one project's trouble doesn't stop the others or Minuit's start, and no change is lost or shown twice.
 - Minuit warns when the installed bd version differs from the one it was tested against.
+- Each card and project page says when the project was last checked. If a project's checks stop for any reason, it is marked "not updating" within about ten minutes.
 
 ### PWA and remote access
 
@@ -107,6 +108,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 - Configure Minuit in one file, `config.toml`. Every setting and environment variable is listed in [docs/configuration.md](docs/configuration.md).
 - Add, change or remove projects while Minuit runs: it rereads the file within a few seconds. Only a change of port needs a restart.
+- Minuit keeps a log file, `minuit.log`, in its own folder, so what went wrong can be read when it runs without a window. It trims itself.
 - A port, `MINUIT_PORT` or `stale_minutes` that isn't a number is refused with a message naming the setting.
 - Minuit's own `dolt` commands (for team mirrors) no longer record Dolt usage metrics.
 - **Feature tour**, only when you ask: the companion mod's `/minuit tour`, and a Feature tour page linked from Settings, list the optional features a project uses, the ones that might help with what Minuit saw that suggests them, and the rest. Worked out from what Minuit already holds; nothing new is tracked.

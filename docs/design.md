@@ -302,6 +302,9 @@ The owner asked to hold off building it (2026-12-11), then took it off hold (202
 
 - A beads change appears in an open browser within 5 seconds.
 - Debounce file events (about 1 to 2 seconds) and run at most one `bd` refresh per project at a time; never poll `bd` on a timer faster than once a minute as a fallback.
+- **A project whose checks stop is shown as not updating** (minuit-zhl). Each monitor notes when a check last ended, in a result or an error. A task outside the monitors looks once a minute; after 10 minutes of silence (or three intervals, if longer) on two looks in a row the project is `quiet`, which counts as stale everywhere. Two looks, because the first after the computer wakes can come before the checks have run. Minuit only says so and does not restart the tasks: an unknown fault should be seen, not hidden.
+- **"Last checked"** moves on its own: a check that finds nothing new sends a small `checked` event, at most every 30 seconds per project, and the page changes only that time.
+- **Log file** (minuit-cdk): `minuit.log` in Minuit's folder, 1 MB, three old ones. Page requests stay out of it, since a search is in its address. On Windows a file another program has open can't be renamed; the log then grows until it can, rather than losing lines.
 - Handles at least 10 projects and 2,000 issues per project without the UI lagging.
 
 Measured 2026-12-12 (bead minuit-51c) on a 24-core Windows 11 PC with bd 1.2.2: 10 projects of 2,000 issues each, built with real bd by `scripts/make_perf.py` and measured by `scripts/measure_perf.py` against a scratch Minuit (five loads per page):

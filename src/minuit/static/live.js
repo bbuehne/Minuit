@@ -321,6 +321,15 @@
       lastChangeEl.textContent = new Date().toLocaleTimeString();
       scheduleRerender();
     });
+    // A check found nothing new: only its time changes, so the page is not asked for again.
+    source.addEventListener("checked", (event) => {
+      seen();
+      const { project, at } = JSON.parse(event.data);
+      for (const el of document.querySelectorAll("time[data-checked]")) {
+        if (el.dataset.checked === project) el.dateTime = at;
+      }
+      refreshRelativeTimes();
+    });
     source.addEventListener("waiting", () => { seen(); scheduleRerender(); });
     source.addEventListener("resync", () => window.location.reload());
   }

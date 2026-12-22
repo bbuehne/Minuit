@@ -126,18 +126,18 @@ def test_ago_labels():
 
 # -- the pages ---------------------------------------------------------------------------
 
-import json  # noqa: E402
-from datetime import UTC, datetime  # noqa: E402
+import json
+from datetime import UTC, datetime
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import pytest
+from fastapi.testclient import TestClient
+from test_pages import FIXTURE, ShowRunner
 
-from minuit import create_app  # noqa: E402
-from minuit.bd import RawSnapshot  # noqa: E402
-from minuit.events import Event  # noqa: E402
-from minuit.monitor import ProjectMonitor  # noqa: E402
-from minuit.registry import Config, Project  # noqa: E402
-from test_pages import FIXTURE, ShowRunner  # noqa: E402
+from minuit import create_app
+from minuit.bd import RawSnapshot
+from minuit.events import Event
+from minuit.monitor import ProjectMonitor
+from minuit.registry import Config, Project
 
 ANN = "<b>ann</b>"  # agent-written: must come out escaped
 
@@ -148,7 +148,7 @@ def ago_iso(minutes: float) -> str:
 
 @pytest.fixture
 def client(tmp_path):
-    read = lambda f: json.loads((FIXTURE / f).read_text(encoding="utf-8"))  # noqa: E731
+    read = lambda f: json.loads((FIXTURE / f).read_text(encoding="utf-8"))
     extra = [
         {"id": "syn-p1", "title": "Ann's work", "status": "in_progress", "assignee": ANN,
          "issue_type": "task", "priority": 2, "updated_at": ago_iso(120)},

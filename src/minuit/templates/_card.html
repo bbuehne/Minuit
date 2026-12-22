@@ -1,4 +1,4 @@
-{% from "_macros.html" import stale_banner, no_data, roadmap_section with context %}
+{% from "_macros.html" import stale_banner, last_checked, no_data, roadmap_section with context %}
 {# One project on the dashboard. Chart rules: docs/design.md, Overview; colors in app.css (.viz). #}
 {% macro project_card(p) -%}
 {% set d = p.dash %}
@@ -85,5 +85,6 @@
     </details>
   </div>
   {% endif %}
+  <p class="muted text-xs">{{ last_checked(p) }}</p>
 </article>
 {%- endmacro %}

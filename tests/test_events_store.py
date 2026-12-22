@@ -233,7 +233,7 @@ def test_a_projects_own_done_status_is_a_close(tmp_path):
     a = {"a": Issue.from_bd({"id": "a", "status": "open"})}
     b = {"a": Issue.from_bd({"id": "a", "status": "wontfix"}, done)}
     c = {"a": Issue.from_bd({"id": "a", "status": "closed"}, done)}
-    kinds = lambda x, y: [e.kind for e in diff(x, y, "t", done=done)]  # noqa: E731
+    kinds = lambda x, y: [e.kind for e in diff(x, y, "t", done=done)]
     assert (kinds(a, b), kinds(b, a), kinds(b, c), kinds(c, b)) == (["closed"], ["reopened"], ["status"], ["status"])
     both = merge([from_interaction(line, done)], diff(a, b, "t", done=done))
     assert [(e.kind, e.actor) for e in both] == [("closed", "alice")]

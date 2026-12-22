@@ -89,7 +89,7 @@ def test_facets(g):
 
 def test_search_on_synthetic_fixture_matches_bd_ready():
     d = FIXTURES / "synthetic-graph"
-    read = lambda f: json.loads((d / f).read_text(encoding="utf-8"))  # noqa: E731
+    read = lambda f: json.loads((d / f).read_text(encoding="utf-8"))
     graph = Graph.from_bd(read("issues.json"), read("ready.json"), read("blocked.json"))
     assert set(ids(views.search(graph, SearchQuery(state="ready")))) == {i["id"] for i in read("ready.json")}
     assert set(ids(views.search(graph, SearchQuery(state="blocked")))) == {i["id"] for i in read("blocked.json")}

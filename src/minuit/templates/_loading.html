@@ -2,7 +2,7 @@
 <section class="panel">
   <h2>{{ project.name }}</h2>
   {% if project.stale %}
-  <p class="alert alert-bad" role="alert"><strong>Minuit can't read this project yet:</strong> {{ project.error }}. Retrying automatically.</p>
+  <p class="alert alert-bad" role="alert"><strong>Minuit can't read this project yet:</strong> {% if project.quiet %}its checks have stopped. Restart Minuit; its log, minuit.log, says more{% else %}{{ project.error }}. Retrying automatically{% endif %}.</p>
   {% endif %}
   {{ no_data(project) }}
   <p class="muted text-sm">This page opens by itself once there is data.</p>

@@ -280,3 +280,25 @@ def test_minuit_answers_before_the_slowest_project_has_loaded(tmp_path, monkeypa
                 time.sleep(0.02)
     finally:
         go.set()
+
+
+async def test_every_project_is_listened_to_even_when_one_cannot_be(tmp_path, monkeypatch):
+    monkeypatch.setattr(minuit.projects, "LISTEN_EVERY_S", 0.01)
+    heard = []
+
+    class Listening(FakeMonitor):
+        def listen(self):
+            heard.append(self.slug)
+            if self.slug == "a":
+                raise RuntimeError("boom")
+
+    ps = projects([])
+    ps.monitors = {n: Listening(Config, None) for n in "ab"}
+    for n, m in ps.monitors.items():
+        m.project = type("P", (), {"slug": n})
+    stop = asyncio.Event()
+    task = asyncio.create_task(ps.listen(stop))
+    await asyncio.sleep(0.1)
+    stop.set()
+    await task
+    assert heard[:4] == ["a", "b", "a", "b"]

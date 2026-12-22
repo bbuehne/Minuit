@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 
 from .model import Graph
@@ -97,7 +97,7 @@ def parse_time(value: str | None) -> datetime | None:
         moment = datetime.fromisoformat(text)
     except ValueError:
         return None
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _priority(value: Any) -> int | None:
@@ -196,6 +196,12 @@ def time_label(moment: datetime, now: datetime) -> str:
     return f"{int(seconds // 3600)} h ago"
 
 
+def ago(value: str) -> str:
+    """How long ago a stored time was, for a <time data-rel> that live.js keeps true."""
+    moment = parse_time(value)
+    return time_label(_local(moment, None), _local(datetime.now(UTC), None)) if moment else ""
+
+
 def feed_days(
     events: Iterable[Mapping[str, Any]],
     graphs: Mapping[str, Graph],
@@ -210,7 +216,7 @@ def feed_days(
     Days and clock times are in the PC's local time zone unless `tz` is given.
     """
     names = names or {}
-    now = _local(now or datetime.now(timezone.utc), tz)
+    now = _local(now or datetime.now(UTC), tz)
     groups: list[Group] = []
     for e in events:
         action = describe(e)

@@ -7,11 +7,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-
-from minuit.events import Event
 from test_pages import ROLES, client  # noqa: F401  (the fixture)
 from test_readers import ALICE, ANONYMOUS, EVE
 from test_readers import client as readers_client  # noqa: F401
+
+from minuit.events import Event
 
 HEADERS = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
 ids = itertools.count(1)

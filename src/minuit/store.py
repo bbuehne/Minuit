@@ -201,7 +201,7 @@ class Store:
                 (project, e.at, e.kind, e.issue_id, e.field, e.old, e.new, e.actor, e.reason,
                  e.source, e.source_id),
             )
-            if cur.rowcount:
+            if cur.rowcount and cur.lastrowid is not None:
                 added.append((cur.lastrowid, e))
         return added
 

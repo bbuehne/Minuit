@@ -57,7 +57,7 @@ class StreamReader:
                     event = line[6:].strip()
                 elif line.startswith("data:"):
                     data.append(line[5:].strip())
-        except Exception:
+        except Exception:  # noqa: S110  # the stream ends however the server closes it
             pass
 
     def wait_for(self, predicate, timeout: float):
@@ -124,7 +124,7 @@ def server(tmp_path, beads_repo):
 
 @pytest.mark.integration
 def test_bd_change_reaches_live_client_within_5_seconds(server):
-    app, base, repo, bd, issue_id = server
+    _, base, repo, bd, issue_id = server
     reader = StreamReader(f"{base}/api/stream")
     try:
         reader.wait_for(lambda e, d: e == "status" and d["project"] == "live", timeout=5)
