@@ -57,7 +57,7 @@ def test_templates_escape_untrusted_text():
     # Issue text is written by agents; autoescaping must stay on (design doc, Security).
     from fastapi.templating import Jinja2Templates
 
-    from minuit.app import TEMPLATES_DIR
+    from minuit.web import TEMPLATES_DIR
 
     env = Jinja2Templates(directory=TEMPLATES_DIR).env
     rendered = env.from_string("{{ t }}").render(t="<script>x</script>")
@@ -81,7 +81,7 @@ def test_templates_have_no_inline_scripts():
     """The Content-Security-Policy would stop them."""
     import re
 
-    from minuit.app import TEMPLATES_DIR
+    from minuit.web import TEMPLATES_DIR
 
     for file in TEMPLATES_DIR.glob("*.html"):
         text = file.read_text(encoding="utf-8")
