@@ -1,4 +1,4 @@
-{% from "_macros.html" import issue_link, event_feed, pills, stale_banner with context %}
+{% from "_macros.html" import issue_link, event_feed, pills, stale_banner, when with context %}
 {% set i = issue %}
 {{ stale_banner(project) }}
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -26,7 +26,7 @@
   {% if i.comment_count %}
   <h3>Comments</h3>
   {% if comments is none %}<p class="muted">bd could not give this issue's {{ i.comment_count }} comment{{ "s" if i.comment_count != 1 }} just now.</p>
-  {% else %}<ul class="rows">{% for c in comments %}<li><p class="muted text-xs">{{ c.created_at or "?" }}{% if c.author %} · {{ c.author }}{% endif %}</p><div class="text">{{ c.text }}</div></li>{% endfor %}</ul>{% endif %}
+  {% else %}<ul class="rows">{% for c in comments %}<li><p class="muted text-xs">{{ when(c.created_at) }}{% if c.author %} · {{ c.author }}{% endif %}</p><div class="text">{{ c.text }}</div></li>{% endfor %}</ul>{% endif %}
   {% endif %}
 
   <h3>History</h3>
@@ -50,10 +50,10 @@
   {% endif %}
   <h3>Details</h3>
   <ul class="rows">
-    <li>Created {{ i.created_at or "?" }}{% if i.created_by %} by {{ i.created_by }}{% endif %}</li>
-    <li>Updated {{ i.updated_at or "?" }}</li>
-    {% if i.started_at %}<li>Started {{ i.started_at }}</li>{% endif %}
-    {% if i.closed_at %}<li>Closed {{ i.closed_at }}</li>{% endif %}
+    <li>Created {{ when(i.created_at) }}{% if i.created_by %} by {{ i.created_by }}{% endif %}</li>
+    <li>Updated {{ when(i.updated_at) }}</li>
+    {% if i.started_at %}<li>Started {{ when(i.started_at) }}</li>{% endif %}
+    {% if i.closed_at %}<li>Closed {{ when(i.closed_at) }}</li>{% endif %}
     {% if i.owner %}<li>Owner {{ i.owner }}</li>{% endif %}
     {% if i.assignee %}<li>Assignee {{ i.assignee }}</li>{% endif %}
     {% if i.comment_count %}<li>{{ i.comment_count }} comment{{ "s" if i.comment_count != 1 }}</li>{% endif %}

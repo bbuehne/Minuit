@@ -1,7 +1,9 @@
 """Pages and issue JSON, rendered from the synthetic fixture without running bd."""
 
 import json
+import re
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -262,6 +264,24 @@ def test_issue_page_shows_comments_fetched_once_per_count(client):
     assert client.runner.commented == ["syn-xss"]  # cached while the count is unchanged
     client.get(f"/p/syn/issues/{ROLES['A2']}")
     assert client.runner.commented == ["syn-xss"]  # no comments, no bd call
+
+
+def test_times_read_like_times_and_not_like_data(client):
+    m = client.app.state.monitors["syn"]
+    m.status.error, m.status.error_at = "bd timed out", datetime.now(UTC)
+    m.snapshot.issues.append({"id": "syn-odd", "title": "Odd", "status": "open", "created_at": "<b>soon</b>",
+                              "updated_at": datetime.now(UTC).isoformat()})
+    m._adopt(m.snapshot)
+    m.status.error = "bd timed out"
+    for url in ("/", "/p/syn", "/p/syn/issues/syn-xss", "/p/syn/issues/syn-odd", f"/p/syn/issues/{ROLES['A2']}"):
+        text = re.sub(r"<[^>]+>", "", client.get(url).text)  # what is read, not the datetime attributes
+        assert not re.search(r"\d{4}-\d\d-\d\dT", text), url
+    odd = client.get("/p/syn/issues/syn-odd").text
+    assert "Created &lt;b&gt;soon&lt;/b&gt;" in odd  # an unreadable time is shown as it is, escaped
+    assert re.search(r'Updated <time [^>]*title="[^"]+" data-rel>just now</time>', odd)
+    # In a warning the time is a clock time: live.js announces a warning whose words changed.
+    warning = re.search(r'<p class="alert[^>]*>.*?</p>', client.get("/p/syn").text, re.DOTALL)
+    assert "<time" in warning[0] and "data-rel" not in warning[0]
 
 
 def test_issue_page_says_when_bd_cannot_give_comments(client):

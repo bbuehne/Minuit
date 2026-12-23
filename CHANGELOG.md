@@ -2,6 +2,10 @@
 
 All notable changes to Minuit are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Times on the issue page (side panel and comments), on reopened issues and in the "Stale" and "Checking for changes" banners read like those in the feed: "5 min ago", "yesterday 14:05" or "Thu 10 Dec 14:05", in the PC's time zone, with the exact time on hover. They were raw timestamps.
+
 ## 0.1.0 — 2026-12-23
 
 The first version. Minuit is a read-only, near-real-time web app and PWA that watches one or more beads (`bd`) issue trackers on your computer and shows what agents and people are doing in them.

@@ -118,6 +118,7 @@ class Web:
         self.templates.env.globals["issue_url"] = issue_url
         self.templates.env.globals["pwa"] = pwa
         self.templates.env.globals["ago"] = feedview.ago
+        self.templates.env.globals["read_time"] = feedview.when
         self.templates.env.globals["anonymous_access"] = anonymous_access
 
     def visible(self, request: Request) -> dict[str, ProjectMonitor]:

@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from minuit.feedview import SHOWN_ACTIONS, describe, feed_days, parse_time, time_label
+from minuit.feedview import SHOWN_ACTIONS, describe, feed_days, parse_time, time_label, when
 
 NOW = datetime(2026, 12, 11, 18, 0, tzinfo=UTC)
 
@@ -58,6 +58,19 @@ def test_relative_times_today_clock_time_before():
     assert time_label(NOW - timedelta(minutes=5), NOW) == "5 min ago"
     assert time_label(NOW - timedelta(hours=3), NOW) == "3 h ago"
     assert time_label(NOW - timedelta(days=1, hours=1), NOW) == "17:00"
+
+
+def test_one_time_reads_with_its_day_unless_it_is_today():
+    def read(value):
+        w = when(value, NOW, UTC)
+        return w.text, w.clock, w.today
+
+    assert read("2026-12-11T17:54:30.1113145Z") == ("5 min ago", "17:54", True)
+    assert read("2026-12-10T09:00:00+00:00") == ("yesterday 09:00", "yesterday 09:00", False)
+    assert read("2026-12-03 09:00:00") == ("Thu 03 Dec 09:00",) * 2 + (False,)
+    assert read("2025-12-03T09:00:00Z")[0] == "Wed 03 Dec 2025 09:00"
+    assert when("2026-12-11T17:55:00Z", NOW, UTC).full == "Fri 11 Dec 2026, 17:55:00"
+    assert when(None) is None and when("soon") is None
 
 
 def test_events_group_by_issue_and_day_oldest_first_inside_a_block():

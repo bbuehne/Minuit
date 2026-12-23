@@ -24,6 +24,8 @@ GROUP_WINDOW = timedelta(minutes=15)
 # so no block grows taller than this many sentences (plus 2-line details,
 # clamped in the browser, see .ev-detail and live.js).
 SHOWN_ACTIONS = 3
+# The exact time, on hover.
+FULL_TIME = "%a %d %b %Y, %H:%M:%S"
 
 # The tone of an action picks its dot colour. The sentence always says the same
 # thing in words, so colour is never the only signal.
@@ -202,6 +204,29 @@ def ago(value: str) -> str:
     return time_label(_local(moment, None), _local(datetime.now(UTC), None)) if moment else ""
 
 
+@dataclass
+class When:
+    """One stored time, ready to show outside the change lists (the `when` macro)."""
+    text: str  # "5 min ago" today, "yesterday 14:05", "Thu 10 Dec 14:05"
+    clock: str  # the same, but "14:05" today: for a sentence that must not change by itself
+    full: str
+    iso: str
+    today: bool
+
+
+def when(value: str | None, now: datetime | None = None, tz: tzinfo | None = None) -> When | None:
+    """None when there is no readable time in `value`; show the raw text then."""
+    moment = parse_time(value)
+    if moment is None:
+        return None
+    local, now = _local(moment, tz), _local(now or datetime.now(UTC), tz)
+    clock, day = local.strftime("%H:%M"), day_label(local, now)
+    today = day == "Today"
+    if not today:
+        clock = f"{'yesterday' if day == 'Yesterday' else day} {clock}"
+    return When(time_label(local, now) if today else clock, clock, local.strftime(FULL_TIME), local.isoformat(), today)
+
+
 def feed_days(
     events: Iterable[Mapping[str, Any]],
     graphs: Mapping[str, Graph],
@@ -237,7 +262,7 @@ def feed_days(
                 event_id=e.get("id", 0), project=project, project_name=names.get(project, project),
                 issue_id=issue_id, title=title, at=local, at_raw=action.at_raw,
                 time_label=time_label(local, now) if local else action.at_raw,
-                time_full=local.strftime("%a %d %b %Y, %H:%M:%S") if local else action.at_raw,
+                time_full=local.strftime(FULL_TIME) if local else action.at_raw,
             )
             groups.append(last)
             last.actions.append(action)

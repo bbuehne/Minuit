@@ -103,14 +103,21 @@
 </section>
 {%- endmacro %}
 
+{# A stored time as the change lists show it, exact on hover. live.js keeps today's "5 min ago" true.
+   relative=false gives a clock time: for a warning, which would count as a new one if its words changed. #}
+{% macro when(value, relative=true) -%}
+{%- set t = read_time(value) -%}
+{%- if t %}<time datetime="{{ t.iso }}" title="{{ t.full }}"{% if relative and t.today %} data-rel{% endif %}>{{ t.text if relative else t.clock }}</time>{% else %}{{ value or "?" }}{% endif -%}
+{%- endmacro %}
+
 {% macro stale_banner(p) -%}
 {% if p.quiet %}
-<p class="alert alert-bad" data-quiet><strong>Not updating.</strong> Minuit's checks of this project have stopped, and it doesn't know why. Showing the data from {{ p.snapshot_taken_at or "before" }}. Restart Minuit to start them again. Its log, minuit.log, says more.</p>
+<p class="alert alert-bad" data-quiet><strong>Not updating.</strong> Minuit's checks of this project have stopped, and it doesn't know why. Showing the data from {% if p.snapshot_taken_at %}{{ when(p.snapshot_taken_at, relative=false) }}{% else %}before{% endif %}. Restart Minuit to start them again. Its log, minuit.log, says more.</p>
 {% elif p.stale %}
-<p class="alert alert-bad"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ p.snapshot_taken_at }}{% endif %}.
-Refresh failed{% if p.error_at %} at {{ p.error_at }}{% endif %}: {{ p.error }}. Retrying automatically.</p>
+<p class="alert alert-bad"><strong>Stale.</strong> Showing the last good data{% if p.snapshot_taken_at %} from {{ when(p.snapshot_taken_at, relative=false) }}{% endif %}.
+Refresh failed{% if p.error_at %} at {{ when(p.error_at, relative=false) }}{% endif %}: {{ p.error }}. Retrying automatically.</p>
 {% elif p.loading and p.snapshot_taken_at %}
-<p class="alert" data-loading><strong>Checking for changes.</strong> Minuit has just started. Showing the data from {{ p.snapshot_taken_at }} until bd answers.</p>
+<p class="alert" data-loading><strong>Checking for changes.</strong> Minuit has just started. Showing the data from {{ when(p.snapshot_taken_at, relative=false) }} until bd answers.</p>
 {% endif %}
 {%- endmacro %}
 
