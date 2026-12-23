@@ -21,6 +21,7 @@ from minuit.eponine import KEY_FILE, EponineClient
 from minuit.hub import Hub
 from minuit.issuelists import KEY_FILE as LISTS_KEY_FILE
 from minuit.issuelists import RECORD_FILE, ListPublisher
+from minuit.openfile import FileOpener
 from minuit.projects import Projects, file_digest
 from minuit.projects import watch_config as watch_config_file
 from minuit.registry import (
@@ -46,7 +47,8 @@ def warn_if_anonymous(config: Config, network: bool) -> None:
 
 def create_app(config: Config | None = None, watch_config: Path | None = None,
                listen_host: str = DEFAULT_HOST, proxy_port: int | None = None) -> FastAPI:
-    """Build the app. Routes are read-only: nothing here calls a mutating bd command.
+    """Build the app. Nothing here calls a mutating bd command. One route does something on
+    this computer, when it is turned on: asking Folio to open a file (minuit.openfile).
 
     With no config given, the registry file is read at startup. A broken
     config does not stop the server: the page shows the error instead.
@@ -154,6 +156,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     app.state.network = network
     app.state.listen_host = listen_host
     app.state.proxy_port = proxy_port
+    app.state.opener = FileOpener()
     # set at startup from [auth]; until then remote requests are refused
     app.state.auth_gate = gate_for(Config().auth, network, proxy_port)
     app.add_middleware(AccessGuard, gate=lambda: app.state.auth_gate)

@@ -1,4 +1,5 @@
-"""The project files an issue's text names, for the Copy path buttons (minuit-wf1).
+"""The project files an issue's text names, for the Copy path (minuit-wf1)
+and Open in Folio (minuit-zfv) buttons.
 
 The text is written by agents, so a name in it is untrusted. Only a plain relative name
 counts, and it is judged as text before the disk is touched: a network path in an issue must
@@ -30,6 +31,7 @@ _LINK_TAGS = (0xA000000C, 0xA0000003)  # Windows: a symbolic link, a junction. N
 class NamedFile:
     name: str  # as the issue says it, with "/"
     path: str  # in full, as this computer writes it
+    folder: str = ""  # the one of the folders searched that holds it
 
 
 def relative_name(word: str) -> str | None:
@@ -62,6 +64,14 @@ def _is_file(folder: Path, name: str) -> bool:
     return True
 
 
+def find_file(folders: Iterable[Path], name: str) -> NamedFile | None:
+    """One file by a name `named_files` gave before, judged again: a request can hold any text."""
+    if relative_name(name) != name:
+        return None
+    folder = next((f for f in folders if _is_file(f, name)), None)
+    return NamedFile(name, str(folder / name), str(folder)) if folder is not None else None
+
+
 def named_files(folders: Iterable[Path], texts: Iterable[str | None]) -> list[NamedFile]:
     """The files these texts name that one of the folders holds, in the order they are named."""
     names: dict[str, str] = {}
@@ -75,7 +85,7 @@ def named_files(folders: Iterable[Path], texts: Iterable[str | None]) -> list[Na
     for name in list(names.values())[:MAX_LOOKED_UP]:
         folder = next((f for f in folders if _is_file(f, name)), None)
         if folder is not None:
-            found.append(NamedFile(name, str(folder / name)))
+            found.append(NamedFile(name, str(folder / name), str(folder)))
             if len(found) == MAX_SHOWN:
                 break
     return found

@@ -149,7 +149,7 @@
       done = false;
     }
     if (!done) {
-      const shown = button.parentElement.querySelector("code");
+      const shown = button.closest("li").querySelector("code");
       shown.textContent = button.dataset.copy;
       window.getSelection().selectAllChildren(shown);
     }
@@ -157,6 +157,41 @@
     button.textContent = done ? "Copied" : `Press ${keys}`;
     say(done ? "Path copied" : `The browser did not allow copying. The path is selected: press ${keys}.`);
     setTimeout(() => { button.textContent = "Copy path"; }, done ? 2000 : 8000);
+  });
+
+  // Open in Folio (_issue.html, minuit.openfile): the click carries the key the server gave this
+  // button. Folio may ask the person first and never says what came of it, so neither does this.
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-open]");
+    if (!button || button.dataset.busy) return;  // not .disabled: that drops the keyboard focus
+    button.dataset.busy = "1";
+    let asked = false;
+    let message = "Minuit did not answer. Is it still running?";
+    try {
+      const response = await fetch(button.dataset.open, {
+        method: "POST", headers: { "X-Minuit-Key": button.dataset.keyFor }, redirect: "error",
+      });
+      const answer = await response.json();
+      asked = answer.asked === true;
+      message = answer.message || answer.detail || message;
+    } catch (err) {  // no answer, or not Minuit's: the message above says so
+    }
+    button.textContent = asked ? "Asked Folio" : "Not asked";
+    const row = button.closest("li");
+    let note = row.querySelector("[data-open-note]");
+    if (!note) {
+      note = document.createElement("p");
+      note.dataset.openNote = "";
+      note.className = "muted w-full text-xs";
+      row.append(note);
+    }
+    note.textContent = message;
+    say(message);
+    setTimeout(() => {
+      button.textContent = "Open in Folio";
+      delete button.dataset.busy;
+    }, 2000);
+    setTimeout(() => { if (note.textContent === message) note.remove(); }, 15000);
   });
 
   // Warnings by their words, so that a time or a count in one doesn't make it a new one.

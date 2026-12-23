@@ -43,7 +43,7 @@ function open({ waits = false, times = [], parts = {}, active = null, clipboard 
   const setTimeout = (fn, ms) => { timers.set(nextId, { at: now + ms, fn }); return nextId++; };
   const clearTimeout = (id) => timers.delete(id);
   const context = vm.createContext({
-    document: { activeElement: active, getElementById: (id) => els[id] ?? null, querySelectorAll: (q) => q.startsWith("time[") ? times : [], querySelector: () => null,
+    document: { activeElement: active, getElementById: (id) => els[id] ?? null, createElement: () => element({ remove() { this.removed = true; } }), querySelectorAll: (q) => q.startsWith("time[") ? times : [], querySelector: () => null,
       addEventListener(kind, fn) { if (kind === "click") clicks.push(fn); }, dispatchEvent() {}, documentElement: { dataset: {} } },
     window: { location, getSelection: () => ({ selectAllChildren: (el) => { page.selected = el.textContent; } }), addEventListener() {}, isSecureContext: false },
     navigator: { clipboard }, localStorage: { getItem: () => null, setItem() {} },
@@ -51,7 +51,7 @@ function open({ waits = false, times = [], parts = {}, active = null, clipboard 
     fetch: (url, options) => url === "/healthz" ? Promise.resolve(page.signedOut ? { type: "opaqueredirect" }
       : { type: "basic", ok: true, status: 200, headers: new Map([["x-minuit", "1"]]) })
       : new Promise((resolve, reject) => {
-      requests.push({ url, resolve, reject });
+      requests.push({ url, options, resolve, reject });
       options.signal?.addEventListener("abort", () => reject(new Error("aborted")));
     }),
   });
@@ -267,8 +267,8 @@ test("a screen reader hears that the PC went offline and came back, once each", 
 test("Copy path copies the whole path, says so, and goes back to its words", async () => {
   const copied = [];
   const code = { textContent: "docs/a.md" };
-  const button = { parentElement: { querySelector: () => code }, dataset: { copy: "C:\\repo\\docs\\a.md" }, textContent: "Copy path",
-    closest: (q) => q === "[data-copy]" ? button : null };
+  const button = { dataset: { copy: "C:\\repo\\docs\\a.md" }, textContent: "Copy path",
+    closest: (q) => q === "[data-copy]" ? button : q === "li" ? { querySelector: () => code } : null };
   const p = open({ clipboard: { writeText: async (text) => { copied.push(text); } } });
   await p.click(button);
   assert.deepEqual(copied, ["C:\\repo\\docs\\a.md"]);
@@ -282,4 +282,40 @@ test("Copy path copies the whole path, says so, and goes back to its words", asy
   await refused.click(button);
   assert.equal(button.textContent, "Press Ctrl+C");
   assert.equal(refused.selected, "C:\\repo\\docs\\a.md");
+});
+
+test("Open in Folio sends its key once, and says what Minuit answered, never that a file opened", async () => {
+  const notes = [];
+  const row = { querySelector: () => notes.find((n) => !n.removed) ?? null, append: (n) => notes.push(n) };
+  const button = { dataset: { open: "/p/a/open-in-folio?name=a.md", keyFor: "k1" }, textContent: "Open in Folio",
+    closest: (q) => q === "[data-open]" ? button : q === "li" ? row : null };
+  const p = open();
+  await p.click(button);
+  await p.click(button);  // a second click while the first is on its way
+  assert.equal(p.requests.length, 1);
+  assert.equal(p.requests[0].url, "/p/a/open-in-folio?name=a.md");
+  assert.equal(p.requests[0].options.method, "POST");
+  assert.equal(p.requests[0].options.headers["X-Minuit-Key"], "k1");
+  p.requests[0].resolve({ json: async () => ({ asked: true, message: "Asked." }) });
+  await p.settle();
+  assert.equal(button.textContent, "Asked Folio");
+  assert.equal(notes[0].textContent, "Asked.");
+  assert.equal(p.els.announce.textContent, "Asked.");
+  await p.pass(2000);
+  assert.equal(button.textContent, "Open in Folio");
+
+  await p.click(button);
+  p.requests[1].resolve({ json: async () => ({ detail: "Reload it." }) });  // refused by Minuit
+  await p.settle();
+  assert.equal(button.textContent, "Not asked");
+  assert.equal(notes[0].textContent, "Reload it.");
+  await p.pass(2000);
+
+  await p.click(button);
+  p.requests[2].reject(new Error("network"));
+  await p.settle();
+  assert.equal(button.textContent, "Not asked");
+  assert.match(notes[0].textContent, /did not answer/);
+  await p.pass(15000);
+  assert.equal(notes[0].removed, true);
 });

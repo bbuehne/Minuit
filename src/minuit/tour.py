@@ -277,6 +277,10 @@ def tour(config: Config, projects: list[ProjectFacts], listening_host: str | Non
               "Minuit can send a project's issue ids, titles and states to your Eponine server, so a program "
               "such as Folio can show what an issue id in a document means.", CONFIG + "#publish_issues")
 
+    c.add("in_use" if config.folio.ask_to_open else "available", "folio", "Open in Folio ([folio])",
+          "An issue's page on this computer can ask Folio to open a project file the issue names. Folio asks "
+          "you first. Only for a computer with one user.", CONFIG + "#folio-open-a-file-in-folio-optional")
+
     c.add("unknown", "pages", "Insights, People, Search and the issue explorer",
           "Always there. Minuit doesn't keep track of which pages anyone opens. Insights (on each project page) "
           "has flow, cycle time and a forecast; People shows who is on what; the explorer draws an issue's "

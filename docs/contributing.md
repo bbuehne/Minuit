@@ -95,6 +95,7 @@ Templates come in pairs: `name.html` is the full page, and `_name.html` is the f
 ## Rules a change must keep
 
 - **Minuit never writes to anyone's beads.** Every bd call passes `--readonly`, and no route may run a bd command that changes data. The one exception is a team mirror Minuit made itself under `mirrors`; the two commands that write there refuse any other folder. Minuit never pushes. Details: [privacy and security](privacy-and-security.md#the-never-writes-rule-and-its-one-exception).
+- **No route does anything on the computer, except Open in Folio.** It has rules of its own ([design.md](design.md#open-in-folio-minuit-zfv-owner-2026-12-23)); another such route needs the owner's decision first.
 - **Ready and blocked come from bd.** Don't work them out again for display. `Graph.disagreements()` exists only to warn when Minuit's reading differs from bd's.
 - **Text written by agents is untrusted.** Titles, descriptions, notes and close reasons are shown as text; Jinja's autoescape stays on.
 - **Check bd's behaviour with the real bd before relying on it**, for example with `scripts/make_synthetic.py` or a scratch repo, and record what you found in [design.md](design.md) with the bd version and date.

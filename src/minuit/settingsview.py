@@ -15,6 +15,7 @@ from pathlib import Path
 
 from minuit.eponine import EponineClient
 from minuit.issuelists import ListPublisher
+from minuit.openfile import find_program
 from minuit.registry import (
     DEFAULT_HOST,
     DEFAULT_POLL_SECONDS,
@@ -256,6 +257,19 @@ def settings_page(
         ], anchor="publish_issues",
             note="The ids, titles and states of these projects' issues, sent to Eponine for programs that show "
                  "what an issue id means. Turning publish_issues off deletes a project's list there."))
+
+    if config.folio.ask_to_open and not elsewhere:
+        program = find_program(config.folio)
+        sections.append(Section("Open in Folio", [
+            Setting("ask_to_open", "on", False, "ask_to_open",
+                    None if listening_proxy_port else
+                    "not offered yet: it needs proxy_port, and a restart after setting it"),
+            Setting("program", str(program or config.folio.program or "not found"), config.folio.program is None, "program",
+                    None if program else "no such file" if config.folio.program else
+                    "Folio is not on PATH or in its usual place"),
+        ], anchor="folio-open-a-file-in-folio-optional",
+            note="An issue's page on this computer can ask Folio to open a file it names. Folio asks you first. "
+                 "Your tunnel or proxy must use proxy_port; Minuit can't check that it does."))
 
     environment = [
         Setting(name, environ[name] if environ.get(name) else "not set", not environ.get(name),

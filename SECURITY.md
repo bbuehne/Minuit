@@ -27,6 +27,7 @@ These are the promises Minuit makes, so breaking any of them is a security probl
 - **Nothing reaches Minuit from another machine without a valid sign-in, unless the owner turns that off.** Minuit listens on `127.0.0.1` only, unless the owner sets `host`. A request that looks remote (its `Host` isn't this computer, it carries a header that Cloudflare or a proxy adds, or, when `host` is a network address, any request not from this computer's loopback address) is refused unless it carries a valid Cloudflare Access token for the configured team and audience, or the owner has set `required = false` in `[auth]` (and, with a network `host`, `allow_anonymous_on_network = true`). A token that is present but invalid is always refused.
 - **A project with `readers` is hidden from everyone else who reaches Minuit from another machine.** They can't see it, its issues, its changes or its name on any page, API or the live updates.
 - **Text written by agents can't run in the browser.** Titles, descriptions, notes, comments and close reasons are shown as text, never as HTML.
+- **No page can make Minuit do anything on the computer, except ask Folio to open a project file.** That is off unless the owner turns it on, and then works only from Minuit's own page opened on that computer.
 - **No credentials are stored or sent.** Minuit refuses team remotes with a password or token in the URL, and never prompts for a login.
 
 How each of these works, what Minuit reads and writes, and what has not been tested are in [Privacy and security](docs/privacy-and-security.md).

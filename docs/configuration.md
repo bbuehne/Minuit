@@ -17,7 +17,7 @@ If the file is missing, Minuit still starts. It watches no projects and its over
 
 Minuit checks the file every 2 seconds. When the file changes:
 
-- **Applied at once:** projects added, removed or changed, every per-project setting, `bd`, `[auth]` (or `[access]`), `[features]` and `[eponine]`. Only the projects that changed restart their monitoring; the others carry on.
+- **Applied at once:** projects added, removed or changed, every per-project setting, `bd`, `[auth]` (or `[access]`), `[features]`, `[eponine]` and `[folio]`. Only the projects that changed restart their monitoring; the others carry on.
 - **Applied at the next restart:** `port`, `host` and `proxy_port`. While Minuit listens where other computers can reach it, a change that would let them in without signing in is not applied (see [`allow_anonymous_on_network`](#allow_anonymous_on_network)).
 - **A problem with one project leaves out only that project.** If its repo is missing, its drive is offline, its entry has a mistake or its name repeats an earlier one, Minuit watches the others and shows "Not watching `<name>`" with the reason on the overview and the Settings page. It looks again every minute, so a repo that comes back is watched without a restart or an edit. People who aren't in the project's [`readers`](#readers) don't see the message.
 - **A mistake in the rest of the file changes nothing.** If the file no longer loads (a TOML error, a wrong `port` or `[auth]` setting), Minuit keeps watching what it already watched and shows the error on the overview until the file is fixed. The same happens if the file disappears for a moment while an editor saves it.
@@ -478,6 +478,42 @@ This computer's name in Eponine, if Minuit gets it wrong. Default: the system's 
 Whether to read what waits for you. Set it to `false` to use the section only for [`publish_issues`](#publish_issues); Minuit then needs no `eponine.key`.
 
 - Default: `true`. Must be `true` or `false`.
+
+## `[folio]`: open a file in Folio (optional)
+
+[Folio](https://github.com/bbuehne/Folio) is a document reader and editor. With this section, an issue's page shows **Open in Folio** beside **Copy path** for each project file the issue names. It needs Folio 0.13 or newer. Without the section there is no button, and Minuit never runs Folio.
+
+**Only turn this on if you are the only person who uses this computer.** Another Windows user signed in to it can open Minuit's local page too, and could make Folio ask you to open a file.
+
+```toml
+proxy_port = 8766               # at the top of the file, before any [section]
+
+[folio]
+ask_to_open = true
+```
+
+To set it up:
+
+1. Set [`proxy_port`](#proxy_port) and restart Minuit. The button is not shown without it.
+2. **If you use a tunnel or proxy, point it at `proxy_port`.** This keeps visitors from elsewhere from passing for you. Minuit can't check that your tunnel does this.
+3. In Folio, turn on **Settings > Connections > Programs may ask to open files**.
+4. Add the section above. Minuit's **Settings** page says whether anything is missing.
+
+What happens when you click:
+
+- The first time for a folder, Folio asks in its own window: **No**, **Open only this file** or **Allow for this folder**. It doesn't come to the front, so look at its taskbar button.
+- Minuit says **Asked Folio**. That is all it knows: Folio doesn't tell it whether the file opened, or why not.
+- Folio must be running. Minuit never starts it.
+
+The button is only on pages opened on this computer, and team mirrors don't have it. What protects it is in [privacy and security](privacy-and-security.md#open-in-folio).
+
+### `ask_to_open`
+
+Whether to show the button. `true` or `false`. Default: `false`.
+
+### `program`
+
+The full path of the `folio` program, if Minuit doesn't find it. Default: `folio` on `PATH`, then the place Folio installs itself.
 
 ## Environment variables
 

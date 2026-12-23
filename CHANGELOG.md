@@ -4,6 +4,7 @@ All notable changes to Minuit are recorded here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- **Open in Folio** (optional, off by default). With `ask_to_open = true` under `[folio]`, an issue's page can ask the Folio running on your computer to open a project file the issue names. Folio asks you first. It needs Folio 0.13 or newer and `proxy_port`, works only on pages opened on the computer Minuit runs on, and is meant for a computer with one user.
 - **Issue lists in Eponine** (optional, off by default). With `publish_issues = true` on a project, Minuit sends its issues' ids, titles and states to your Eponine server, so a program such as Folio can show what an issue id in a document means. Nothing else about an issue is sent, and team mirrors never are. Turning it off deletes the list there. It uses a key of its own, and `waiting = false` under `[eponine]` leaves the queue unread if you want only this.
 - **Copy path.** An issue's page lists the project's files its text names, each with a button that copies the file's full path, to paste into a program such as an editor. Only on the computer Minuit runs on; not for team mirrors, which have no files.
 - A project's folder no longer reaches a reader on another device: it is left out of the Settings page, the JSON API, the live updates and error messages, and the overview's name filter doesn't match it there. For a project Minuit can't watch, that reader sees that there is a problem, not what it is.

@@ -52,7 +52,8 @@
   <h3>Files named here</h3>
   <ul class="rows">
   {% for f in files %}<li class="flex flex-wrap items-center justify-between gap-2" data-key="file:{{ f.name }}"><code class="break-all" title="{{ f.path }}">{{ f.name }}</code>
-    <button type="button" class="copy" data-copy="{{ f.path }}" aria-label="Copy path of {{ f.name }}">Copy path</button></li>
+    <span class="flex gap-2"><button type="button" class="copy" data-copy="{{ f.path }}" aria-label="Copy path of {{ f.name }}">Copy path</button>
+    {% if open_keys.get(f.name) %}<button type="button" class="copy" data-open="{{ url_for('open_in_folio', slug=project.slug).include_query_params(name=f.name) }}" data-key-for="{{ open_keys[f.name] }}" aria-label="Open {{ f.name }} in Folio">Open in Folio</button>{% endif %}</span></li>
   {% endfor %}
   </ul>
   {% endif %}

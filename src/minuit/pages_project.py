@@ -11,11 +11,18 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from minuit import charts, insights, views
-from minuit.files import NamedFile, named_files
+from minuit.files import NamedFile, find_file, named_files
+from minuit.openfile import FileOpener
+from minuit.registry import Project
 from minuit.web import RECENT_EVENTS, NoDataYet, Web
 
 BOARD_COLUMNS = [("ready", "Ready"), ("in_progress", "In progress"), ("blocked", "Blocked"),
                  ("deferred", "Deferred"), ("closed", "Closed (recent)")]
+
+
+def file_folders(project: Project) -> list[Path]:
+    """Where a project's files are looked for: the registered folder, then the repository's root."""
+    return [project.path, *([Path(project.root)] if project.root else [])]
 
 
 def add_routes(app: FastAPI, web: Web) -> None:
@@ -86,10 +93,28 @@ def add_routes(app: FastAPI, web: Web) -> None:
             # Only on this computer, where the files are. A mirror has none.
             texts = [detail["title"], detail["description"], detail["notes"], detail["close_reason"],
                      *(c["text"] for c in comments or [])]
-            folders = [m.project.path, *([Path(m.project.root)] if m.project.root else [])]
-            files = await asyncio.to_thread(named_files, folders, texts)
-        return web.page(request, "issue", {"project": web.summary(request, m), "issue": detail, "files": files,
+            files = await asyncio.to_thread(named_files, file_folders(m.project), texts)
+        opener: FileOpener = request.app.state.opener
+        # The proof a click on Open in Folio must carry, per file; none when the button isn't offered.
+        keys = {f.name: opener.key(slug, f.name) for f in files} if opener.offered(request, m.project) else {}
+        return web.page(request, "issue", {"project": web.summary(request, m), "issue": detail, "files": files, "open_keys": keys,
                                       "event_days": web.event_days(request, events), "comments": comments})
+
+    @app.post("/p/{slug}/open-in-folio")
+    async def open_in_folio(request: Request, slug: str, name: str = "") -> JSONResponse:
+        """Ask the Folio on this computer to open a file whose button Minuit showed (minuit.openfile).
+        The only route that does anything; it changes no beads."""
+        opener: FileOpener = request.app.state.opener
+        m = web.visible(request).get(slug)
+        if m is None or not opener.offered(request, m.project):
+            raise HTTPException(404, "not found")
+        if not opener.from_own_page(request, slug, name):
+            raise HTTPException(403, "This page is from before Minuit restarted, or isn't Minuit's. Reload it and try again.")
+        file = await asyncio.to_thread(find_file, file_folders(m.project), name)
+        if file is None:
+            return JSONResponse({"asked": False, "message": "The file is no longer there."})
+        asked, message = await opener.ask(request.app.state.config.folio, file, m.project.root)
+        return JSONResponse({"asked": asked, "message": message})
 
     @app.get("/p/{slug}/explore/{issue_id}", response_class=HTMLResponse)
     async def explore_page(

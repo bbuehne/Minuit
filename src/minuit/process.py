@@ -97,12 +97,13 @@ else:
 
 
 def run(cmd: Sequence[str], *, cwd: Path | None = None, timeout_s: float,
-        env: dict[str, str] | None = None) -> subprocess.CompletedProcess[bytes]:
-    """Run `cmd` with no input and return its output. Raises subprocess.TimeoutExpired after
+        env: dict[str, str] | None = None, input: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
+    """Run `cmd`, with `input` or none on its standard input, and return its output. Raises subprocess.TimeoutExpired after
     ending the whole tree, or OSError when it could not be started."""
-    tree = _Tree(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    tree = _Tree(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL if input is None else subprocess.PIPE,
+                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        out, err = tree.proc.communicate(timeout=timeout_s)
+        out, err = tree.proc.communicate(input, timeout=timeout_s)
         return subprocess.CompletedProcess(cmd, tree.proc.returncode, out, err)
     except BaseException:
         tree.kill()

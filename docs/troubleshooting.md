@@ -289,6 +289,18 @@ Only for projects with [`publish_issues`](configuration.md#publish_issues). **Se
 - **"eponine-lists.json is damaged"**: Minuit no longer knows what it sent, so it stops. Delete the file to start again. A list you had turned off then stays in Eponine until 30 days after it was last sent.
 - **"not sent since Minuit started"** with no problem: the project itself isn't up to date yet. See its page.
 
+## Open in Folio
+
+Only with [`[folio]`](configuration.md#folio-open-a-file-in-folio-optional).
+
+- **No button.** It is on an issue's page only, for project files the issue names, and only when you open Minuit on the computer it runs on. **Settings** there says whether `proxy_port` or the program is missing. Team mirrors have no files.
+- **"Asked Folio", but nothing opens.** Look at Folio's window: it may be asking you, or say that it doesn't open this file that way. Folio never tells Minuit which. It doesn't open files that usually hold secrets, or projects on a network drive.
+- **"Folio isn't running, or it runs as administrator"**: start Folio normally. Minuit doesn't start it.
+- **"Folio doesn't take such requests now"**: in Folio, turn on **Settings > Connections > Programs may ask to open files**.
+- **"Folio is busy with another request"**: a question is still open in Folio, or you said No less than half a minute ago.
+- **"Folio gave no usable answer"**: Folio is older than 0.13, or didn't answer in time.
+- **"This page is from before Minuit restarted…"**: reload the page.
+
 ## Team projects
 
 Team setups are covered in the [teams guide](teams.md).

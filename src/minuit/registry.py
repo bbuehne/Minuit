@@ -228,6 +228,14 @@ class Eponine:
 
 
 @dataclass(frozen=True)
+class Folio:
+    """[folio]: ask the Folio on this computer to open a project's file (minuit.openfile)."""
+
+    ask_to_open: bool = False
+    program: Path | None = None  # None: found on PATH, or where Folio installs itself
+
+
+@dataclass(frozen=True)
 class Config:
     projects: tuple[Project, ...] = ()
     problems: tuple[ProjectProblem, ...] = ()  # entries left out, and why
@@ -242,6 +250,7 @@ class Config:
     auth: Auth = Auth()
     pwa: bool = False  # [features] pwa: the installable app and its offline copy
     eponine: Eponine | None = None  # None: off
+    folio: Folio = Folio()
     history_days: int | None = None  # how long change history is kept; None: until it is deleted
 
     @property
@@ -525,7 +534,8 @@ def _load(path: Path) -> Config:
         raise RegistryError(f"{path}: {problem}")
     return Config(projects=projects, problems=problems, bd=Path(bd) if bd else None, port=port, host=host, source=path,
                   proxy_port=proxy_port, auth=auth, pwa=_features(data.get("features"), path),
-                  eponine=_eponine(data.get("eponine"), path), history_days=history)
+                  eponine=_eponine(data.get("eponine"), path), folio=_folio(data.get("folio"), path),
+                  history_days=history)
 
 
 def is_loopback(host: str) -> bool:
@@ -604,6 +614,23 @@ def _eponine(raw: object, path: Path) -> Eponine | None:
         raise RegistryError(f"{path}: [eponine] waiting must be true or false")
     return Eponine(url=url.strip().rstrip("/"), readers=_readers(raw.get("readers", []), f"{path}: [eponine]"),
                    machine=machine.strip() if machine else None, waiting=waiting)
+
+
+def _folio(raw: object, path: Path) -> Folio:
+    if raw is None:
+        return Folio()
+    if not isinstance(raw, dict):
+        raise RegistryError(f"{path}: [folio] must be a table")
+    unknown = sorted(set(raw) - {"ask_to_open", "program"})
+    if unknown:
+        raise RegistryError(f"{path}: [folio] has no setting {', '.join(unknown)}; the settings are ask_to_open and program")
+    ask = raw.get("ask_to_open", False)
+    if not isinstance(ask, bool):
+        raise RegistryError(f"{path}: [folio] ask_to_open must be true or false")
+    program = raw.get("program")
+    if program is not None and (not isinstance(program, str) or not Path(program).is_absolute()):
+        raise RegistryError(f"{path}: [folio] program must be the full path of the folio program, in quotes")
+    return Folio(ask_to_open=ask, program=Path(program) if program else None)
 
 
 CLOUDFLARE_KEYS = {"team_domain"}

@@ -246,7 +246,7 @@ Folio will show an issue's title and state when an id such as `folio-d64.6` is h
 
 ### Copy path (minuit-wf1, owner 2026-12-23)
 
-The issue page lists the project's files that its text names (title, description, notes, close reason, comments), each with a button that copies the full path. It is the first of two ways to a document in Folio; the second, asking Folio to open the file, is minuit-zfv and not built.
+The issue page lists the project's files that its text names (title, description, notes, close reason, comments), each with a button that copies the full path. It is the first of two ways to a document in Folio; the second is [Open in Folio](#open-in-folio-minuit-zfv-owner-2026-12-23).
 
 - **Names are untrusted** (`files.py`). Only a relative name with an extension counts, and it is judged as text before the disk is touched, so an issue can't make this computer contact another one: no drive, network, device or stream names, no `..`, nothing under `.git` or `.beads`. A name with a space in it is missed.
 - **Links are not followed.** A name that leads through a symbolic link or a junction is left out, so nothing outside the project is listed. Files are looked up, never opened.
@@ -254,6 +254,17 @@ The issue page lists the project's files that its text names (title, description
 - **A browser that won't let a page copy** (the Claude desktop app's built-in one, seen 2026-12-23) gets the full path shown and selected instead, for Ctrl+C.
 - **This computer only.** A remote page has neither the button nor the path, and a mirror has no files.
 - **No project's folder in any remote answer:** `Web.for_reader` drops it from a project's summary and takes it out of error texts; a project Minuit can't watch gives a reader elsewhere no reason. Minuit's own files (config, data folder, bd) are still named on the remote Settings page.
+
+### Open in Folio (minuit-zfv, owner 2026-12-23)
+
+A button beside Copy path that asks the running Folio to open the file (`openfile.py`; off unless `[folio] ask_to_open = true`). It is the first thing Minuit does on the computer at a page's request, so the rules are stricter than for a page that only shows something.
+
+- **The protocol is Folio's ADR 0881:** `folio --ask-open`, one JSON line on standard input, one answer line. Only the answer line counts, not the exit code; an older Folio gives none. `file.asked` means that Folio took the request, not that a file opened, so Minuit says "Asked Folio". Checked 2026-12-23 with Folio 0.13.0: it answers in 0.3 to 0.4 s.
+- **Local and told apart for certain:** offered, and accepted, only for a request that isn't remote while the second listener (`proxy_port`) is in use. Without that, "local" rests on headers, which is enough for reading by the owner's decision but not for doing. Minuit can't check that the tunnel uses the port; the docs say so.
+- **From Minuit's own page:** POST; exactly one `Origin`, equal to the address asked; the `Host` port must be the one the request arrived on; `Sec-Fetch-Site`, if sent, must be `same-origin`; and a header with an HMAC over the project and file, made with a secret of this run. A page on another port of this computer is another origin and can't read it.
+- **The file is looked up again** by the rules of Copy path (`files.find_file`), so the key alone doesn't decide what is asked. The request names the project's root and the path in it, or, for a linked worktree outside the root, the folder the file was found in.
+- **The program** comes from `config.toml`, else an absolute folder on `PATH`, else Folio's own install folder; never the current folder, which `shutil.which` also searches on Windows.
+- **Left open:** another account on the same computer can load the local page, key included. Hence off by default and only for a computer with one user, as Folio's ADR asks.
 
 ### Feature tour (owner, 2026-12-12)
 
@@ -490,6 +501,7 @@ Questions the orchestrator should not decide alone. Ask the owner and record the
 | 2026-12-12 | Notifications? | Not yet: wait until the owner knows which moments are worth an alert. When built, start light (a desktop notification on the PC, or a hook to a service the person chooses, such as ntfy) before phone push, which needs the installable app and a browser push service. | Decision log |
 | 2026-12-12 | Milestones not in beads (docket q7) | Build the roadmap record as designed; off hold. | [Roadmap record](#roadmap-record-approved-and-built); bead minuit-4vf |
 | 2026-12-12 | Project insights page | Yes. Dismissed only from clear signals; neutral "added after work began" instead of a scope-creep verdict; core measures plus reopen rate, blocked time and a marked forecast. | [Project insights](#project-insights-approved-and-built-2026-12-12-epic-minuit-2g1); epic minuit-2g1 |
+| 2026-12-23 | May a page make Minuit do something on the computer? | One thing: ask Folio to open a project file. Off by default, local pages only, with `proxy_port`; Folio asks the person. Beads stay read-only. | [Open in Folio](#open-in-folio-minuit-zfv-owner-2026-12-23); bead minuit-zfv |
 
 ### Built with a default, owner not asked
 

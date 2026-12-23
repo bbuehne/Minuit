@@ -18,7 +18,7 @@ The steps below were done on Windows, with `cloudflared` as a Windows service. Y
    Use your own port if you changed it (see [`port`](configuration.md#port)).
 3. Leave the tunnel's **HTTP Host Header** setting alone. Minuit recognises a request from the tunnel by its host name and by the headers Cloudflare adds.
 
-As an extra safeguard you can set [`proxy_port`](configuration.md#proxy_port) in `config.toml`, restart Minuit, and route the tunnel to that port instead. Minuit then treats everything that arrives there as coming from outside, whatever its headers say.
+As an extra safeguard you can set [`proxy_port`](configuration.md#proxy_port) in `config.toml`, restart Minuit, and route the tunnel to that port instead. Minuit then treats everything that arrives there as coming from outside, whatever its headers say. [Open in Folio](configuration.md#folio-open-a-file-in-folio-optional) needs this.
 
 At this point, opening the hostname gives **Forbidden: remote access is not configured**. That is Minuit refusing the request, which is what you want until the next steps are done.
 

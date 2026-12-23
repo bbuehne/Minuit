@@ -20,7 +20,7 @@ For each project you register, Minuit reads:
 - **`.beads/interactions.jsonl`**, for who changed what. Minuit reads new lines only.
 - **The Dolt manifest file** under `.beads/embeddeddolt`. Minuit hashes its contents to notice changes. It does not parse your data from it.
 - **`.beads/dolt-server.port`**, for shared-server projects, to warn when a folder has fallen back to a private server.
-- **Whether files an issue names exist** in the project, for the Copy path buttons on the issue page, only when the page is opened on this computer. Minuit doesn't open them, and doesn't follow links.
+- **Whether files an issue names exist** in the project, for the Copy path and Open in Folio buttons on the issue page, only when the page is opened on this computer. Minuit doesn't open them, and doesn't follow links.
 
 Minuit also reads:
 
@@ -51,7 +51,7 @@ Minuit also prints its log to its console.
 
 ### The never-writes rule, and its one exception
 
-Minuit never writes to anyone's beads. Every bd command it runs carries `--readonly`, and none of its web pages or API routes runs a command that changes beads. Every page and API route is a read (HTTP GET). The one address that also accepts POST is the connector at `/mcp`, because its protocol sends each question that way; its tools only read.
+Minuit never writes to anyone's beads. Every bd command it runs carries `--readonly`, and none of its web pages or API routes runs a command that changes beads. Every page and API route is a read (HTTP GET), with two addresses that accept POST: the connector at `/mcp`, because its protocol sends each question that way (its tools only read), and [Open in Folio](#open-in-folio), which is off unless you turn it on and changes no beads.
 
 The one exception is a team mirror. Minuit makes the mirror itself, and only these two commands write to it:
 
@@ -59,6 +59,19 @@ The one exception is a team mirror. Minuit makes the mirror itself, and only the
 - `bd dolt pull`, to update it.
 
 Both refuse to run in any folder outside Minuit's `mirrors` folder. Minuit never pushes, so the team's remote is not changed. A test (`tests/test_mirrors.py`) checks that the remote's beads data is untouched.
+
+### Open in Folio
+
+Off by default. With [`[folio]` `ask_to_open = true`](configuration.md#folio-open-a-file-in-folio-optional), a click on an issue's page makes Minuit run `folio --ask-open`, which passes the project's folder and the file's name to the Folio running on this computer. It is the only thing Minuit does on your computer because a page asked, so:
+
+- Only a page opened on this computer has the button. Minuit refuses the request from anywhere else, and refuses it altogether while [`proxy_port`](configuration.md#proxy_port) isn't in use.
+- Each click carries a key that Minuit made for that one file and put only in its own page, and the browser must say that the click came from that page. Another web site can't read the key. Keys stop working when Minuit restarts.
+- The file must still be in the project, by the same rules as Copy path. Its name is sent to Folio as data, never as part of a command.
+- Folio decides, and asks you first. It doesn't tell Minuit whether the file opened.
+
+**What this can't stop:** any program or other user account on this computer can open Minuit's local page, and so could click the button. Use it only on a computer that you alone use. And if your tunnel points at `port` instead of `proxy_port`, Minuit is back to telling visitors apart by their headers.
+
+Nothing leaves your computer because of it.
 
 ## What leaves your computer
 
