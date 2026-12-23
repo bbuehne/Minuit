@@ -219,19 +219,24 @@ Optional (`[eponine]`; bead minuit-83b). The card shows a count and the most urg
 
 ### Issue list for Folio (draft, not built; minuit-bbn)
 
-Folio will show an issue's title and state when an id such as `folio-d64.6` is hovered in a document. The owner chose two sources, switchable in Folio's Settings (2026-12-23, Folio's q75): the repo's own `.beads/issues.jsonl`, which needs nothing from Minuit, and a list Minuit publishes to Eponine, for devices without a checkout or when fresher data is wanted. The format below is Minuit's proposal; Folio and Eponine have not agreed to it yet.
+Folio will show an issue's title and state when an id such as `folio-d64.6` is hovered in a document. The owner chose two sources, switchable in Folio's Settings (2026-12-23, Folio's q75): the repo's own `.beads/issues.jsonl`, which needs nothing from Minuit, and a list Minuit publishes to Eponine, for devices without a checkout or when fresher data is wanted. The format below is a draft: Eponine's session agreed to it as one (2026-12-23), Folio's has not answered yet, and the exact calls get settled when it is built. The owner has not approved Eponine's part.
 
 ```json
-{"format": 1, "project": {"id": "<beads project_id>", "name": "Folio"}, "asOf": "2026-12-23T16:43:15Z", "partial": false,
+{"format": 1, "name": "Folio", "asOf": "2026-12-23T16:43:15Z", "partial": false,
  "issues": [{"id": "folio-d64.6", "title": "Review comments the agent can read", "state": "in_progress"}]}
 ```
 
-- **Whole list, newest only.** Each publish replaces the last. An issue that is gone from beads is gone from the list. No descriptions, notes, people or links: a reader builds links itself. Readers ignore fields they don't know, so a later version can add one.
-- **`state`** is one of `open`, `in_progress`, `blocked`, `deferred`, `closed`. `blocked` is bd's answer, as everywhere in Minuit, and wins over `open` only. A project's own done statuses count as `closed`. A reader shows a state it doesn't know as plain text.
-- **`asOf`** is when bd last confirmed the data, not when it was sent. Minuit publishes at most once in 30 seconds when something changed, and once an hour otherwise, so an old `asOf` means the PC is off.
-- **Limits:** 5,000 issues, titles cut at 300 characters, 1 MiB in all. Over a limit, the closed issues changed longest ago go first and `partial` is true.
-- **Off by default, per project.** Titles leave the PC and reach Eponine's backups, so the owner turns it on project by project. Turning it off deletes the list from Eponine, not from backups already made. Mirrors of a team's beads are never published.
-- **Its own key,** which can publish lists and nothing else, apart from the see-only key. The `project_id` names a project and proves nothing: lists belong to a person.
+- **Whole list, newest only.** Each publish replaces the last. An issue that is gone from beads is gone from the list. No descriptions, notes, people or links: a reader builds links itself.
+- **The beads `project_id` is in the address only,** not in the body, so the two can't disagree.
+- **New fields:** readers ignore a field they don't know, but Eponine refuses it. So a new field goes into Eponine first, then Minuit.
+- **`state`** is one of `open`, `in_progress`, `blocked`, `deferred`, `closed`. `blocked` is bd's answer, as everywhere in Minuit, and wins over `open` only. A project's own done statuses count as `closed`. Eponine accepts any short lowercase word, and a reader shows a state it doesn't know as plain text, so a new state needs no release of either.
+- **`asOf`** is when bd last confirmed the data, not when it was sent. Minuit publishes at most once in 30 seconds when something changed, and once an hour otherwise. Eponine sends no "list changed" event when only `asOf` moved, so a reader fetches again when its own copy is over an hour old, and calls the list old only if the fresh copy is too (over two hours). It then says "Not updated since ...", not that the PC is off: Minuit may be stopped, offline or holding a revoked key.
+- **Order:** Eponine refuses a list whose `asOf` is older than the one it holds, so a late retry can't undo a newer list, and one more than a few minutes in the future, so a wrong clock can't block the lists after it.
+- **Clean before sending:** Eponine refuses the whole list for a control character, newline or text-direction override in a title, or for an id listed twice. Minuit removes these first.
+- **Limits:** 5,000 issues, titles cut at 300 characters (code points), 1 MiB in all, measured on the encoded request (UTF-8, not `\u` escapes). Over a limit, the closed issues changed longest ago go first and `partial` is true. A reader says an id is "not in the list", never that there is no such issue.
+- **Off by default, per project.** Titles leave the PC and reach Eponine's backups, so the owner turns it on project by project. Mirrors of a team's beads are never published.
+- **Turning it off** deletes the list from Eponine, not from backups already made. Minuit retries the delete until Eponine confirms it, also after a restart. Eponine deletes a list not refreshed for 30 days by itself, in case Minuit is removed without turning it off.
+- **Its own key,** which can publish and delete lists and nothing else, apart from the see-only key. Folio's key can only read lists: Eponine's event stream must send it list events and nothing of the Docket. The `project_id` names a project and proves nothing: lists belong to a person.
 
 ### Feature tour (owner, 2026-12-12)
 
