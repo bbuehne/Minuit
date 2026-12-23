@@ -217,6 +217,22 @@ Optional (`[eponine]`; bead minuit-83b). The card shows a count and the most urg
 - **Who sees it:** the items are one person's own, so from elsewhere only `[eponine] readers` see them, and the default is nobody. This is chosen by Minuit's orchestrator, not asked.
 - **Failure is said, not hidden:** while Eponine can't be reached the last items stay, with a line saying so; a refused key drops them.
 
+### Issue list for Folio (draft, not built; minuit-bbn)
+
+Folio will show an issue's title and state when an id such as `folio-d64.6` is hovered in a document. The owner chose two sources, switchable in Folio's Settings (2026-12-23, Folio's q75): the repo's own `.beads/issues.jsonl`, which needs nothing from Minuit, and a list Minuit publishes to Eponine, for devices without a checkout or when fresher data is wanted. The format below is Minuit's proposal; Folio and Eponine have not agreed to it yet.
+
+```json
+{"format": 1, "project": {"id": "<beads project_id>", "name": "Folio"}, "asOf": "2026-12-23T16:43:15Z", "partial": false,
+ "issues": [{"id": "folio-d64.6", "title": "Review comments the agent can read", "state": "in_progress"}]}
+```
+
+- **Whole list, newest only.** Each publish replaces the last. An issue that is gone from beads is gone from the list. No descriptions, notes, people or links: a reader builds links itself. Readers ignore fields they don't know, so a later version can add one.
+- **`state`** is one of `open`, `in_progress`, `blocked`, `deferred`, `closed`. `blocked` is bd's answer, as everywhere in Minuit, and wins over `open` only. A project's own done statuses count as `closed`. A reader shows a state it doesn't know as plain text.
+- **`asOf`** is when bd last confirmed the data, not when it was sent. Minuit publishes at most once in 30 seconds when something changed, and once an hour otherwise, so an old `asOf` means the PC is off.
+- **Limits:** 5,000 issues, titles cut at 300 characters, 1 MiB in all. Over a limit, the closed issues changed longest ago go first and `partial` is true.
+- **Off by default, per project.** Titles leave the PC and reach Eponine's backups, so the owner turns it on project by project. Turning it off deletes the list from Eponine, not from backups already made. Mirrors of a team's beads are never published.
+- **Its own key,** which can publish lists and nothing else, apart from the see-only key. The `project_id` names a project and proves nothing: lists belong to a person.
+
 ### Feature tour (owner, 2026-12-12)
 
 - **On demand only.** The owner asked for a way for people to learn about features: look at which features are in use and, when asked, recommend others that could be useful. It never appears unasked and never watches usage: the Tour page (`/tour`, linked from Settings) and the companion mod's `/minuit tour` (the owner's main interest) show it when opened.
