@@ -96,7 +96,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
             listening_proxy_port=state.proxy_port,
             listening_host=state.listen_host, bd_path=bd_path, bd_error=bd_error,
             bd_versions=versions, tested_bd_versions=TESTED_BD_VERSIONS, environ=os.environ,
-            elsewhere=getattr(request.state, "remote", True),
+            elsewhere=getattr(request.state, "remote", True), issue_lists=state.issue_lists,
         )
         return web.page(request, "settings", {"settings": data})
 

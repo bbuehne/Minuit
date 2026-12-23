@@ -90,6 +90,7 @@ class Project:
     # Who may read it from elsewhere: emails, or "*@domain" for everyone at a domain.
     # Empty: everyone who gets past [auth]. Requests on this computer always may.
     readers: tuple[str, ...] = ()
+    publish_issues: bool = False  # send its issues' ids, titles and states to Eponine (minuit.issuelists)
     root: str = ""  # its root folder by the rule shared with Eponine (minuit.identity); "" for a mirror
 
     def readable_by(self, user: str | None) -> bool:
@@ -131,6 +132,7 @@ class ProjectProblem:
     name: str
     message: str
     readers: tuple[str, ...] | None = None  # None: its readers setting can't be read either
+    publish_issues: bool = False  # it asks for its issue list in Eponine, or may
 
     @property
     def slug(self) -> str:
@@ -211,13 +213,15 @@ class Auth:
 
 @dataclass(frozen=True)
 class Eponine:
-    """[eponine]: read what waits for the owner in Eponine (minuit.eponine)."""
+    """[eponine]: read what waits for the owner in Eponine (minuit.eponine), and where projects
+    with publish_issues send their issue lists (minuit.issuelists)."""
 
     url: str  # no trailing slash
     # Who may see the items from elsewhere. Unlike a project's readers, empty means nobody:
     # they are one person's own questions. This computer always may.
     readers: tuple[str, ...] = ()
     machine: str | None = None  # this computer's name in Eponine, when it isn't the system's
+    waiting: bool = True  # False: don't read what waits; the section is for issue lists only
 
     def readable_by(self, user: str | None) -> bool:
         return bool(self.readers) and may_read(self.readers, user)
@@ -367,7 +371,8 @@ def _projects(entries: list[dict], base: Path) -> tuple[tuple[Project, ...], tup
                 readers = _readers(entry.get("readers", []), where)
             except RegistryError:
                 readers = None
-            problems.append(ProjectProblem(name, message, readers))
+            problems.append(ProjectProblem(name, message, readers, publish_issues="remote" not in entry
+                                           and entry.get("publish_issues", False) is not False))
         taken.add(slug_of(name))
     return tuple(good), tuple(problems)
 
@@ -427,6 +432,12 @@ def _project(entry: dict, index: int, base: Path) -> Project:
     poll = _seconds(entry, "poll_seconds", DEFAULT_POLL_SECONDS, 1, 3600, where)
     readers = _readers(entry.get("readers", []), where)
     pull = _seconds(entry, "pull_seconds", DEFAULT_PULL_SECONDS, 10, 86400, where)
+    publish_issues = entry.get("publish_issues", False)
+    if not isinstance(publish_issues, bool):
+        raise RegistryError(f"{where}: publish_issues must be true or false")
+    if publish_issues and remote:
+        raise RegistryError(f"{where}: publish_issues can't be used with remote: a team's issues are not "
+                            "Minuit's to send")
 
     server: str | None = None
     port: int | None = None
@@ -453,6 +464,7 @@ def _project(entry: dict, index: int, base: Path) -> Project:
         remote=remote,
         pull_seconds=pull,
         readers=readers,
+        publish_issues=publish_issues,
         root="" if remote else project_root(path),
     )
 
@@ -575,11 +587,11 @@ def _eponine(raw: object, path: Path) -> Eponine | None:
         return None
     if not isinstance(raw, dict):
         raise RegistryError(f"{path}: [eponine] must be a table")
-    unknown = sorted(set(raw) - {"url", "readers", "machine"})
+    unknown = sorted(set(raw) - {"url", "readers", "machine", "waiting"})
     if unknown:
         # A key pasted here must not be repeated on the page, so only the setting's name is said.
         raise RegistryError(f"{path}: [eponine] has no setting {', '.join(unknown)}; the settings are machine, "
-                            "readers and url (the key goes in the file eponine.key)")
+                            "readers, url and waiting (the key goes in the file eponine.key)")
     url = raw.get("url")
     if not isinstance(url, str) or not _keys_url(url.strip()) or urlsplit(url.strip()).query:
         raise RegistryError(f"{path}: [eponine] url must be Eponine's https:// address "
@@ -587,8 +599,11 @@ def _eponine(raw: object, path: Path) -> Eponine | None:
     machine = raw.get("machine")
     if machine is not None and (not isinstance(machine, str) or not machine.strip()):
         raise RegistryError(f"{path}: [eponine] machine must be this computer's name in Eponine")
+    waiting = raw.get("waiting", True)
+    if not isinstance(waiting, bool):
+        raise RegistryError(f"{path}: [eponine] waiting must be true or false")
     return Eponine(url=url.strip().rstrip("/"), readers=_readers(raw.get("readers", []), f"{path}: [eponine]"),
-                   machine=machine.strip() if machine else None)
+                   machine=machine.strip() if machine else None, waiting=waiting)
 
 
 CLOUDFLARE_KEYS = {"team_domain"}

@@ -284,4 +284,6 @@ class Web:
         # The owner's own queue: whether it is on is for those who may see it.
         if getattr(request.state, "remote", True) and self.eponine_for(request) is None:
             result = result.without("eponine")
+        if getattr(request.state, "remote", True):  # shown on this computer only, as on the settings page
+            result = result.without("issue_lists")
         return result

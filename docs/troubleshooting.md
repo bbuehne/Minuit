@@ -276,6 +276,19 @@ Minuit can't read your queue. The message says why, and Settings shows the same.
 - The session's project folder must be the repo Minuit watches, or a worktree of it.
 - From another device, you must be in [`[eponine]` `readers`](configuration.md#eponine-readers).
 
+## Issue lists in Eponine
+
+Only for projects with [`publish_issues`](configuration.md#publish_issues). **Settings**, opened on the computer Minuit runs on, shows each list and any problem. Minuit keeps trying.
+
+- **"no key yet"**: save a key with the scope `lists:publish` as `eponine-lists.key` in the folder the message names. The see-only key in `eponine.key` doesn't work here.
+- **"it needs the scope lists:publish"**: the file holds another kind of key. Issue one with `--kind client --scopes lists:publish`.
+- **"the list is from the future"**: this computer's clock is more than 5 minutes ahead. Set it right.
+- **"holds a newer list for this project"**: another computer with your key publishes the same project, or Eponine already keeps 100 lists. Turn `publish_issues` off on one of the computers.
+- **"being deleted" stays**: Eponine can't be reached or refuses the key. Minuit needs a working `eponine-lists.key` to delete a list.
+- **"kept for now"**: a project that asks for its list can't be read, such as one on an offline drive, so Minuit can't tell whose list this is and deletes nothing.
+- **"eponine-lists.json is damaged"**: Minuit no longer knows what it sent, so it stops. Delete the file to start again. A list you had turned off then stays in Eponine until 30 days after it was last sent.
+- **"not sent since Minuit started"** with no problem: the project itself isn't up to date yet. See its page.
+
 ## Team projects
 
 Team setups are covered in the [teams guide](teams.md).

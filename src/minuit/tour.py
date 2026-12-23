@@ -258,7 +258,7 @@ def tour(config: Config, projects: list[ProjectFacts], listening_host: str | Non
               "See Minuit from your phone or another computer, through a tunnel with a sign-in in front.",
               DOCS + "docs/remote-access.md")
 
-    if config.eponine:
+    if config.eponine and config.eponine.waiting:
         c.add("in_use", "eponine", "What waits for you ([eponine])",
               "Minuit reads your queue in Eponine and shows each project's waiting questions and tasks to you.",
               CONFIG + "#eponine-what-waits-for-you-optional")
@@ -266,6 +266,16 @@ def tour(config: Config, projects: list[ProjectFacts], listening_host: str | Non
         c.add("available", "eponine", "What waits for you ([eponine])",
               "If your sessions queue questions with CC-Docket through an Eponine server, each project's card "
               "can show how many wait for you.", CONFIG + "#eponine-what-waits-for-you-optional")
+
+    publishing = [f for f in projects if f.project.publish_issues]
+    for f in publishing:
+        c.add("in_use", "issue_lists", "Issue lists in Eponine (publish_issues)",
+              "Issue ids, titles and states are sent to Eponine, for programs that show what an issue id means.",
+              CONFIG + "#publish_issues", f.name)
+    if config.eponine and not publishing:
+        c.add("available", "issue_lists", "Issue lists in Eponine (publish_issues)",
+              "Minuit can send a project's issue ids, titles and states to your Eponine server, so a program "
+              "such as Folio can show what an issue id in a document means.", CONFIG + "#publish_issues")
 
     c.add("unknown", "pages", "Insights, People, Search and the issue explorer",
           "Always there. Minuit doesn't keep track of which pages anyone opens. Insights (on each project page) "

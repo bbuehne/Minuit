@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from minuit.eponine import EponineClient
+from minuit.issuelists import ListPublisher
 from minuit.registry import (
     DEFAULT_HOST,
     DEFAULT_POLL_SECONDS,
@@ -98,6 +99,10 @@ def _project(p: Project, elsewhere: bool = False) -> ProjectSettings:
                         "stale_minutes"))
     rows.append(Setting("readers", ", ".join(p.readers) or "everyone who gets in", not p.readers, "readers",
                         "who sees it from another computer; this computer sees every project"))
+    if not p.remote and not elsewhere:  # whether the owner uses Eponine is not told to other readers
+        rows.append(Setting("publish_issues", "on" if p.publish_issues else "off", not p.publish_issues,
+                            "publish_issues",
+                            "its issues' ids, titles and states are sent to Eponine" if p.publish_issues else None))
     if p.mode == "server":
         rows.append(Setting("poll_seconds", _seconds(p.poll_seconds), p.poll_seconds == DEFAULT_POLL_SECONDS,
                             "poll_seconds", note=f"shared Dolt server {p.server}" if p.server else None))
@@ -121,6 +126,7 @@ def settings_page(
     tested_bd_versions: tuple[str, ...],
     environ: Mapping[str, str],
     eponine: EponineClient | None = None,
+    issue_lists: ListPublisher | None = None,
     elsewhere: bool = False,  # the reader is on another device: leave out the projects' folders
 ) -> SettingsPage:
     if environ.get("MINUIT_CONFIG"):
@@ -241,6 +247,15 @@ def settings_page(
                     "who sees the waiting items from another computer"),
         ], anchor="eponine-what-waits-for-you-optional",
             note="What waits for you in Eponine, shown on each project's card and page. Minuit only reads it."))
+
+    if issue_lists is not None and issue_lists.in_use and not elsewhere:
+        sections.append(Section("Issue lists in Eponine", [
+            Setting("key file", str(issue_lists.key_file), note="the key itself is never shown"),
+            Setting("problem", issue_lists.error or "none", note="Minuit keeps trying" if issue_lists.error else None),
+            *(Setting(line.name, line.value, note=line.note) for line in issue_lists.lines()),
+        ], anchor="publish_issues",
+            note="The ids, titles and states of these projects' issues, sent to Eponine for programs that show "
+                 "what an issue id means. Turning publish_issues off deletes a project's list there."))
 
     environment = [
         Setting(name, environ[name] if environ.get(name) else "not set", not environ.get(name),

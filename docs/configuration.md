@@ -222,6 +222,38 @@ For `remote` projects only: how often Minuit pulls the team's latest beads into 
 - Default: `60`
 - Allowed: 10 to 86400 seconds
 
+### `publish_issues`
+
+Send the project's issue list to your [Eponine](#eponine-what-waits-for-you-optional) server, so that a program such as Folio can show the title and state behind an issue id in a document.
+
+```toml
+[[project]]
+path = "C:/path/to/your-repo"
+publish_issues = true
+```
+
+- Default: `false`. Must be `true` or `false`.
+- **What is sent:** the project's name and beads `project_id`, each issue's id, title and state, and the time bd last confirmed them. No descriptions, notes, comments, links or names of people. Titles can hold private things: they leave this computer, and Eponine's backups keep them.
+- **When:** when something in the list changed, at most every 30 seconds, and once an hour otherwise.
+- **Turning it off** (`false`, or removing the project or the `[eponine]` section) deletes the list from Eponine, but not from backups already made. Minuit tries again until Eponine confirms it, also after a restart, so keep the key file until Settings no longer lists the project as "being deleted".
+- **Not for team mirrors:** a project with `remote` can't use it, and Minuit doesn't watch a project that has both.
+
+To set it up:
+
+1. Issue a key that can publish and delete lists and do nothing else. On the Eponine page's **keys** page, or on the server:
+
+   ```
+   uv run eponine key add <your name> --kind client --scopes lists:publish --label "Minuit issue lists"
+   ```
+
+2. Save the key, and nothing else, as `eponine-lists.key` in Minuit's folder (`%USERPROFILE%\.minuit` on Windows, `~/.minuit` elsewhere, or `MINUIT_HOME`). It is a different key from `eponine.key`, which only sees your queue.
+3. Give Eponine's address in an [`[eponine]`](#eponine-what-waits-for-you-optional) section, and add `publish_issues = true` to each project you want. If you want issue lists only, also set [`waiting`](#waiting)` = false` there.
+4. Open **Settings** on this computer. "Issue lists in Eponine" shows when each list was last sent, and any problem.
+
+At most 5,000 issues and 1 MiB fit in a list. Above that Minuit leaves out the closed issues that changed longest ago and marks the list as partial.
+
+If you change Eponine's `url`, Minuit doesn't contact the old address again, so a list left there stays until Eponine deletes it, 30 days after it was last sent. To delete it at once, turn `publish_issues` off before you change the address.
+
 ### `readers`
 
 Who may see this project from another computer, by the email they signed in with. Use it when one Minuit serves several teams, so each person sees only their own team's projects.
@@ -404,7 +436,7 @@ Whether Minuit can be installed as an app (a PWA) and shows the last state it sa
 
 ## `[eponine]`: what waits for you (optional)
 
-[Eponine](https://github.com/bbuehne/eponine) is a server that keeps the questions and tasks your Claude Code sessions queue for you with CC-Docket. With this section, each project's card shows how many wait for you and the most urgent one's title, and the project's page shows them in full. Minuit only reads the queue; you answer in Eponine. Without this section, Minuit never contacts Eponine.
+[Eponine](https://github.com/bbuehne/eponine) is a server that keeps the questions and tasks your Claude Code sessions queue for you with CC-Docket. With this section, each project's card shows how many wait for you and the most urgent one's title, and the project's page shows them in full. Minuit only reads the queue; you answer in Eponine. The same section gives the address for [`publish_issues`](#publish_issues), which is off unless a project turns it on. Without this section, Minuit contacts Eponine only to delete issue lists it sent before.
 
 ```toml
 [eponine]
@@ -440,6 +472,12 @@ Who sees the waiting items when they open Minuit from another device: a list of 
 ### `machine`
 
 This computer's name in Eponine, if Minuit gets it wrong. Default: the system's own name, as CC-Docket sends it. The Settings page says so when Eponine has running sessions but none on this computer.
+
+### `waiting`
+
+Whether to read what waits for you. Set it to `false` to use the section only for [`publish_issues`](#publish_issues); Minuit then needs no `eponine.key`.
+
+- Default: `true`. Must be `true` or `false`.
 
 ## Environment variables
 

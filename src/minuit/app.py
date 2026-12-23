@@ -19,6 +19,8 @@ from minuit import api, connector, pages_across, pages_project
 from minuit.access import AccessGuard, anonymous_access_warning, gate_for
 from minuit.eponine import KEY_FILE, EponineClient
 from minuit.hub import Hub
+from minuit.issuelists import KEY_FILE as LISTS_KEY_FILE
+from minuit.issuelists import RECORD_FILE, ListPublisher
 from minuit.projects import Projects, file_digest
 from minuit.projects import watch_config as watch_config_file
 from minuit.registry import (
@@ -97,6 +99,10 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
         eponine = EponineClient(cfg.data_dir / KEY_FILE, changed=lambda: hub.publish({"type": "waiting"}))
         app.state.eponine = eponine
         await eponine.apply(cfg.eponine)
+        lists = ListPublisher(cfg.data_dir / LISTS_KEY_FILE, cfg.data_dir / RECORD_FILE,
+                              monitors=lambda: list(projects.monitors.values()))
+        app.state.issue_lists = lists
+        await lists.apply(cfg)
 
         async def config_changed(new: Config | None, error: str | None) -> None:
             problem = network_anonymity_problem(new.auth, listen_host) if new is not None else None
@@ -120,6 +126,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
                 app.state.auth_gate = gate_for(new.auth, network, proxy_port)
                 app.state.config_error = await projects.apply(new)
                 await eponine.apply(new.eponine)
+                await lists.apply(new)
             hub.publish({"type": "resync"})  # open pages reload and show the new project list
 
         stop = asyncio.Event()
@@ -135,6 +142,7 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
             await asyncio.gather(listener, return_exceptions=True)
             if watcher is not None:
                 await asyncio.gather(watcher, return_exceptions=True)
+            await lists.stop()
             await eponine.stop()
             await projects.stop()
             store.close()

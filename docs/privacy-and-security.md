@@ -6,7 +6,7 @@ This page says what Minuit reads, what it writes, what leaves your computer, and
 
 - Minuit **reads** your beads through `bd --readonly`, plus a few files in each repo's `.beads` folder and the companion mod's heartbeat files.
 - Minuit **writes** only in its own folder: `%USERPROFILE%\.minuit` on Windows, `~/.minuit` elsewhere (or `MINUIT_HOME`). It never writes to anyone's beads.
-- **Nothing leaves your computer by default.** Traffic leaves only for features you turn on: team mirrors, shared Dolt servers, Eponine, and remote access through Cloudflare.
+- **Nothing leaves your computer by default.** Traffic leaves only for features you turn on: team mirrors, shared Dolt servers, Eponine (issue titles go there only for projects you choose), and remote access through Cloudflare.
 - bd's usage metrics are **turned off** for the bd commands Minuit runs.
 - Minuit **listens on `127.0.0.1` only** unless you set [`host`](configuration.md#host). Other machines can reach it only through a Cloudflare Tunnel or proxy you set up, and then only with a valid Cloudflare Access token, unless you turn that check off (`required = false`).
 - Text written by agents (titles, descriptions, notes, close reasons) is treated as **untrusted** and escaped before it is shown.
@@ -28,6 +28,7 @@ Minuit also reads:
 - **Heartbeat files** in its `heartbeats` folder, written by the [companion mod](#the-companion-mod) if you use it.
 - **Roadmap records** in its `roadmaps` folder, if you asked for one with the companion mod's `/minuit roadmap`. Minuit only reads them.
 - **`eponine.key`** in its folder, and what waits for you in Eponine, only with an [`[eponine]`](configuration.md#eponine-what-waits-for-you-optional) section. The key is never logged or shown. The items are kept in memory, not in the history database.
+- **`eponine-lists.key`** in its folder, only to send or delete [issue lists](configuration.md#publish_issues). It is never logged or shown.
 
 A note on bd: Minuit relies on bd's `--readonly` flag. Even on read-only commands, bd touches the timestamp of the Dolt manifest file, but not its contents (recorded in [the design doc](design.md), "Change signals").
 
@@ -37,6 +38,7 @@ Minuit writes only inside its own folder. With the default location that is `%US
 
 | What | Where | What it holds |
 |---|---|---|
+| Issue lists sent | `eponine-lists.json` | Only with [`publish_issues`](configuration.md#publish_issues): which projects' lists Eponine may hold (address, `project_id`, name, day last sent), so they can be deleted later. |
 | History database | `minuit.db` | For each project, the last copy of what bd listed (issue titles, descriptions, notes, statuses, dependencies), and the history of changes the feed shows (old and new values, who made them, close reasons). Change history is kept until you delete it, including after you remove a project, unless you set [`history_days`](configuration.md#history_days). |
 | Heartbeats | `heartbeats/` | Minuit reads these files and tidies them: past 256 KB it renames a file, reads the rest and deletes it. It also deletes stored heartbeats of issues closed more than a day ago. |
 | Team mirrors | `mirrors/<name>-<code>/` | Only for projects registered with `remote`. A full copy of that team's beads, made by Minuit with `bd init --remote` and kept current with `bd dolt pull`. |
@@ -71,6 +73,7 @@ Traffic leaves your computer only in these cases:
 | You set up Cloudflare Access (`[auth]` or `[access]`) | Minuit fetches your Cloudflare Access team's public signing keys from `https://<team_domain>/cdn-cgi/access/certs`, to check tokens. It fetches them when the first remote request arrives, keeps them for up to an hour, and fetches again when Cloudflare rotates its keys. Nothing about you or your data is sent in that request. |
 | You set up another sign-in service (`provider = "jwt"`) | Minuit fetches the service's public signing keys from the `jwks_url` you give, in the same way: on the first remote request, kept for up to an hour, fetched again for a key it hasn't seen. Nothing about you or your data is sent. |
 | You add an `[eponine]` section | Minuit asks the Eponine server at your `url` for your queue, with your key, and keeps one connection open to hear of changes. It only reads: every request is a GET. It does not follow redirects, so the key goes to that address only. |
+| You set `publish_issues = true` on a project | Minuit sends that project's name and `project_id`, and every issue's id, title and state, to the Eponine server at your `url`, when they change and once an hour. No descriptions, notes, comments or names of people. It uses a separate key that can only publish and delete lists, and does not follow redirects. Turning it off deletes the list there, but not from Eponine's backups. Team mirrors are never sent. |
 | You use remote access | Your pages travel through your Cloudflare Tunnel and Cloudflare's network to your browser. That traffic is between you and Cloudflare; see [Who can reach Minuit](#who-can-reach-minuit). |
 
 Installing or updating Minuit with `uv` downloads packages. That is uv's traffic, not Minuit's.
@@ -152,6 +155,7 @@ The mod never runs bd and never writes into beads.
 - **A team mirror:** remove the project from `config.toml`, then delete its folder under `mirrors`.
 - **Heartbeats:** delete the files in `heartbeats`.
 - **A roadmap record:** delete its file in `roadmaps`. The card then shows epics only.
+- **Issue lists in Eponine:** set `publish_issues = false`, and wait until Settings no longer lists the project under "Issue lists in Eponine". Then delete `eponine-lists.key` and revoke that key. Eponine's backups still hold the list until they expire. If you remove Minuit without this step, Eponine deletes a list 30 days after it was last sent.
 - **The Eponine key:** remove the `[eponine]` section, delete `eponine.key`, and revoke the key in Eponine.
 - **On a phone or other device:** uninstall the app or clear the site's data.
 

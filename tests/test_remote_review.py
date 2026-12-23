@@ -182,6 +182,10 @@ def test_the_tour_does_not_tell_others_about_eponine(client):  # noqa: F811
     client.app.state.config = replace(client.app.state.config, eponine=Eponine("https://docket.example.com"))
     assert "eponine" not in client.get("/api/tour", headers=ALICE).text.lower()
     assert "eponine" in client.get("/api/tour").text.lower()
+    for m in client.app.state.monitors.values():
+        m.project = replace(m.project, publish_issues=True)
+    assert "eponine" not in client.get("/api/tour", headers=ALICE).text.lower()
+    assert "publish_issues" in client.get("/api/tour").text
 
 
 def test_a_long_search_is_cut_short(client):  # noqa: F811

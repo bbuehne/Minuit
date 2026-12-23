@@ -3,7 +3,8 @@
 Eponine keeps the questions and tasks that Claude Code sessions queue for a person
 (CC-Docket sends them). With an [eponine] section in config.toml, Minuit reads that
 person's queue with a key that may only see it, and shows each project's waiting items
-on its card and page. It asks nothing else, and never answers: every call is a GET.
+on its card and page. It asks nothing else, and never answers: every call here is a GET.
+(Publishing issue lists, which does send, is apart from this: minuit.issuelists.)
 
 - The key is in a file of its own (`eponine.key` in Minuit's folder), never in
   config.toml, and is never logged or shown.
@@ -119,11 +120,11 @@ def machine_name() -> str:
     return name or socket.gethostname()
 
 
-def read_key(path: Path) -> str:
+def read_key(path: Path, kind: str = "see-only") -> str:
     try:
         key = path.read_text(encoding="utf-8-sig").strip()
     except FileNotFoundError:
-        raise EponineError(f"no key yet: put a see-only Eponine key in {path}") from None
+        raise EponineError(f"no key yet: put a {kind} Eponine key in {path}") from None
     except UnicodeDecodeError:
         raise EponineError(f"{path} is not UTF-8 text; save it as UTF-8") from None
     except OSError as exc:
@@ -220,6 +221,8 @@ class EponineClient:
 
     async def apply(self, settings: Eponine | None) -> None:
         """Start, stop or restart to match config.toml."""
+        if settings is not None and not settings.waiting:
+            settings = None
         if settings == self.settings:
             return
         await self.stop()
