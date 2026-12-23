@@ -217,9 +217,9 @@ Optional (`[eponine]`; bead minuit-83b). The card shows a count and the most urg
 - **Who sees it:** the items are one person's own, so from elsewhere only `[eponine] readers` see them, and the default is nobody. This is chosen by Minuit's orchestrator, not asked.
 - **Failure is said, not hidden:** while Eponine can't be reached the last items stay, with a line saying so; a refused key drops them.
 
-### Issue list for Folio (draft, not built; minuit-bbn)
+### Issue list for Folio (Minuit's part not built; minuit-bbn)
 
-Folio will show an issue's title and state when an id such as `folio-d64.6` is hovered in a document. The owner chose two sources, switchable in Folio's Settings (2026-12-23, Folio's q75): the repo's own `.beads/issues.jsonl`, which needs nothing from Minuit, and a list Minuit publishes to Eponine, for devices without a checkout or when fresher data is wanted. The format below is a draft: Eponine's and Folio's sessions agreed to it as one (2026-12-23), and the exact calls get settled when it is built. The owner has not approved Eponine's part or the privacy text.
+Folio will show an issue's title and state when an id such as `folio-d64.6` is hovered in a document. The owner chose two sources, switchable in Folio's Settings (2026-12-23, Folio's q75): the repo's own `.beads/issues.jsonl`, which needs nothing from Minuit, and a list Minuit publishes to Eponine, for devices without a checkout or when fresher data is wanted. Eponine's and Folio's sessions agreed to the format below (2026-12-23), and Eponine's session reports its part approved by the owner, built and live, tested only by Eponine's own tests. Minuit's part waits for the owner's go-ahead.
 
 ```json
 {"format": 1, "name": "Folio", "asOf": "2026-12-23T16:43:15Z", "partial": false,
@@ -237,7 +237,8 @@ Folio will show an issue's title and state when an id such as `folio-d64.6` is h
 - **Off by default, per project.** Titles leave the PC and reach Eponine's backups, so the owner turns it on project by project. Mirrors of a team's beads are never published.
 - **Turning it off** deletes the list from Eponine, not from backups already made. Minuit retries the delete until Eponine confirms it, also after a restart. Eponine deletes a list not refreshed for 30 days by itself, in case Minuit is removed without turning it off.
 - **Its own key,** which can publish and delete lists and nothing else, apart from the see-only key. Folio's key can only read lists: Eponine's event stream must send it list events and nothing of the Docket. The `project_id` names a project and proves nothing: lists belong to a person.
-- **Open: which project a document belongs to.** On a PC with the repository Folio reads the `project_id` from `.beads/metadata.json`; on iOS there is no checkout. Minuit's suggestion, not agreed: Eponine lets Folio's key ask which lists it can read (`project_id` and `name`), and the person picks one by name.
+- **Which project a document belongs to.** On a PC with the repository Folio reads the `project_id` from `.beads/metadata.json`. Elsewhere the person picks a list by `name`: `GET /v1/issue-lists` gives a reader each list's `project`, `name` and `asOf`.
+- **The calls,** as Eponine's session described them (its `schema/v1/docket.d.ts` is the reference; check it before building). `PUT /v1/issue-lists/{project_id}` answers `{"project", "changed"}`, with `changed` false when only `asOf` moved. `DELETE` on the same address gives the same answer when there is no list. 409: `asOf` is older than the list held, or the person already has 100 lists. 400: `asOf` is more than 5 minutes ahead. 422: a bad or unknown field, or an id twice. An id has up to 100 characters from `A-Za-z0-9._:-`, a state up to 40, and `asOf` is UTC ending in `Z`. The key's scope is `lists:publish`.
 
 ### Copy path (minuit-wf1, owner 2026-12-23)
 
