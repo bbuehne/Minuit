@@ -20,6 +20,7 @@ For each project you register, Minuit reads:
 - **`.beads/interactions.jsonl`**, for who changed what. Minuit reads new lines only.
 - **The Dolt manifest file** under `.beads/embeddeddolt`. Minuit hashes its contents to notice changes. It does not parse your data from it.
 - **`.beads/dolt-server.port`**, for shared-server projects, to warn when a folder has fallen back to a private server.
+- **Whether files an issue names exist** in the project, for the Copy path buttons on the issue page, only when the page is opened on this computer. Minuit doesn't open them, and doesn't follow links.
 
 Minuit also reads:
 

@@ -5,11 +5,13 @@ insights, issues and explorer.
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from minuit import charts, insights, views
+from minuit.files import NamedFile, named_files
 from minuit.web import RECENT_EVENTS, NoDataYet, Web
 
 BOARD_COLUMNS = [("ready", "Ready"), ("in_progress", "In progress"), ("blocked", "Blocked"),
@@ -23,7 +25,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
         one asked for as soon as there is data (live.js, data-waits)."""
         if request.url.path.startswith("/api/"):
             return JSONResponse({"detail": exc.detail}, 503)
-        response = web.page(request, "loading", {"project": exc.monitor.summary()})
+        response = web.page(request, "loading", {"project": web.summary(request, exc.monitor)})
         response.status_code = 503
         return response
 
@@ -52,7 +54,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
         return web.page(request, "project", {
             "p": await web.project_item(request, m, full=True),
             "eponine": web.eponine_for(request),
-            "project": m.summary(),
+            "project": web.summary(request, m),
             "event_days": web.event_days(request, await asyncio.to_thread(
                 request.app.state.store.events, slug, None, RECENT_EVENTS)),
         })
@@ -61,7 +63,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
     async def board_page(request: Request, slug: str) -> HTMLResponse:
         m = web.monitor_for(request, slug)
         b = views.board(m.loaded_graph, m.project.lane_prefixes)
-        return web.page(request, "board", {"project": m.summary(), "board": b, "columns": BOARD_COLUMNS})
+        return web.page(request, "board", {"project": web.summary(request, m), "board": b, "columns": BOARD_COLUMNS})
 
     @app.get("/p/{slug}/insights", response_class=HTMLResponse)
     async def insights_page(request: Request, slug: str, range: str = insights.DEFAULT_RANGE) -> HTMLResponse:
@@ -69,7 +71,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
         m = web.monitor_for(request, slug)
         status_events = await asyncio.to_thread(request.app.state.store.status_events, slug)
         data = insights.insights(m.loaded_graph, status_events, range_key=range, dismissed_label=m.project.dismissed_label)
-        return web.page(request, "insights", {"project": m.summary(), "data": data, "charts": charts.for_insights(data)})
+        return web.page(request, "insights", {"project": web.summary(request, m), "data": data, "charts": charts.for_insights(data)})
 
     @app.get("/p/{slug}/issues/{issue_id}", response_class=HTMLResponse)
     async def issue_page(request: Request, slug: str, issue_id: str) -> HTMLResponse:
@@ -79,7 +81,14 @@ def add_routes(app: FastAPI, web: Web) -> None:
             raise HTTPException(404, f"no issue {issue_id!r} in {slug!r}")
         events = await asyncio.to_thread(request.app.state.store.events, slug, None, 200, issue_id)
         comments = views.comments(await m.comments(issue_id))
-        return web.page(request, "issue", {"project": m.summary(), "issue": detail,
+        files: list[NamedFile] = []
+        if not getattr(request.state, "remote", True) and not m.project.remote:
+            # Only on this computer, where the files are. A mirror has none.
+            texts = [detail["title"], detail["description"], detail["notes"], detail["close_reason"],
+                     *(c["text"] for c in comments or [])]
+            folders = [m.project.path, *([Path(m.project.root)] if m.project.root else [])]
+            files = await asyncio.to_thread(named_files, folders, texts)
+        return web.page(request, "issue", {"project": web.summary(request, m), "issue": detail, "files": files,
                                       "event_days": web.event_days(request, events), "comments": comments})
 
     @app.get("/p/{slug}/explore/{issue_id}", response_class=HTMLResponse)
@@ -93,4 +102,4 @@ def add_routes(app: FastAPI, web: Web) -> None:
         # Re-centring on another issue keeps the toggles.
         flags = [f for f, on in (("closed=1", closed), ("expand=1", expand)) if on]
         ex_query = "?" + "&".join(flags) if flags else ""
-        return web.page(request, "explore", {"project": m.summary(), "ex": data, "ex_query": ex_query})
+        return web.page(request, "explore", {"project": web.summary(request, m), "ex": data, "ex_query": ex_query})

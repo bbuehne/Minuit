@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -98,6 +99,19 @@ class Static(StaticFiles):
         return response
 
 
+# To a reader elsewhere, of a project Minuit can't watch: the reason can name a folder.
+SEE_IT_THERE = "whoever runs Minuit can see why on that computer"
+
+
+def without_folder(text: str, folder: str) -> str:
+    """The text without a project's folder, however it is written."""
+    if not folder:
+        return text
+    forms = {folder, folder.replace("\\", "/"), folder.replace("\\", "\\\\")}
+    pattern = "|".join(re.escape(form) for form in sorted(forms, key=len, reverse=True))
+    return re.sub(pattern, "the project's folder", text, flags=re.IGNORECASE)
+
+
 class Web:
     """One app's shared request helpers.
 
@@ -142,7 +156,7 @@ class Web:
         if not getattr(request.state, "remote", True):
             return list(found)
         user = getattr(request.state, "user", None)
-        return [p for p in found if p.readable_by(user)]
+        return [replace(p, message=SEE_IT_THERE) for p in found if p.readable_by(user)]
 
     def eponine_for(self, request: Request) -> EponineClient | None:
         """The owner's Eponine queue, if it is on and this reader may see it. From elsewhere only
@@ -175,7 +189,22 @@ class Web:
                        problems=tuple(p for p in cfg.problems if p.readable_by(user)))
 
     def summaries(self, request: Request) -> list[dict]:
-        return [m.summary() for m in self.visible(request).values()]
+        return [self.summary(request, m) for m in self.visible(request).values()]
+
+    def summary(self, request: Request, m: ProjectMonitor) -> dict:
+        """What this reader may know of a project's state."""
+        return self.for_reader(request, m.summary())
+
+    def for_reader(self, request: Request, summary: dict) -> dict:
+        """A project's summary (ProjectMonitor.summary); from elsewhere, without its folder on this
+        computer, which an error or a warning can name too."""
+        if not getattr(request.state, "remote", True):
+            return summary
+        folder = summary.get("path", "")
+        error = summary.get("error")
+        return {**{k: v for k, v in summary.items() if k != "path"},
+                "error": without_folder(error, folder) if error else error,
+                "warnings": [without_folder(text, folder) for text in summary.get("warnings", [])]}
 
     async def recent_events(self, request: Request) -> list[dict]:
         return await asyncio.to_thread(request.app.state.store.events, None, None, RECENT_EVENTS, None, self.only(request))
@@ -211,7 +240,7 @@ class Web:
         return await asyncio.to_thread(request.app.state.store.events, slug, None, limit)
 
     async def project_item(self, request: Request, m: ProjectMonitor, full: bool) -> dict:
-        item = m.summary()
+        item = self.summary(request, m)
         eponine = self.eponine_for(request)
         item["waiting"] = eponine.waiting(m.project.root) if eponine else None
         if m.graph is not None:

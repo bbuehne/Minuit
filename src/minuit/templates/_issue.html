@@ -48,6 +48,14 @@
   {% for d in i.related_in %}<li>{{ issue_link(project.slug, d) }} → {{ d.kind }} this</li>{% endfor %}
   </ul>
   {% endif %}
+  {% if files %}
+  <h3>Files named here</h3>
+  <ul class="rows">
+  {% for f in files %}<li class="flex flex-wrap items-center justify-between gap-2" data-key="file:{{ f.name }}"><code class="break-all" title="{{ f.path }}">{{ f.name }}</code>
+    <button type="button" class="copy" data-copy="{{ f.path }}" aria-label="Copy path of {{ f.name }}">Copy path</button></li>
+  {% endfor %}
+  </ul>
+  {% endif %}
   <h3>Details</h3>
   <ul class="rows">
     <li>Created {{ when(i.created_at) }}{% if i.created_by %} by {{ i.created_by }}{% endif %}</li>

@@ -61,6 +61,7 @@ class Reader:
     visible: Callable[[Request], dict[str, ProjectMonitor]]
     only: Callable[[Request], set[str] | None]
     problems: Callable[[Request], list[ProjectProblem]]
+    summary: Callable[[Request, ProjectMonitor], dict[str, Any]]
     people: Callable[[Request], Awaitable[dict[str, Any]]]
     store: Callable[[], Any]
 
@@ -112,7 +113,7 @@ def _pick(reader: Reader, request: Request, project: str) -> ProjectMonitor:
         raise ToolError(f"no project {project!r}. Projects you can read: {names}")
     if m.graph is None:
         raise ToolError(f"no data yet for {m.slug!r}: bd has not answered" + (
-            f" ({m.status.error})" if m.status.error else ""))
+            f" ({reader.summary(request, m)['error']})" if m.status.error else ""))
     return m
 
 
@@ -165,7 +166,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
             item: dict[str, Any] = {"slug": slug, "name": m.project.name, "group": m.project.group,
                                     "url": f"{base}/p/{slug}", "up_to_date": m.status.current}
             if m.status.error:
-                item["error"] = m.status.error
+                item["error"] = reader.summary(request, m)["error"]
             if m.graph is not None:
                 events = await asyncio.to_thread(reader.store().events, slug, None, CHANGES_SCAN)
                 attention = views.attention(m.graph, events, m.project.stale_minutes)

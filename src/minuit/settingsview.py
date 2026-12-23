@@ -76,15 +76,16 @@ def _seconds(value: float) -> str:
     return f"{value:g} s"
 
 
-def _project(p: Project) -> ProjectSettings:
+def _project(p: Project, elsewhere: bool = False) -> ProjectSettings:
     rows = []
     if p.remote:
         rows.append(Setting("remote", p.remote, anchor="remote",
-                            note=f"Minuit's copy is in {p.path}"))
+                            note=None if elsewhere else f"Minuit's copy is in {p.path}"))
         rows.append(Setting("pull_seconds", _seconds(p.pull_seconds), p.pull_seconds == DEFAULT_PULL_SECONDS,
                             "pull_seconds"))
     else:
-        rows.append(Setting("path", str(p.path), anchor="path"))
+        rows.append(Setting("path", "shown only on the computer Minuit runs on" if elsewhere else str(p.path),
+                            anchor="path"))
     rows.append(Setting("name", p.name, anchor="name"))
     rows.append(Setting("group", p.group or "none", p.group is None, "group"))
     rows.append(Setting("gate_label", p.gate_label or "none", p.gate_label is None, "gate_label"))
@@ -120,6 +121,7 @@ def settings_page(
     tested_bd_versions: tuple[str, ...],
     environ: Mapping[str, str],
     eponine: EponineClient | None = None,
+    elsewhere: bool = False,  # the reader is on another device: leave out the projects' folders
 ) -> SettingsPage:
     if environ.get("MINUIT_CONFIG"):
         chosen = "set by MINUIT_CONFIG"
@@ -254,6 +256,6 @@ def settings_page(
         error=error,
         problems=problems,
         sections=sections,
-        projects=[_project(p) for p in config.projects],
+        projects=[_project(p, elsewhere) for p in config.projects],
         environment=environment,
     )

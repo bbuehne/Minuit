@@ -49,7 +49,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
             "filters": {"project": project or "", "epic": epic or "", "label": label or "", "actor": actor or "",
                         "status": status or ""},
             "statuses": statuses,
-            "projects": [m.summary() for m in shown.values()],
+            "projects": [web.summary(request, m) for m in shown.values()],
             "actors": actors,
         })
 
@@ -96,6 +96,7 @@ def add_routes(app: FastAPI, web: Web) -> None:
             listening_proxy_port=state.proxy_port,
             listening_host=state.listen_host, bd_path=bd_path, bd_error=bd_error,
             bd_versions=versions, tested_bd_versions=TESTED_BD_VERSIONS, environ=os.environ,
+            elsewhere=getattr(request.state, "remote", True),
         )
         return web.page(request, "settings", {"settings": data})
 
@@ -133,12 +134,12 @@ def add_routes(app: FastAPI, web: Web) -> None:
             if limit < len(results) and limit < SEARCH_LIMIT:
                 only_this = {k: v for k, v in {**filters, "project": slug}.items() if v}
                 more = str(request.url_for("search_page").include_query_params(**only_this))
-            groups.append({"project": m.summary(), "results": results[:limit], "total": len(results), "more": more})
+            groups.append({"project": web.summary(request, m), "results": results[:limit], "total": len(results), "more": more})
         return web.page(request, "search", {
             "query": query,
             "filters": filters,
             "groups": groups,
-            "projects": [m.summary() for m in shown.values()],
+            "projects": [web.summary(request, m) for m in shown.values()],
             "facets": {k: sorted(v) for k, v in merged.items()},
             "actors": sorted(actors),
         })

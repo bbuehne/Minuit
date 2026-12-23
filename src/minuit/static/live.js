@@ -137,6 +137,28 @@
     announceEl.textContent = announceEl.textContent === text ? `${text}\u00a0` : text;
   }
 
+  // Copy path (_issue.html): the button says for a moment how it went. Some browsers don't
+  // let a page copy: then the whole path is shown and selected, ready for the person to copy.
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-copy]");
+    if (!button) return;
+    let done = true;
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+    } catch (err) {  // refused, or a browser without it
+      done = false;
+    }
+    if (!done) {
+      const shown = button.parentElement.querySelector("code");
+      shown.textContent = button.dataset.copy;
+      window.getSelection().selectAllChildren(shown);
+    }
+    const keys = /Mac/.test(navigator.platform) ? "\u2318C" : "Ctrl+C";
+    button.textContent = done ? "Copied" : `Press ${keys}`;
+    say(done ? "Path copied" : `The browser did not allow copying. The path is selected: press ${keys}.`);
+    setTimeout(() => { button.textContent = "Copy path"; }, done ? 2000 : 8000);
+  });
+
   // Warnings by their words, so that a time or a count in one doesn't make it a new one.
   function warnings() {
     return new Map([...live.querySelectorAll(".alert")].map((el) => {

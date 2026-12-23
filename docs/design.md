@@ -239,6 +239,17 @@ Folio will show an issue's title and state when an id such as `folio-d64.6` is h
 - **Its own key,** which can publish and delete lists and nothing else, apart from the see-only key. Folio's key can only read lists: Eponine's event stream must send it list events and nothing of the Docket. The `project_id` names a project and proves nothing: lists belong to a person.
 - **Open: which project a document belongs to.** On a PC with the repository Folio reads the `project_id` from `.beads/metadata.json`; on iOS there is no checkout. Minuit's suggestion, not agreed: Eponine lets Folio's key ask which lists it can read (`project_id` and `name`), and the person picks one by name.
 
+### Copy path (minuit-wf1, owner 2026-12-23)
+
+The issue page lists the project's files that its text names (title, description, notes, close reason, comments), each with a button that copies the full path. It is the first of two ways to a document in Folio; the second, asking Folio to open the file, is minuit-zfv and not built.
+
+- **Names are untrusted** (`files.py`). Only a relative name with an extension counts, and it is judged as text before the disk is touched, so an issue can't make this computer contact another one: no drive, network, device or stream names, no `..`, nothing under `.git` or `.beads`. A name with a space in it is missed.
+- **Links are not followed.** A name that leads through a symbolic link or a junction is left out, so nothing outside the project is listed. Files are looked up, never opened.
+- **Where:** the registered folder first, then the repository's root. At most 200 names are looked up and 20 shown.
+- **A browser that won't let a page copy** (the Claude desktop app's built-in one, seen 2026-12-23) gets the full path shown and selected instead, for Ctrl+C.
+- **This computer only.** A remote page has neither the button nor the path, and a mirror has no files.
+- **No project's folder in any remote answer:** `Web.for_reader` drops it from a project's summary and takes it out of error texts; a project Minuit can't watch gives a reader elsewhere no reason. Minuit's own files (config, data folder, bd) are still named on the remote Settings page.
+
 ### Feature tour (owner, 2026-12-12)
 
 - **On demand only.** The owner asked for a way for people to learn about features: look at which features are in use and, when asked, recommend others that could be useful. It never appears unasked and never watches usage: the Tour page (`/tour`, linked from Settings) and the companion mod's `/minuit tour` (the owner's main interest) show it when opened.

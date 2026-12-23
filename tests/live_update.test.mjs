@@ -15,10 +15,10 @@ function part(tagName, { href = null, text = "", key, open: isOpen = false, ...e
     focus() { this.focusedOn = true; }, ...extra };
 }
 
-function open({ waits = false, times = [], parts = {}, active = null } = {}) {
+function open({ waits = false, times = [], parts = {}, active = null, clipboard = null } = {}) {
   let now = 0, nextId = 1;
   const timers = new Map();
-  const requests = [];
+  const requests = [], clicks = [];
   const element = (extra = {}) => ({ dataset: {}, textContent: "", innerHTML: "", hidden: true,
     querySelector: () => element(), addEventListener() {}, ...extra });
   const els = { live: element({ innerHTML: "first" }), "live-state": element(), "last-change": element(),
@@ -44,9 +44,9 @@ function open({ waits = false, times = [], parts = {}, active = null } = {}) {
   const clearTimeout = (id) => timers.delete(id);
   const context = vm.createContext({
     document: { activeElement: active, getElementById: (id) => els[id] ?? null, querySelectorAll: (q) => q.startsWith("time[") ? times : [], querySelector: () => null,
-      addEventListener() {}, dispatchEvent() {}, documentElement: { dataset: {} } },
-    window: { location, addEventListener() {}, isSecureContext: false },
-    navigator: {}, localStorage: { getItem: () => null, setItem() {} },
+      addEventListener(kind, fn) { if (kind === "click") clicks.push(fn); }, dispatchEvent() {}, documentElement: { dataset: {} } },
+    window: { location, getSelection: () => ({ selectAllChildren: (el) => { page.selected = el.textContent; } }), addEventListener() {}, isSecureContext: false },
+    navigator: { clipboard }, localStorage: { getItem: () => null, setItem() {} },
     CustomEvent: class {}, EventSource, URL, AbortController, setTimeout, clearTimeout, setInterval() {}, Date,
     fetch: (url, options) => url === "/healthz" ? Promise.resolve(page.signedOut ? { type: "opaqueredirect" }
       : { type: "basic", ok: true, status: 200, headers: new Map([["x-minuit", "1"]]) })
@@ -72,6 +72,7 @@ function open({ waits = false, times = [], parts = {}, active = null } = {}) {
       }
       now = end;
     },
+    async click(target) { for (const fn of clicks) fn({ target }); await settle(); },
     async change() { page.stream.on.status(); await page.pass(150); return requests.at(-1); },
     async answer(request, body, { status = 200, minuit = true, redirected = false } = {}) {
       const headers = new Map([["content-type", "text/html"], ...(minuit ? [["x-minuit", "1"]] : [])]);
@@ -261,4 +262,24 @@ test("a screen reader hears that the PC went offline and came back, once each", 
   await p.pass(4000);
   await p.answer(p.requests[2], "back");
   assert.match(p.els.announce.textContent, /back/);
+});
+
+test("Copy path copies the whole path, says so, and goes back to its words", async () => {
+  const copied = [];
+  const code = { textContent: "docs/a.md" };
+  const button = { parentElement: { querySelector: () => code }, dataset: { copy: "C:\\repo\\docs\\a.md" }, textContent: "Copy path",
+    closest: (q) => q === "[data-copy]" ? button : null };
+  const p = open({ clipboard: { writeText: async (text) => { copied.push(text); } } });
+  await p.click(button);
+  assert.deepEqual(copied, ["C:\\repo\\docs\\a.md"]);
+  assert.equal(button.textContent, "Copied");
+  assert.equal(p.els.announce.textContent, "Path copied");
+  await p.pass(2000);
+  assert.equal(button.textContent, "Copy path");
+
+  const refused = open();  // a browser that won't: never claim it worked, and leave a way
+  assert.equal(code.textContent, "docs/a.md");
+  await refused.click(button);
+  assert.equal(button.textContent, "Press Ctrl+C");
+  assert.equal(refused.selected, "C:\\repo\\docs\\a.md");
 });

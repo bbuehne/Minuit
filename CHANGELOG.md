@@ -4,6 +4,8 @@ All notable changes to Minuit are recorded here. The format follows [Keep a Chan
 
 ## Unreleased
 
+- **Copy path.** An issue's page lists the project's files its text names, each with a button that copies the file's full path, to paste into a program such as an editor. Only on the computer Minuit runs on; not for team mirrors, which have no files.
+- A project's folder no longer reaches a reader on another device: it is left out of the Settings page, the JSON API, the live updates and error messages, and the overview's name filter doesn't match it there. For a project Minuit can't watch, that reader sees that there is a problem, not what it is.
 - Times on the issue page (side panel and comments), on reopened issues and in the "Stale" and "Checking for changes" banners read like those in the feed: "5 min ago", "yesterday 14:05" or "Thu 10 Dec 14:05", in the PC's time zone, with the exact time on hover. They were raw timestamps.
 
 ## 0.1.0 — 2026-12-23

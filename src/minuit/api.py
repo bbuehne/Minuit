@@ -14,7 +14,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from minuit import views
 from minuit.access import LEEWAY_SECONDS
 from minuit.bd import BdError
-from minuit.web import STATIC_DIR, Web, pwa_enabled
+from minuit.web import STATIC_DIR, Web, pwa_enabled, without_folder
 
 # Missed events replayed to a reconnecting browser; beyond this it is told to reload.
 REPLAY_LIMIT = 500
@@ -140,6 +140,8 @@ def add_routes(app: FastAPI, web: Web) -> None:
                 if "project" in message and message["project"] not in web.visible(request):
                     continue  # another team's project (checked each time: readers can change)
                 kind = message.get("type", "message")
+                if kind == "status":
+                    message = {**message, "status": web.for_reader(request, message["status"])}
                 if kind == "waiting" and web.eponine_for(request) is None:
                     continue  # someone else's queue
                 event_id = None
@@ -179,4 +181,5 @@ def add_routes(app: FastAPI, web: Web) -> None:
         try:
             return await asyncio.to_thread(m.runner.show, issue_id)
         except BdError as exc:
-            raise HTTPException(502, str(exc)) from exc
+            remote = getattr(request.state, "remote", True)
+            raise HTTPException(502, without_folder(str(exc), str(m.project.path)) if remote else str(exc)) from exc

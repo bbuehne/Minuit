@@ -161,7 +161,8 @@ def create_app(config: Config | None = None, watch_config: Path | None = None,
     # route, not a mount, so it answers at /mcp itself rather than redirecting to /mcp/.
 
     mcp_server, mcp_app = connector.build(connector.Reader(
-        visible=web.visible, only=web.only, problems=web.problems, people=web.people_data, store=lambda: app.state.store))
+        visible=web.visible, only=web.only, problems=web.problems, summary=web.summary, people=web.people_data,
+        store=lambda: app.state.store))
     app.add_route(connector.PATH, mcp_app, include_in_schema=False)  # type: ignore[arg-type]  # an app, as Starlette allows
 
     return app
