@@ -219,7 +219,7 @@ Optional (`[eponine]`; bead minuit-83b). The card shows a count and the most urg
 
 ### Issue list for Folio (draft, not built; minuit-bbn)
 
-Folio will show an issue's title and state when an id such as `folio-d64.6` is hovered in a document. The owner chose two sources, switchable in Folio's Settings (2026-12-23, Folio's q75): the repo's own `.beads/issues.jsonl`, which needs nothing from Minuit, and a list Minuit publishes to Eponine, for devices without a checkout or when fresher data is wanted. The format below is a draft: Eponine's session agreed to it as one (2026-12-23), Folio's has not answered yet, and the exact calls get settled when it is built. The owner has not approved Eponine's part.
+Folio will show an issue's title and state when an id such as `folio-d64.6` is hovered in a document. The owner chose two sources, switchable in Folio's Settings (2026-12-23, Folio's q75): the repo's own `.beads/issues.jsonl`, which needs nothing from Minuit, and a list Minuit publishes to Eponine, for devices without a checkout or when fresher data is wanted. The format below is a draft: Eponine's and Folio's sessions agreed to it as one (2026-12-23), and the exact calls get settled when it is built. The owner has not approved Eponine's part or the privacy text.
 
 ```json
 {"format": 1, "name": "Folio", "asOf": "2026-12-23T16:43:15Z", "partial": false,
@@ -237,6 +237,7 @@ Folio will show an issue's title and state when an id such as `folio-d64.6` is h
 - **Off by default, per project.** Titles leave the PC and reach Eponine's backups, so the owner turns it on project by project. Mirrors of a team's beads are never published.
 - **Turning it off** deletes the list from Eponine, not from backups already made. Minuit retries the delete until Eponine confirms it, also after a restart. Eponine deletes a list not refreshed for 30 days by itself, in case Minuit is removed without turning it off.
 - **Its own key,** which can publish and delete lists and nothing else, apart from the see-only key. Folio's key can only read lists: Eponine's event stream must send it list events and nothing of the Docket. The `project_id` names a project and proves nothing: lists belong to a person.
+- **Open: which project a document belongs to.** On a PC with the repository Folio reads the `project_id` from `.beads/metadata.json`; on iOS there is no checkout. Minuit's suggestion, not agreed: Eponine lets Folio's key ask which lists it can read (`project_id` and `name`), and the person picks one by name.
 
 ### Feature tour (owner, 2026-12-12)
 
