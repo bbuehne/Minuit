@@ -61,13 +61,21 @@ class Issue:
     labels: tuple[str, ...] = ()
     dependencies: tuple[Dependency, ...] = ()
     comment_count: int | None = None
+    design: str | None = None
+    acceptance_criteria: str | None = None
+    due_at: str | None = None
+    defer_until: str | None = None
+    estimated_minutes: int | None = None
+    external_ref: str | None = None
+    spec_id: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
     done_statuses: frozenset[str] = field(default=DONE_DEFAULT, repr=False, compare=False)
 
     _SCALARS = (
         "title", "status", "priority", "issue_type", "description", "notes", "close_reason",
         "assignee", "owner", "created_by", "created_at", "updated_at", "started_at",
-        "closed_at", "parent", "comment_count",
+        "closed_at", "parent", "comment_count", "design", "acceptance_criteria", "due_at", "defer_until",
+        "estimated_minutes", "external_ref", "spec_id",
     )
 
     @classmethod

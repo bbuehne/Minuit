@@ -6,7 +6,7 @@
 <form class="filters mt-2" method="get" action="{{ url_for('search_page') }}" role="search"
       hx-get="{{ url_for('search_page') }}" hx-target="#live" hx-push-url="true"
       hx-trigger="submit, change from:select, input changed delay:300ms from:input">
-  <label class="grow">Words in title, description or notes
+  <label class="grow">Words in title, description, design, acceptance criteria or notes
     <input type="search" name="q" maxlength="200" value="{{ filters.q }}" placeholder="for example: printer timeout" autofocus></label>
   <label>Project
     <select name="project"><option value="">All</option>

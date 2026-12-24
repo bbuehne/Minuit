@@ -107,6 +107,7 @@ def test_an_issue_page_on_this_computer_has_the_button(client):  # noqa: F811
     page = client.get(f"/p/syn/issues/{ROLES['A2']}").text
     assert f'data-copy="{path}"' in page and 'aria-label="Copy path of plan.md"' in page
     assert page.count("data-copy=") == 1
+    assert f"· {path.parent}</p>" in client.get("/p/syn").text
     with_file(client, "syn", remote="git+https://example.com/r.git")
     assert "data-copy=" not in client.get(f"/p/syn/issues/{ROLES['A2']}").text  # a mirror has no files
 
@@ -116,13 +117,15 @@ def test_no_answer_to_another_device_holds_a_projects_folder(readers_client):  #
     file = with_file(c, "alpha")
     folder = str(file.parent)
     m = c.app.state.monitors["alpha"]
-    m.status.error = f"bd list failed in {folder}: {json.dumps(folder)}"
+    main = str(file.parent.parent / "Main Checkout")  # the registered folder can be a linked worktree
+    m.project = replace(m.project, root=main)
+    m.status.error = f"bd list failed in {folder}: {json.dumps(folder)}, {main}{os.sep}.beads"
     m.status.warnings = [f"look in {folder.replace(chr(92), '/').upper()}"]
     c.app.state.config = replace(c.app.state.config, problems=(ProjectProblem("Gone", f"{folder}/gone was not found", ()),))
     issue = f"/p/alpha/issues/{ROLES['A2']}"
     pages = ["/", "/feed", "/search?q=a", "/people", "/settings", "/tour", "/healthz", "/api/projects", "/api/status",
              "/p/alpha", "/p/alpha/board", "/p/alpha/insights", issue, f"/p/alpha/explore/{ROLES['A2']}"]
-    forms = {form.casefold() for form in (folder, folder.replace("\\", "/"), json.dumps(folder)[1:-1])}
+    forms = {form.casefold() for f in (folder, main) for form in (f, f.replace("\\", "/"), json.dumps(f)[1:-1])}
     for url in pages:
         text = c.get(url, headers=ALICE).text.casefold()
         assert not [form for form in forms if form in text], url
@@ -138,11 +141,13 @@ def test_the_live_stream_leaves_the_folder_out_too(readers_client):  # noqa: F81
     web_summary = readers_client.app.state.monitors["alpha"].summary()
     assert web_summary["path"]
     shown = Web.for_reader(None, SimpleNamespace(state=SimpleNamespace(remote=True)), web_summary)
-    assert "path" not in shown and shown["slug"] == "alpha"
+    assert "path" not in shown and "root" not in shown and shown["slug"] == "alpha"
     assert Web.for_reader(None, SimpleNamespace(state=SimpleNamespace(remote=False)), web_summary) == web_summary
 
 
 def test_without_folder():
     assert without_folder(r"no c:\Dev\repo\x, C:/dev/Repo or C:\\Dev\\repo", r"C:\Dev\Repo") == \
         r"no the project's folder\x, the project's folder or the project's folder"
-    assert without_folder("text", "") == "text"
+    assert without_folder("text", "") == without_folder("text") == "text"
+    assert without_folder("/a/app-wt/x and /a/app/.beads", "/a/app-wt", "/a/app") == \
+        "the project's folder/x and the project's folder/.beads"

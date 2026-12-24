@@ -232,6 +232,8 @@ def issue_detail(graph: Graph, issue_id: str) -> dict[str, Any] | None:
     return {
         **card(graph, issue_id),
         "description": issue.description,
+        "design": issue.design,
+        "acceptance_criteria": issue.acceptance_criteria,
         "notes": issue.notes,
         "close_reason": issue.close_reason,
         "owner": issue.owner,
@@ -240,6 +242,11 @@ def issue_detail(graph: Graph, issue_id: str) -> dict[str, Any] | None:
         "updated_at": issue.updated_at,
         "started_at": issue.started_at,
         "closed_at": issue.closed_at,
+        "due_at": issue.due_at,
+        "defer_until": issue.defer_until,
+        "estimated_minutes": issue.estimated_minutes,
+        "external_ref": issue.external_ref,
+        "spec_id": issue.spec_id,
         "comment_count": issue.comment_count,
         "extra": issue.extra,
         "parent": card(graph, parent) if parent else None,
@@ -490,7 +497,7 @@ def explorer_graph(data: Mapping[str, Any]) -> dict[str, Any]:
 
 # -- search ---------------------------------------------------------------------------
 
-SEARCH_FIELDS = ("title", "description", "notes")
+SEARCH_FIELDS = ("title", "description", "design", "acceptance_criteria", "notes")
 SEARCH_STATES = ("ready", "blocked")
 SNIPPET = 60
 
@@ -499,8 +506,7 @@ SNIPPET = 60
 class SearchQuery:
     """Free text plus filters. Every field is optional; empty means "any".
 
-    text matches when every word appears (any case) in the title, description
-    or notes. state is "ready" or "blocked", as bd reports it. actor matches an
+    text matches when every word appears (any case) in one of SEARCH_FIELDS. state is "ready" or "blocked", as bd reports it. actor matches an
     issue someone touched in the feed (interactions.jsonl carries the actor).
     """
 

@@ -227,6 +227,17 @@ def when(value: str | None, now: datetime | None = None, tz: tzinfo | None = Non
     return When(time_label(local, now) if today else clock, clock, local.strftime(FULL_TIME), local.isoformat(), today)
 
 
+def planned(value: str | None) -> str:
+    """A due or defer date. bd keeps one given without a time as midnight UTC (1.2.2): then it is
+    that day, wherever the reader is. Text that isn't a time is shown as it is."""
+    moment = parse_time(value)
+    if moment is None:
+        return str(value or "")
+    if (moment.hour, moment.minute, moment.second, moment.utcoffset()) == (0, 0, 0, timedelta(0)):
+        return moment.strftime("%a %d %b %Y")
+    return _local(moment, None).strftime("%a %d %b %Y, %H:%M")
+
+
 def feed_days(
     events: Iterable[Mapping[str, Any]],
     graphs: Mapping[str, Graph],

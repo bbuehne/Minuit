@@ -80,7 +80,7 @@ A second port, for a proxy or tunnel on this computer. Minuit treats every reque
 - Default: not set. Minuit listens on `port` only.
 - Allowed: a whole number from 1 to 65535, not the same as `port`
 - Minuit listens on it at the same address as `port` ([`host`](#host)).
-- Takes effect at the next restart.
+- Takes effect at the next restart. If another program already uses the port, [Minuit doesn't start](troubleshooting.md#starting-minuit) and says so.
 - **Use it with any proxy or port forward other than Cloudflare Tunnel**, and point the proxy at this port instead of `port`. On `port`, Minuit has to work out from a request's headers whether it came through a proxy, and [some proxies give it nothing to go by](#what-a-proxy-must-do). With Cloudflare Tunnel it is an extra safeguard, not a need.
 
 ```toml

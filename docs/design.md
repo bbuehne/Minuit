@@ -101,7 +101,7 @@ For teams whose members sync beads through git (`bd dolt push` / `pull`, stored 
 
 ### Issue shape (from `issues.jsonl` and `bd ... --json`)
 
-- Fields: `id`, `title`, `description`, `notes`, `status` (open, in\_progress, closed, deferred; bd 1.2.2 also documents a stored `blocked` status, unused in Folio today), `priority` (0 to 4), `issue_type` (task, bug, epic, feature, chore), `assignee`, `owner`, `created_by`, `created_at`, `updated_at`, `started_at`, `closed_at`, `close_reason`, `labels`, `dependencies`, `dependency_count`, `dependent_count`, `comment_count`.
+- Fields: `id`, `title`, `description`, `notes`, `status` (open, in\_progress, closed, deferred; bd 1.2.2 also documents a stored `blocked` status, unused in Folio today), `priority` (0 to 4), `issue_type` (task, bug, epic, feature, chore), `assignee`, `owner`, `created_by`, `created_at`, `updated_at`, `started_at`, `closed_at`, `close_reason`, `labels`, `dependencies`, `dependency_count`, `dependent_count`, `comment_count`. Also, when set: `design`, `acceptance_criteria`, `due_at`, `defer_until`, `estimated_minutes`, `external_ref`, `spec_id` (checked 2026-12-24, bd 1.2.2, `bd list --all --flat --json`; a due or defer date given without a time is kept as midnight UTC, so Minuit shows it as that day in every time zone).
 - `dependencies[]` entries: `issue_id` depends on `depends_on_id`, with `type` one of `blocks`, `parent-child`, `discovered-from`, `supersedes` (Folio has 169, 110, 49 and 1). Child ids nest under the epic (`folio-72m.16`).
 - `bd blocked --json` adds `blocked_by` and `blocked_by_count`.
 - `actor`, `assignee` and `created_by` are always the human owner today, so agent identity is not recorded. See the companion mod.
@@ -246,7 +246,7 @@ Folio will show an issue's title and state when an id such as `folio-d64.6` is h
 
 ### Copy path (minuit-wf1, owner 2026-12-23)
 
-The issue page lists the project's files that its text names (title, description, notes, close reason, comments), each with a button that copies the full path. It is the first of two ways to a document in Folio; the second is [Open in Folio](#open-in-folio-minuit-zfv-owner-2026-12-23).
+The issue page lists the project's files that its text names (title, description, design, acceptance criteria, notes, close reason, specification, comments), each with a button that copies the full path. It is the first of two ways to a document in Folio; the second is [Open in Folio](#open-in-folio-minuit-zfv-owner-2026-12-23).
 
 - **Names are untrusted** (`files.py`). Only a relative name with an extension counts, and it is judged as text before the disk is touched, so an issue can't make this computer contact another one: no drive, network, device or stream names, no `..`, nothing under `.git` or `.beads`. A name with a space in it is missed.
 - **Links are not followed.** A name that leads through a symbolic link or a junction is left out, so nothing outside the project is listed. Files are looked up, never opened.
@@ -275,7 +275,7 @@ A button beside Copy path that asks the running Folio to open the file (`openfil
 
 ### Search and filters
 
-- Free text over title, description and notes; filters on status, type, priority, label, assignee or actor, epic and ready/blocked.
+- Free text over title, description, design, acceptance criteria and notes; filters on status, type, priority, label, assignee or actor, epic and ready/blocked.
 - Filter state lives in the URL so a view can be bookmarked.
 - Several projects at once: the first 25 matches of each; one project: the first 200.
 

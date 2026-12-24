@@ -182,4 +182,4 @@ def add_routes(app: FastAPI, web: Web) -> None:
             return await asyncio.to_thread(m.runner.show, issue_id)
         except BdError as exc:
             remote = getattr(request.state, "remote", True)
-            raise HTTPException(502, without_folder(str(exc), str(m.project.path)) if remote else str(exc)) from exc
+            raise HTTPException(502, without_folder(str(exc), str(m.project.path), m.project.root) if remote else str(exc)) from exc

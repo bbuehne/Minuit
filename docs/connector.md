@@ -32,7 +32,7 @@ To remove it: `claude mcp remove minuit`.
 | `projects` | Every project you can read: in progress, ready and blocked counts, the current milestone, what has stalled, and whether Minuit's data is up to date |
 | `project` | One project: the work split, what needs attention (in progress but blocked, quiet too long, reopened lately), milestones with progress and what blocks them, gate tasks, closes per day over two weeks |
 | `search_issues` | Issues matching words and filters (project, status, type, label, assignee, epic, ready or blocked), as on the search page |
-| `issue` | One issue in full: description, notes, links, what blocks it at the root, comments, and its latest changes |
+| `issue` | One issue in full: description, design, acceptance criteria, notes, dates, links, what blocks it at the root, comments, and its latest changes |
 | `recent_changes` | What changed, newest first, as short sentences with who and when; filter by project, issue, person or time |
 | `people` | Who is working on what, what has stalled, and how much each person closed in the last 7 days |
 | `insights` | The numbers on the [Insights page](insights.md), including the forecast range per open epic |

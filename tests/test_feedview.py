@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from minuit.feedview import SHOWN_ACTIONS, describe, feed_days, parse_time, time_label, when
+from minuit.feedview import SHOWN_ACTIONS, describe, feed_days, parse_time, planned, time_label, when
 
 NOW = datetime(2026, 12, 11, 18, 0, tzinfo=UTC)
 
@@ -114,3 +114,10 @@ def test_a_block_key_survives_a_newer_change_joining_it():
     before = feed_days(older, {}, now=NOW, tz=UTC)[0].groups[0]
     after = feed_days([ev(3, "2026-12-11T17:55:00Z", "note", new="c")] + older, {}, now=NOW, tz=UTC)[0].groups[0]
     assert before.key == after.key == "p:p-1:1"
+
+
+def test_planned_dates():
+    """bd 1.2.2 keeps `--due 2027-02-01` as midnight UTC: it stays that day in every time zone."""
+    assert planned("2027-02-01T00:00:00Z") == "Mon 01 Feb 2027"
+    assert planned("2027-02-01T09:30:00Z").endswith(datetime(2027, 2, 1, 9, 30, tzinfo=UTC).astimezone().strftime("%H:%M"))
+    assert planned("soon") == "soon" and planned(None) == ""

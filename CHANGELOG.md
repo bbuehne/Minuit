@@ -8,6 +8,9 @@ All notable changes to Minuit are recorded here. The format follows [Keep a Chan
 - **Issue lists in Eponine** (optional, off by default). With `publish_issues = true` on a project, Minuit sends its issues' ids, titles and states to your Eponine server, so a program such as Folio can show what an issue id in a document means. Nothing else about an issue is sent, and team mirrors never are. Turning it off deletes the list there. It uses a key of its own, and `waiting = false` under `[eponine]` leaves the queue unread if you want only this.
 - **Copy path.** An issue's page lists the project's files its text names, each with a button that copies the file's full path, to paste into a program such as an editor. Only on the computer Minuit runs on; not for team mirrors, which have no files.
 - A project's folder no longer reaches a reader on another device: it is left out of the Settings page, the JSON API, the live updates and error messages, and the overview's name filter doesn't match it there. For a project Minuit can't watch, that reader sees that there is a problem, not what it is.
+- The issue page shows bd fields it left out: design, acceptance criteria, due date, deferred until, estimate, external reference and specification. Search looks in design and acceptance criteria too, and the connector returns them all.
+- When a port is taken, Minuit says which port and which setting (`port`, `proxy_port` or `MINUIT_PORT`) in one line, on the console and in `minuit.log`, instead of a Python error. It now checks before opening its own files, and stops with exit code 1 (it was 3 without `proxy_port`).
+- For a project registered from a linked git worktree, the main checkout's folder no longer reaches a reader on another device in an error or warning either.
 - Times on the issue page (side panel and comments), on reopened issues and in the "Stale" and "Checking for changes" banners read like those in the feed: "5 min ago", "yesterday 14:05" or "Thu 10 Dec 14:05", in the PC's time zone, with the exact time on hover. They were raw timestamps.
 
 ## 0.1.0 — 2026-12-23
@@ -35,7 +38,7 @@ The first version. Minuit is a read-only, near-real-time web app and PWA that wa
 
 ### Issue page
 
-- Read every field of an issue: description, notes, close reason, and its dependencies in both directions with their status.
+- Read an issue: description, notes, close reason, and its dependencies in both directions with their status.
 - Read the issue's bd comments, where agents record checkpoints.
 - Follow the issue's own history: its slice of the feed, including heartbeats from the companion mod.
 - Open bd's raw JSON for the issue on demand.

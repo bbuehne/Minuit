@@ -1,7 +1,9 @@
 /* Minuit's stylesheet. Built by `npm run build` into src/minuit/static/app.css
    (committed). Templates use Tailwind utilities plus the few named components
    below, so a status or a card looks the same on every page. */
-@import "tailwindcss";
+/* Only these files: by default Tailwind reads the whole repo, and a word such as "ring" in a
+   test or a doc then adds a rule. */
+@import "tailwindcss" source(none);
 
 @source "../src/minuit/templates";
 @source "../src/minuit/static/*.js";

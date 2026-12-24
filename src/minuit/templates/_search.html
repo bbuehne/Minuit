@@ -10,7 +10,7 @@
     {% if g.results %}
     <ul class="rows">{% for r in g.results %}
       <li>{{ issue_link(g.project.slug, r) }}
-        {% if r.matched and r.matched != ["title"] %}<span class="muted text-xs">· in {{ r.matched | join(", ") }}</span>{% endif %}
+        {% if r.matched and r.matched != ["title"] %}<span class="muted text-xs">· in {{ r.matched | join(", ") | replace("_", " ") }}</span>{% endif %}
         {% if r.snippet %}<div class="muted pl-4 text-xs">{{ r.snippet }}</div>{% endif %}</li>
     {% endfor %}</ul>
     {% if g.more %}<p class="mt-1 text-sm"><a href="{{ g.more }}">More matches in {{ g.project.name }}</a></p>

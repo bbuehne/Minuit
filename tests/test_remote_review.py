@@ -4,6 +4,7 @@ or one leak, that must stay closed."""
 import asyncio
 import http.client
 import json
+import socket
 import threading
 import time
 from dataclasses import replace
@@ -75,6 +76,27 @@ def test_main_listens_on_the_proxy_port(tmp_path, monkeypatch):
     monkeypatch.setenv("MINUIT_PORT", "9101")  # both roles on one port would mix up who is who
     with pytest.raises(SystemExit, match="proxy_port"):
         minuit.main()
+
+
+@pytest.mark.parametrize("busy, setting", [("port", "port in config.toml"), ("proxy_port", "proxy_port in config.toml"),
+                                           ("env", "MINUIT_PORT")])
+def test_a_port_in_use_is_named_with_its_setting(tmp_path, monkeypatch, caplog, busy, setting):
+    """One line, not a traceback; and nothing is opened for a copy that can't start."""
+    monkeypatch.setenv("MINUIT_HOME", str(tmp_path))
+    monkeypatch.delenv("MINUIT_PORT", raising=False)
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets=None: pytest.fail("it must not start"))
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        taken, free = other.getsockname()[1], free_port()
+        port, proxy_port = (free, taken) if busy == "proxy_port" else (taken, free)
+        if busy == "env":
+            port, _ = free_port(), monkeypatch.setenv("MINUIT_PORT", str(taken))
+        monkeypatch.setenv("MINUIT_CONFIG", str(write(tmp_path, f"port = {port}\nproxy_port = {proxy_port}\n")))
+        with pytest.raises(SystemExit) as stopped:
+            minuit.main()
+    assert stopped.value.code == 1
+    (line,) = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert f"already uses port {taken} on 127.0.0.1 ({setting})" in line.getMessage() and not line.exc_info
+    assert not (tmp_path / "minuit.db").exists()
 
 
 @pytest.mark.parametrize("host", [b"127.0.0.1:80@evil.example", b"[::1]evil.example", b"127.0.0.1.evil.example",

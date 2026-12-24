@@ -54,6 +54,21 @@ def listen_on(host: str, port: int) -> list[socket.socket]:
     return sockets
 
 
+def open_port(host: str, port: int, setting: str) -> list[socket.socket]:
+    """listen_on, or stop with one line that names the setting to change."""
+    try:
+        return listen_on(host, port)
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE:
+            logging.getLogger("minuit").error(
+                "Minuit can't start: another program already uses port %d on %s (%s). It may be another copy "
+                "of Minuit. Stop that program, or give Minuit another port.", port, host, setting)
+        else:
+            logging.getLogger("minuit").error("Minuit can't start: listening on %s port %d (%s) failed: %s",
+                                              host, port, setting, exc)
+        raise SystemExit(1) from None
+
+
 def main() -> None:
     """Run the Minuit server.
 
@@ -85,16 +100,17 @@ def main() -> None:
     except SystemExit as exc:
         log.error("%s", exc)  # also in the file: started at login, nobody sees the console
         raise
+    # Before the app exists, so that a second copy ends without touching the first one's files.
+    env = (os.environ.get("MINUIT_PORT") or "").strip()
+    sockets = open_port(host, port, "MINUIT_PORT" if env else "port in config.toml")
+    if proxy_port is not None:
+        sockets += open_port(host, proxy_port, "proxy_port in config.toml")
+        log.info("listening on %s port %d, and port %d for a proxy", host, port, proxy_port)
     try:
         # log_config=None: uvicorn's own lines go the same way as Minuit's.
         app = create_app(config, watch_config=default_config_path(), listen_host=host, proxy_port=proxy_port)
         settings = uvicorn.Config(app, host=host, port=port, log_config=None)
-        if proxy_port is None:
-            uvicorn.Server(settings).run()
-        else:
-            sockets = listen_on(host, port) + listen_on(host, proxy_port)
-            log.info("listening on %s port %d, and port %d for a proxy", host, port, proxy_port)
-            uvicorn.Server(settings).run(sockets=sockets)
+        uvicorn.Server(settings).run(sockets=sockets)
     except Exception:
         log.exception("Minuit stopped")
         raise

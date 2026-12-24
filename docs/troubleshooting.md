@@ -38,13 +38,13 @@ If you use another port, put it in place of `8765` in these commands.
 
 ## Starting Minuit
 
-### "error while attempting to bind on address ('127.0.0.1', 8765)"
+### "Minuit can't start: another program already uses port `<port>`"
 
-You see this in the console when you run `uv run minuit`, and Minuit stops. On Windows the full line reads "[Errno 10048] error while attempting to bind on address ('127.0.0.1', 8765): only one usage of each socket address (protocol/network address/port) is normally permitted". Minuit exits with code 3.
+You see this in the console when you run `uv run minuit`, and in `minuit.log`. Minuit stops with exit code 1. The end of the line names the setting the port comes from: `port in config.toml`, `proxy_port in config.toml` or `MINUIT_PORT`.
 
-**Cause.** Another program is already using the port. Often it is another copy of Minuit, for example the startup task.
+**Cause.** Another program is already using that port. For `port` it is often another copy of Minuit, for example the startup task. Docker and other developer tools can hold a port too.
 
-**Fix.**
+**Fix.** Put the port from the message in place of `8765` below.
 
 1. Check whether Minuit is already running: open `http://127.0.0.1:8765/healthz`. If it answers, Minuit is running and you don't need a second copy.
 2. If something else holds the port, find it:
@@ -57,7 +57,7 @@ You see this in the console when you run `uv run minuit`, and Minuit stops. On W
    lsof -iTCP:8765 -sTCP:LISTEN
    ```
 
-3. Stop that program, or run Minuit on another port with `port` in `config.toml` or `MINUIT_PORT` (see the [configuration reference](configuration.md#port)).
+3. Stop that program, or give Minuit another port: change the setting the message names (see the [configuration reference](configuration.md#port)). If you change `proxy_port`, point your tunnel or proxy at the new port too.
 
 If Minuit stops with "MINUIT_PORT must be a number from 1 to 65535, not `<value>`", correct or remove that environment variable.
 

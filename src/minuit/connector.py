@@ -232,8 +232,8 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
         ctx: Context, text: str = "", project: str = "", status: str = "", issue_type: str = "",
         label: str = "", assignee: str = "", epic: str = "", state: str = "", limit: int = 50,
     ) -> dict[str, Any]:
-        """Find issues. `text` matches when every word appears in the title, description
-        or notes (any case); only its first 200 characters count. Filters, all optional: `project` (slug or name; else every
+        """Find issues. `text` matches when every word appears in the title, description,
+        design, acceptance criteria or notes (any case); only its first 200 characters count. Filters, all optional: `project` (slug or name; else every
         project you can read), `status` (open, in_progress, blocked, deferred, closed or a
         project's own), `issue_type` (bug, feature, task, epic, chore...), `label`,
         `assignee`, `epic` (an epic's id: issues anywhere under it), and `state` ("ready"
@@ -258,7 +258,7 @@ def build(reader: Reader) -> tuple[MCPServer, Starlette]:
 
     @mcp.tool(annotations=READ_ONLY)
     async def issue(ctx: Context, project: str, issue_id: str) -> dict[str, Any]:
-        """One issue in full: description, notes, close reason, parent and children, what it
+        """One issue in full: description, design, acceptance criteria, notes, close reason, dates, parent and children, what it
         waits on and what waits on it, what blocks it at the root, its comments, and its
         latest changes (newest first)."""
         request = _request(ctx)

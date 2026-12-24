@@ -841,6 +841,7 @@ class ProjectMonitor:
             "project_id": self.project.project_id,
             "stale_minutes": self.project.stale_minutes,
             "path": str(self.project.path),
+            "root": self.project.root,  # the main checkout, when path is a linked worktree
             "group": self.project.group,
             "mode": self.project.mode,
             "server": self.project.server,

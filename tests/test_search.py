@@ -46,6 +46,12 @@ def test_word_only_in_notes_is_found_with_snippet(g):
     assert "spooler TIMEOUT" in hit["snippet"]
 
 
+def test_design_and_acceptance_criteria_are_searched():
+    g = Graph([issue("x", title="T", design="Use a ring buffer", acceptance_criteria="Survives a restart")])
+    assert views.search(g, SearchQuery(text="ring"))[0]["matched"] == ["design"]
+    assert views.search(g, SearchQuery(text="ring restart"))[0]["matched"] == ["design", "acceptance_criteria"]
+
+
 def test_every_word_must_match_any_case(g):
     assert ids(views.search(g, SearchQuery(text="SPOOLER timeout"))) == ["b"]
     assert views.search(g, SearchQuery(text="spooler pdf")) == []

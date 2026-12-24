@@ -20,6 +20,8 @@
   {% if i.parent %}<p class="mt-1 text-sm">Part of {{ issue_link(project.slug, i.parent) }}</p>{% endif %}
 
   {% if i.description %}<h3>Description</h3><div class="text">{{ i.description }}</div>{% endif %}
+  {% if i.design %}<h3>Design</h3><div class="text">{{ i.design }}</div>{% endif %}
+  {% if i.acceptance_criteria %}<h3>Acceptance criteria</h3><div class="text">{{ i.acceptance_criteria }}</div>{% endif %}
   {% if i.notes %}<h3>Notes</h3><div class="text">{{ i.notes }}</div>{% endif %}
   {% if i.close_reason %}<h3>Close reason</h3><div class="text">{{ i.close_reason }}</div>{% endif %}
 
@@ -63,8 +65,13 @@
     <li>Updated {{ when(i.updated_at) }}</li>
     {% if i.started_at %}<li>Started {{ when(i.started_at) }}</li>{% endif %}
     {% if i.closed_at %}<li>Closed {{ when(i.closed_at) }}</li>{% endif %}
+    {% if i.defer_until %}<li>Deferred until {{ planned(i.defer_until) }}</li>{% endif %}
+    {% if i.due_at %}<li>Due {{ planned(i.due_at) }}</li>{% endif %}
+    {% if i.estimated_minutes %}<li>Estimate {{ i.estimated_minutes }} min</li>{% endif %}
     {% if i.owner %}<li>Owner {{ i.owner }}</li>{% endif %}
     {% if i.assignee %}<li>Assignee {{ i.assignee }}</li>{% endif %}
+    {% if i.external_ref %}<li>External reference {{ i.external_ref }}</li>{% endif %}
+    {% if i.spec_id %}<li>Specification {{ i.spec_id }}</li>{% endif %}
     {% if i.comment_count %}<li>{{ i.comment_count }} comment{{ "s" if i.comment_count != 1 }}</li>{% endif %}
   </ul>
 </aside>

@@ -482,3 +482,17 @@ def test_api_events_after_reads_on_from_the_last_one(client):
     first = client.get("/api/projects/syn/events?after=0&limit=1").json()
     rest = client.get(f"/api/projects/syn/events?after={first[-1]['id']}").json()
     assert [e["id"] for e in first + rest] == sorted(ids)
+
+
+def test_issue_page_shows_every_text_and_date_bd_has(client):
+    m = client.app.state.monitors["syn"]
+    m._adopt(snapshot({"id": "syn-full", "status": "deferred", "title": "All of it", "description": "d",
+                       "design": "Draw <b>boxes</b>", "acceptance_criteria": "<i>It</i> works", "notes": "n",
+                       "due_at": "2027-02-01T00:00:00Z", "defer_until": "2027-01-15T00:00:00Z", "estimated_minutes": 90,
+                       "external_ref": "javascript:alert(5)", "spec_id": "docs/spec.md"}))
+    page = client.get("/p/syn/issues/syn-full").text
+    for shown in ("<h3>Design</h3>", "Draw &lt;b&gt;boxes&lt;/b&gt;", "<h3>Acceptance criteria</h3>", "&lt;i&gt;It&lt;/i&gt; works",
+                  "Due Mon 01 Feb 2027", "Deferred until Fri 15 Jan 2027", "Estimate 90 min",
+                  "External reference javascript:alert(5)", "Specification docs/spec.md"):
+        assert shown in page, shown
+    assert 'href="javascript' not in page  # agent-written: shown, never a link

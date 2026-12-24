@@ -91,7 +91,8 @@ def add_routes(app: FastAPI, web: Web) -> None:
         files: list[NamedFile] = []
         if not getattr(request.state, "remote", True) and not m.project.remote:
             # Only on this computer, where the files are. A mirror has none.
-            texts = [detail["title"], detail["description"], detail["notes"], detail["close_reason"],
+            texts = [*(detail[k] for k in ("title", "description", "design", "acceptance_criteria", "notes",
+                                           "close_reason", "spec_id")),
                      *(c["text"] for c in comments or [])]
             files = await asyncio.to_thread(named_files, file_folders(m.project), texts)
         opener: FileOpener = request.app.state.opener

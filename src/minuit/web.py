@@ -103,11 +103,11 @@ class Static(StaticFiles):
 SEE_IT_THERE = "whoever runs Minuit can see why on that computer"
 
 
-def without_folder(text: str, folder: str) -> str:
-    """The text without a project's folder, however it is written."""
-    if not folder:
+def without_folder(text: str, *folders: str) -> str:
+    """The text without a project's folders, however they are written."""
+    forms = {form for f in folders if f for form in (f, f.replace("\\", "/"), f.replace("\\", "\\\\"))}
+    if not forms:
         return text
-    forms = {folder, folder.replace("\\", "/"), folder.replace("\\", "\\\\")}
     pattern = "|".join(re.escape(form) for form in sorted(forms, key=len, reverse=True))
     return re.sub(pattern, "the project's folder", text, flags=re.IGNORECASE)
 
@@ -133,6 +133,7 @@ class Web:
         self.templates.env.globals["pwa"] = pwa
         self.templates.env.globals["ago"] = feedview.ago
         self.templates.env.globals["read_time"] = feedview.when
+        self.templates.env.globals["planned"] = feedview.planned
         self.templates.env.globals["anonymous_access"] = anonymous_access
 
     def visible(self, request: Request) -> dict[str, ProjectMonitor]:
@@ -196,15 +197,15 @@ class Web:
         return self.for_reader(request, m.summary())
 
     def for_reader(self, request: Request, summary: dict) -> dict:
-        """A project's summary (ProjectMonitor.summary); from elsewhere, without its folder on this
+        """A project's summary (ProjectMonitor.summary); from elsewhere, without its folders on this
         computer, which an error or a warning can name too."""
         if not getattr(request.state, "remote", True):
             return summary
-        folder = summary.get("path", "")
+        folders = (summary.get("path", ""), summary.get("root", ""))
         error = summary.get("error")
-        return {**{k: v for k, v in summary.items() if k != "path"},
-                "error": without_folder(error, folder) if error else error,
-                "warnings": [without_folder(text, folder) for text in summary.get("warnings", [])]}
+        return {**{k: v for k, v in summary.items() if k not in ("path", "root")},
+                "error": without_folder(error, *folders) if error else error,
+                "warnings": [without_folder(text, *folders) for text in summary.get("warnings", [])]}
 
     async def recent_events(self, request: Request) -> list[dict]:
         return await asyncio.to_thread(request.app.state.store.events, None, None, RECENT_EVENTS, None, self.only(request))
