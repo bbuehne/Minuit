@@ -15,7 +15,7 @@ project added or removed there (by hand, or by the companion mod's
 - [access] is applied as soon as it loads. The port is read only at startup;
   a change to it is logged and takes effect at the next restart.
 - A removed project's history stays in the store, so registering it again
-  continues where it left off.
+  continues where it left off, also under another name (Store.claim).
 """
 
 from __future__ import annotations
@@ -72,6 +72,8 @@ class Projects:
             if self.store.history_days != config.history_days:
                 self.store.history_days = config.history_days
                 self._trim_at = 0.0
+            self.store.registered = {**{p.slug: None for p in config.problems},
+                                     **{p.slug: p.project_id or None for p in config.projects}}
             bd: Path | None = None
             error = None
             if config.projects:

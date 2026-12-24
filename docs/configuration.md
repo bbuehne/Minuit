@@ -153,6 +153,7 @@ A team's beads, synced through git, for a repo you don't have checked out.
 What the project is called on every page.
 
 - Default: the folder name for `path`, or the last part of the URL for `remote` (without `.git`).
+- To rename a project, change `name`. Its history comes along, and its address in Minuit changes, so old links to it stop working.
 - Names must be unique, ignoring case and punctuation, because each one also becomes the project's address in Minuit's URLs.
 
 ### `group`

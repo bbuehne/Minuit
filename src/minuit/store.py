@@ -71,6 +71,9 @@ class Store:
         self.history_days: int | None = None  # config's history_days, set by Projects; None: keep all
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
+        # The names config.toml uses now and whose they are (a project_id; None: not known), set by Projects.
+        # Until it is set, no history moves to another name: the old name may still be in use.
+        self.registered: dict[str, str | None] | None = None
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._lock = threading.Lock()
@@ -133,6 +136,8 @@ class Store:
         History is stored by name, and a name can be pointed at another repo or remote. The
         old owner's rows are then set aside, never deleted, under "<name>@<owner>" (a name's
         slug has no "@"), and the new owner's are brought back if it had this name before.
+        A name new to this owner takes over the history of a name it had before and that
+        config.toml no longer gives it, so a renamed project keeps its history.
         An empty owner sets aside whatever is there: a new mirror, before it knows whose
         beads it holds. Rows from before owners were recorded count as the first owner's.
         """
@@ -145,10 +150,22 @@ class Store:
                 self._move(project, f"{project}@{previous or ''}")
             if owner:
                 if previous or row is None:
-                    self._move(f"{project}@{owner}", project)
+                    self._move(self._earlier_name(project, owner) or f"{project}@{owner}", project)
                 self._db.execute(
                     """INSERT INTO project_state (project, project_id) VALUES (?, ?)
                        ON CONFLICT (project) DO UPDATE SET project_id = excluded.project_id""", (project, owner))
+
+    def _earlier_name(self, project: str, owner: str) -> str | None:
+        """Where the owner's history is, when it isn't under this name: the latest of the names
+        that aren't in use for the same owner (a checkout and a mirror each keep their own)."""
+        registered = self.registered
+        if registered is None:
+            return None
+        names = [r["project"] for r in self._db.execute(
+            "SELECT project FROM project_state WHERE project_id = ? ORDER BY taken_at DESC", (owner,))]
+        if f"{project}@{owner}" in names:
+            return None
+        return next((n for n in names if n not in registered or registered[n] not in (None, owner)), None)
 
     def _move(self, project: str, to: str) -> None:
         for table in self.TABLES:

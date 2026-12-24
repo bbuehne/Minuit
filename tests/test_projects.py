@@ -6,6 +6,7 @@ from pathlib import Path
 from test_registry import fake_repo
 
 import minuit.projects
+from minuit.events import Event
 from minuit.projects import Projects, watch_config
 from minuit.registry import Config, load_config
 from minuit.store import Store
@@ -68,6 +69,42 @@ async def test_apply_adds_removes_and_restarts_only_what_changed(tmp_path):
     kept = dict(ps.monitors)
     await ps.apply(load_config(cfg_file))
     assert all(ps.monitors[s] is kept[s] for s in kept) and not any(m.stopped for m in kept.values())
+
+
+class ClaimingMonitor(FakeMonitor):
+    """Claims its history at the start, as ProjectMonitor does."""
+
+    store: Store
+
+    async def start(self):
+        await super().start()
+        self.store.claim(self.slug, self.project.project_id)
+
+
+async def test_history_follows_a_project_to_its_new_name(tmp_path):
+    bd = fake_bd(tmp_path)
+    a, b = (fake_repo(tmp_path, n, project_id=f"pid-{n}") for n in "ab")
+    twin = fake_repo(tmp_path, "twin", project_id="pid-a")  # the same project, registered twice
+    store = ClaimingMonitor.store = Store(":memory:")
+    ps = Projects(store=store, publish=lambda m: None, heartbeat_dir=Path("hb"), make_monitor=ClaimingMonitor)
+
+    async def names(*entries):
+        assert await ps.apply(load_config(_write(tmp_path, config_text(bd, *entries)))) is None
+        return {slug: [e["issue_id"] for e in store.events(slug)] for slug in ps.monitors}
+
+    await names(f"path = '{a}'", f"path = '{b}'")
+    for slug in "ab":
+        store.add_events(slug, [Event("2026-12-11T10:00:00Z", "note", f"{slug}-1")])
+        store.set_interactions_position(slug, 7, slug)
+    assert await names(f"path = '{a}'\nname = 'New'", f"path = '{b}'") == {"new": ["a-1"], "b": ["b-1"]}
+    assert store.interactions_position("new") == (7, "a")  # bd's log is not read again from the start
+    # Names swapped in one edit, and back to the folder's names.
+    assert await names(f"path = '{a}'\nname = 'b'", f"path = '{b}'\nname = 'New'") == {"b": ["a-1"], "new": ["b-1"]}
+    assert await names(f"path = '{a}'", f"path = '{b}'") == {"a": ["a-1"], "b": ["b-1"]}
+    # A second entry for the project starts its own, and so it does while the first can't be read.
+    assert await names(f"path = '{a}'", f"path = '{twin}'") == {"a": ["a-1"], "twin": []}
+    assert await names(f"path = '{a}-gone'\nname = 'a'", f"path = '{twin}'\nname = 'again'") == {"again": []}
+    assert await names(f"path = '{a}'") == {"a": ["a-1"]}
 
 
 async def test_apply_reports_a_missing_bd_and_watches_nothing(tmp_path):
