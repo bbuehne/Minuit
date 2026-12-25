@@ -215,7 +215,7 @@ Optional (`[eponine]`; bead minuit-83b). The card shows a count and the most urg
 - **What counts** is Eponine's badge rule: open questions and tasks, sessions not ended, not set aside, no unsettled answer. Order: work stopped, then priority, then oldest.
 - **Matching** (`identity.py`; Folio's ADR 0847, shared by CC-Docket, Eponine and Folio): same computer, and the target's `project` equal to the registered folder's root, which is the main working tree of its git repository. Targets from senders that give no `project` fall back to `repoRoot`, then `root`, as text only: Minuit never opens a path another machine sent. Projects shared by others are left out, since Eponine gives only a name for them.
 - **Who sees it:** the items are one person's own, so from elsewhere only `[eponine] readers` see them, and the default is nobody. This is chosen by Minuit's orchestrator, not asked.
-- **Failure is said, not hidden:** while Eponine can't be reached the last items stay, with a line saying so; a refused key drops them.
+- **Failure is said, not hidden:** while Eponine can't be reached the last items stay, with a line saying so; a refused key drops them. When a connection that worked for 20 s breaks, Minuit first connects again at once, and says so only if that fails (minuit-37i, 2026-12-24).
 
 ### Issue list for Folio (minuit-bbn)
 

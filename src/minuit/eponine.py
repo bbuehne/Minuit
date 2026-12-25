@@ -28,6 +28,7 @@ import re
 import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -48,6 +49,7 @@ STREAM_S = 900  # then connect again, which also reads the queue afresh
 READ_TIMEOUT_S = 60.0  # Eponine sends something at least every 25 s
 SETTLE_S = 1.0  # changes that arrive together are read once
 RETRY_S, RETRY_MAX_S = 5.0, 60.0
+STEADY_S = 20.0  # a connection that worked this long and then broke is tried again at once
 KINDS = ("question", "task")
 PRIORITIES = ("high", "medium", "low")
 CHANGES = frozenset({"target", "queue", "response"})  # events after which the queue is read again
@@ -213,10 +215,12 @@ class EponineClient:
     transport: httpx2.AsyncBaseTransport | None = None  # tests
     retry_s: float = RETRY_S
     settle_s: float = SETTLE_S
+    steady_s: float = STEADY_S
     settings: Eponine | None = None
     machine: str = ""
     status: Status = Status()
     found: tuple[Session, ...] = ()
+    _reading_since: float | None = None  # when this connection first gave the queue (time.monotonic)
     _task: asyncio.Task | None = field(default=None, repr=False)
 
     async def apply(self, settings: Eponine | None) -> None:
@@ -259,6 +263,7 @@ class EponineClient:
     async def _run(self, settings: Eponine) -> None:
         delay = self.retry_s
         while True:
+            self._reading_since = None
             try:
                 await self._follow(settings)
                 delay = self.retry_s
@@ -269,6 +274,13 @@ class EponineClient:
             except EponineError as exc:
                 self._lost(str(exc))
             except httpx2.HTTPError as exc:
+                if self._reading_since is not None and time.monotonic() - self._reading_since >= self.steady_s:
+                    # A server restart or a tunnel ends a connection that worked. Only when a new
+                    # one can't be made is that worth telling.
+                    log.info("the connection to Eponine broke (%s); connecting again", type(exc).__name__)
+                    delay = self.retry_s
+                    await asyncio.sleep(self.settle_s)
+                    continue
                 self._lost(f"can't reach {settings.url} ({type(exc).__name__})")
             except Exception as exc:  # an optional part never stops the rest, or itself, for good
                 log.exception("following Eponine failed")
@@ -315,6 +327,8 @@ class EponineClient:
             again.clear()
             found = sessions(await self._get(http, "/v1/targets"))
             self._set(Status(connected=True, loaded=True, note=self._note(found, can_answer)), found)
+            if self._reading_since is None:
+                self._reading_since = time.monotonic()
             await asyncio.sleep(self.settle_s)
 
     def _note(self, found: tuple[Session, ...], can_answer: bool) -> str | None:

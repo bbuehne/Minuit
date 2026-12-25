@@ -108,6 +108,8 @@ class Lines(httpx2.AsyncByteStream):
     async def __aiter__(self):
         yield b"event: hello\ndata: {}\n\n"
         while (event := await self.queue.get()) is not None:
+            if event == "break":
+                raise httpx2.RemoteProtocolError("peer closed connection")
             yield f"event: {event}\ndata: {{}}\n\n".encode()
 
 
@@ -157,6 +159,28 @@ async def test_unreachable_keeps_the_last_items_and_a_refused_key_drops_them(fol
     server.code = 200
     await until(lambda: c.waiting(ROOT))
     assert c.status.error is None
+
+
+async def test_a_break_shows_only_if_connecting_again_fails(following):
+    c, server, changes = following
+    c.steady_s = 0
+    await c.apply(SETTINGS)
+    await until(lambda: c.waiting(ROOT))
+    streams = lambda: sum(r.url.path == "/v1/events" for r in server.seen)
+    server.targets = [target(item(), item("q2"))]
+    server.events.put_nowait("break")
+    await until(lambda: len(c.waiting(ROOT).items) == 2)  # connected again, and read again
+    assert streams() == 2 and len(changes) == 2 and c.status.error is None  # nothing else was shown
+    server.code = 0
+    server.events.put_nowait("break")
+    await until(lambda: c.status.error)
+    assert "ConnectError" in c.status.error and not c.waiting(ROOT).current
+    server.code = 200
+    await until(lambda: c.status.connected)
+    c.steady_s = 60  # one that breaks soon after connecting is told at once, and waits longer each time
+    server.events.put_nowait("break")
+    await until(lambda: c.status.error)
+    assert "RemoteProtocolError" in c.status.error
 
 
 async def test_a_redirect_is_not_followed(following):
