@@ -25,7 +25,7 @@ uv tool install git+https://github.com/bbuehne/Minuit
 
 The repository is public, so no GitHub account is needed. Tested on Windows on 2026-12-12, and again from scratch on 2026-12-22: the installed Minuit served its pages, styles and scripts, and `uv tool upgrade minuit` moved it to the latest commit.
 
-This installs the newest code. To stay on a release instead, add its tag from the [releases page](https://github.com/bbuehne/Minuit/releases), such as `git+https://github.com/bbuehne/Minuit@v0.1.0`. A tagged install stays on that version until you install another tag. What changed is in the [changelog](../CHANGELOG.md).
+This installs the newest code. To stay on a release instead, add its tag from the [releases page](https://github.com/bbuehne/Minuit/releases), such as `git+https://github.com/bbuehne/Minuit@v0.2.0`. A tagged install stays on that version until you install another tag. What changed is in the [changelog](../CHANGELOG.md).
 
 To update later:
 

@@ -12,7 +12,7 @@ def test_healthz_reports_ok_and_version(tmp_path):
     with client(tmp_path) as c:
         body = c.get("/healthz").json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.1.0"
+    assert body["version"] == "0.2.0"
     assert body["projects"] == {} and body["config_error"] is None
 
 

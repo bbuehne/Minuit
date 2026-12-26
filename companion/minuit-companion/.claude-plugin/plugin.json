@@ -1,6 +1,6 @@
 {
   "name": "minuit-companion",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Writes Minuit heartbeats for beads work and gives each subagent its own bd actor name.",
   "author": { "name": "Barry Buehne" },
   "license": "MIT",

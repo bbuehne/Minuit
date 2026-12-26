@@ -2,18 +2,27 @@
 
 All notable changes to Minuit are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.2.0 — 2026-12-26
 
+There is nothing you must do when you update. The new optional parts stay off until you turn them on.
+
+### New
+
+- **Copy path.** An issue's page lists the project's files its text names, each with a button that copies the file's full path, to paste into a program such as an editor. Only on the computer Minuit runs on; not for team mirrors, which have no files.
+- The issue page shows bd fields it left out: design, acceptance criteria, due date, deferred until, estimate, external reference and specification. Search looks in design and acceptance criteria too, and the connector returns them all.
 - **Open in Folio** (optional, off by default). With `ask_to_open = true` under `[folio]`, an issue's page can ask the Folio running on your computer to open a project file the issue names. Folio asks you first. It needs Folio 0.13 or newer and `proxy_port`, works only on pages opened on the computer Minuit runs on, and is meant for a computer with one user.
 - **Issue lists in Eponine** (optional, off by default). With `publish_issues = true` on a project, Minuit sends its issues' ids, titles and states to your Eponine server, so a program such as Folio can show what an issue id in a document means. Nothing else about an issue is sent, and team mirrors never are. Turning it off deletes the list there. It uses a key of its own, and `waiting = false` under `[eponine]` leaves the queue unread if you want only this.
-- **Copy path.** An issue's page lists the project's files its text names, each with a button that copies the file's full path, to paste into a program such as an editor. Only on the computer Minuit runs on; not for team mirrors, which have no files.
-- A project's folder no longer reaches a reader on another device: it is left out of the Settings page, the JSON API, the live updates and error messages, and the overview's name filter doesn't match it there. For a project Minuit can't watch, that reader sees that there is a problem, not what it is.
-- The issue page shows bd fields it left out: design, acceptance criteria, due date, deferred until, estimate, external reference and specification. Search looks in design and acceptance criteria too, and the connector returns them all.
-- A short break in the connection to Eponine, such as a restart of its server, no longer shows as "can't reach": Minuit connects again at once and says so only if that fails. The wait between tries also no longer grows from one break to the next.
-- A renamed project keeps its history. Before, giving a project another `name` started an empty one, with the old changes still stored but out of sight.
-- When a port is taken, Minuit says which port and which setting (`port`, `proxy_port` or `MINUIT_PORT`) in one line, on the console and in `minuit.log`, instead of a Python error. It now checks before opening its own files, and stops with exit code 1 (it was 3 without `proxy_port`).
-- For a project registered from a linked git worktree, the main checkout's folder no longer reaches a reader on another device in an error or warning either.
+
+### Changed
+
+- A project's folder no longer reaches a reader on another device: it is left out of the Settings page, the JSON API, the live updates and error messages, and the overview's name filter doesn't match it there. For a project Minuit can't watch, that reader sees that there is a problem, not what it is. For a project registered from a linked git worktree, the main checkout's folder is left out too.
 - Times on the issue page (side panel and comments), on reopened issues and in the "Stale" and "Checking for changes" banners read like those in the feed: "5 min ago", "yesterday 14:05" or "Thu 10 Dec 14:05", in the PC's time zone, with the exact time on hover. They were raw timestamps.
+- When a port is taken, Minuit says which port and which setting (`port`, `proxy_port` or `MINUIT_PORT`) in one line, on the console and in `minuit.log`, instead of a Python error. It now checks before opening its own files, and stops with exit code 1 (it was 3 without `proxy_port`).
+
+### Fixed
+
+- A renamed project keeps its history. Before, giving a project another `name` started an empty one, with the old changes still stored but out of sight.
+- A short break in the connection to Eponine, such as a restart of its server, no longer shows as "can't reach": Minuit connects again at once and says so only if that fails. The wait between tries also no longer grows from one break to the next.
 
 ## 0.1.0 — 2026-12-23
 
